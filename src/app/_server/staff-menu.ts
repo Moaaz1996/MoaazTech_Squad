@@ -16,9 +16,29 @@ export interface StaffMenuItem {
     | 'errors'
     | 'staff'
     | 'audit'
-    | 'settings';
+    | 'settings'
+    | 'chat'
+    | 'knowledge'
+    | 'coordinator'
+    | 'notifications';
   href: string;
-  icon: 'home' | 'people' | 'agents' | 'file' | 'ai' | 'search' | 'alert' | 'security' | 'clock' | 'settings';
+  icon:
+    | 'home'
+    | 'people'
+    | 'agents'
+    | 'file'
+    | 'ai'
+    | 'search'
+    | 'alert'
+    | 'security'
+    | 'clock'
+    | 'settings'
+    | 'chat'
+    | 'knowledge'
+    | 'coordinator'
+    | 'notifications';
+  /** CR-028 (FR-178): "My workspace" of the platform owner; the others are the group "Platform". */
+  group?: 'workspace';
 }
 
 /**
@@ -39,6 +59,14 @@ const MENU: readonly (StaffMenuItem & {
   { key: 'staff', href: '/admin/staff', icon: 'security', platformOwnerAction: 'staff.manage' },
   { key: 'audit', href: '/admin/audit-log', icon: 'clock', platformOwnerAction: 'audit.view' },
   { key: 'settings', href: '/admin/settings', icon: 'settings' },
+  ...(
+    [
+      { key: 'chat', href: '/admin/workspace/chat', icon: 'chat' },
+      { key: 'knowledge', href: '/admin/workspace/knowledge', icon: 'knowledge' },
+      { key: 'coordinator', href: '/admin/workspace/coordinator', icon: 'coordinator' },
+      { key: 'notifications', href: '/admin/workspace/notifications', icon: 'notifications' },
+    ] as const
+  ).map((item) => ({ ...item, group: 'workspace' as const, platformOwnerAction: 'workspace.open' as const })),
 ];
 
 export function staffMenu(user: StaffUser): StaffMenuItem[] {
@@ -46,5 +74,5 @@ export function staffMenu(user: StaffUser): StaffMenuItem[] {
     (item) =>
       (!item.permission || staffCan(user, item.permission)) &&
       (!item.platformOwnerAction || user.isPlatformOwner),
-  ).map(({ key, href, icon }) => ({ key, href, icon }));
+  ).map(({ key, href, icon, group }) => ({ key, href, icon, ...(group ? { group } : {}) }));
 }

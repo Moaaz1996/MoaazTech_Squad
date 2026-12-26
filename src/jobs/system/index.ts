@@ -70,7 +70,7 @@ export function trialReminders(
                    when s.ends_at <= $1::timestamptz + interval '1 day' then 'one_day'
                    else 'three_days' end as stage
        from public.account_subscription s
-       join public.account a on a.id = s.account_id and a.status = 'active' and a.state = 'active'
+       join app.customer_account a on a.id = s.account_id and a.status = 'active' and a.state = 'active'
        where s.status = 'trial'
          and s.ends_at > $1::timestamptz - interval '3 days' and s.ends_at <= $1::timestamptz + interval '3 days'
      ) t
@@ -89,7 +89,7 @@ export async function partResets(db: SystemDb): Promise<(DueContext & { reset_at
   await db.query(`select app.fit_parts_after_addons()`);
   return db.query<DueContext & { reset_at: Date }>(
     `select a.id as account_id, app.account_owner(a.id) as user_id, a.parts_reset_at as reset_at
-     from public.account a
+     from app.customer_account a
      where a.parts_reset_at is not null and a.status = 'active' and app.account_owner(a.id) is not null`,
   );
 }

@@ -2393,7 +2393,12 @@
       "staff": "Sub-admins",
       "audit": "Audit log",
       "errors": "Error logs",
-      "searches": "Web searches"
+      "searches": "Web searches",
+      "workspace": "My workspace",
+      "chat": "Chat",
+      "knowledge": "Knowledge",
+      "coordinator": "Coordinator",
+      "notifications": "Notifications"
     },
     "session": {
       "endsSoon": "{minutes, plural, one {You will be signed out in about one minute.} other {You will be signed out in about # minutes.}}",
@@ -3380,6 +3385,14 @@
       "endHelp": "The normal price is back at once. Plans that customers already have do not change.",
       "saved": "The discount is saved.",
       "ended": "The discount is over."
+    },
+    "workspace": {
+      "title": "My workspace",
+      "subtitle": "Your own chats, knowledge and Coordinator. Customers and sub-admins cannot see it.",
+      "preparing": "Preparing your workspace…",
+      "tryAgain": "Try again",
+      "notice": "What you write here, and text from your files, is sent to {provider} when agents answer, and may be processed outside Saudi Arabia. Files are stored in Cloudflare R2 (EU).",
+      "noticeTitle": "Before you start"
     }
   },
   "pageError": {

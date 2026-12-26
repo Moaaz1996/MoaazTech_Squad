@@ -1,14 +1,19 @@
 import type { Keyring } from '@/lib/crypto/envelope';
-import { revealSecret } from '@/lib/crypto/secrets';
 import type { Db } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 import type { AiProvider } from '@/modules/privacy';
 
+import {
+  connectionsForCalls,
+  keyForCall,
+  ownConnectionId,
+  setCallStatus,
+  type CallConnection,
+} from './call-connections';
 import { baseUrlFor } from './language-models';
 import { audioMinutePrice, insertUsage } from './metering';
 import { classifyProviderError } from './provider-errors';
-import * as repo from './repo';
 
 /**
  * Speech-to-text with the owner's own speech connection (ADR-008): Groq Whisper, OpenAI or any
@@ -101,8 +106,11 @@ export class SpeechGateway {
     };
   }
 
-  private async connections(accountId: string): Promise<repo.ConnectionRow[]> {
-    const rows = (await repo.listConnections(this.deps.db, accountId)).filter((c) => c.purpose === 'speech');
+  private async connections(accountId: string): Promise<CallConnection[]> {
+    // A connection of the platform (ADR-045 §4) has no purpose: it writes speech down when its provider can.
+    const rows = (await connectionsForCalls(this.deps.db, accountId)).filter((c) =>
+      c.platformKey ? SPEECH_MODELS[c.provider as AiProvider] : c.purpose === 'speech',
+    );
     return rows.sort((a, b) => (a.role === b.role ? 0 : a.role === 'primary' ? -1 : 1));
   }
 
@@ -131,12 +139,7 @@ export class SpeechGateway {
         first ??= 'SPEECH_NOT_SUPPORTED';
         continue;
       }
-      const apiKey = await revealSecret(
-        this.deps.db,
-        this.deps.keyring,
-        request.accountId,
-        connection.secret_id,
-      );
+      const apiKey = await keyForCall(this.deps.db, this.deps.keyring, connection);
       const outcome = await this.withRetries(request, connection, model, apiKey);
       if (outcome.kind === 'ok') {
         await this.meter(request, connection, model, outcome.duration);
@@ -164,18 +167,18 @@ export class SpeechGateway {
    */
   private async meter(
     request: SpeechRequest,
-    connection: repo.ConnectionRow,
+    connection: CallConnection,
     model: string,
     reported: number | null,
   ): Promise<void> {
     const seconds = Math.ceil(reported ?? request.durationSeconds ?? 0);
     if (seconds <= 0) return;
     const { db, clock } = this.deps;
-    const perMinute = await audioMinutePrice(db, request.accountId, connection.id, model);
+    const perMinute = await audioMinutePrice(db, request.accountId, ownConnectionId(connection), model);
     await insertUsage(db, {
       accountId: request.accountId,
       agentId: null,
-      connectionId: connection.id,
+      connectionId: ownConnectionId(connection),
       jobKind: request.jobKind ?? 'speech',
       modelId: model,
       tokensIn: 0,
@@ -189,8 +192,8 @@ export class SpeechGateway {
       .catch(() => logger.warn({ event: 'ai.budget_check_failed' }));
   }
 
-  private async mark(connection: repo.ConnectionRow, status: 'invalid' | 'out_of_credit'): Promise<void> {
-    await repo.setStatus(this.deps.db, connection.account_id, connection.id, status, null);
+  private async mark(connection: CallConnection, status: 'invalid' | 'out_of_credit'): Promise<void> {
+    await setCallStatus(this.deps.db, connection, status);
     logger.warn({ event: 'ai.speech_connection_disabled', connectionId: connection.id, status });
     await this.deps
       .onConnectionProblem?.(
@@ -203,7 +206,7 @@ export class SpeechGateway {
 
   private async withRetries(
     request: SpeechRequest,
-    connection: repo.ConnectionRow,
+    connection: CallConnection,
     model: string,
     apiKey: string,
   ): Promise<Attempt> {
@@ -226,7 +229,7 @@ export class SpeechGateway {
 
   private async attempt(
     request: SpeechRequest,
-    connection: repo.ConnectionRow,
+    connection: CallConnection,
     model: string,
     apiKey: string,
   ): Promise<Attempt> {

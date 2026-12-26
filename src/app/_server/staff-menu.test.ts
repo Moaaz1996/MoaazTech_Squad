@@ -22,6 +22,10 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
       'staff',
       'audit',
       'settings',
+      'chat',
+      'knowledge',
+      'coordinator',
+      'notifications',
     ]);
     expect(keys(user({ permissions: ['accounts.view'] }))).toEqual([
       'dashboard',
@@ -37,6 +41,18 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
       'settings',
     ]);
     expect(keys(user({}))).toEqual(['dashboard', 'plans', 'settings']);
+  });
+
+  it('US-158 "My workspace" is a group of its own, for the platform owner only', () => {
+    const items = staffMenu(user({ role: 'platform_owner', isPlatformOwner: true }));
+    expect(items.filter((i) => i.group === 'workspace').map((i) => i.href)).toEqual([
+      '/admin/workspace/chat',
+      '/admin/workspace/knowledge',
+      '/admin/workspace/coordinator',
+      '/admin/workspace/notifications',
+    ]);
+    expect(activeStaffItem(items, '/admin/workspace/chat/42')).toBe('/admin/workspace/chat');
+    expect(staffMenu(user({ permissions: ['catalogue.manage'] })).some((i) => i.group)).toBe(false);
   });
 
   it('FR-156 marks the item of the page; the dashboard only on its own address', () => {

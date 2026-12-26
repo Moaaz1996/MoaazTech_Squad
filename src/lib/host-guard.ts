@@ -23,6 +23,63 @@ export function isStaffRoute(pathname: string): boolean {
   return STAFF_API.some((prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`));
 }
 
+const ID = '[^/]+';
+/**
+ * CR-028 (ADR-045 §3, R-49): the closed list of customer requests that the admin host serves too, for the workspace of the
+ * platform owner. Everything else of the customer API stays `404` there. On the admin host the staff session decides
+ * (`_server/workspace.ts`); a customer cookie is never read.
+ */
+const WORKSPACE_API: readonly (readonly [methods: string, path: string])[] = [
+  ['GET POST', 'threads'],
+  ['GET PATCH DELETE', `threads/${ID}`],
+  ['GET POST', `threads/${ID}/messages`],
+  ['POST', `threads/${ID}/restore`],
+  ['POST', `threads/${ID}/turns/${ID}/stop`],
+  ['PUT', `messages/${ID}/rating`],
+  ['POST', `messages/${ID}/retry`],
+  ['GET', 'documents'],
+  ['POST', 'documents/upload-url'],
+  ['GET DELETE', `documents/${ID}`],
+  ['POST', `documents/${ID}/complete`],
+  ['GET PUT', `documents/${ID}/access`],
+  ['GET POST', 'kb/items'],
+  ['POST', 'kb/items/from-document'],
+  ['GET PATCH DELETE', `kb/items/${ID}`],
+  ['GET', 'kb/proposals'],
+  ['POST', 'kb/proposals/bulk-decision'],
+  ['POST', `kb/proposals/${ID}/(?:decision|answer)`],
+  ['POST', 'kb/unavailable-agents'],
+  ['GET', 'agents'],
+  ['GET', `agents/${ID}`],
+  ['GET', 'agenda/today'],
+  ['GET POST', 'notes'],
+  ['PATCH DELETE', `notes/${ID}`],
+  ['GET POST', 'tasks'],
+  ['PATCH DELETE', `tasks/${ID}`],
+  ['GET POST', 'reminders'],
+  ['POST', 'reminders/parse'],
+  ['PATCH DELETE', `reminders/${ID}`],
+  ['POST', `reminders/${ID}/actions`],
+  ['GET', 'notifications'],
+  ['POST', 'notifications/read-all'],
+  ['POST', `notifications/${ID}/read`],
+  ['POST', 'realtime/token'],
+  ['POST', 'speech/transcriptions'],
+  // "Undo" after a delete, the Trash of the Knowledge tabs, and the notice before the first text goes to an AI provider.
+  ['GET', 'trash'],
+  ['POST', `trash/${ID}/${ID}/restore`],
+  ['POST', 'privacy/data-transfer-acknowledgements'],
+];
+const WORKSPACE_ROUTES = WORKSPACE_API.map(([methods, path]) => ({
+  methods: methods.split(' '),
+  path: new RegExp(`^/api/v1/${path}$`, 'u'),
+}));
+
+export function isWorkspaceRoute(method: string, pathname: string): boolean {
+  const verb = method.toUpperCase();
+  return WORKSPACE_ROUTES.some((r) => r.methods.includes(verb) && r.path.test(pathname));
+}
+
 /** `Host` header without the port, lower case (`App.Example.test:443` → `app.example.test`). */
 export function normaliseHost(host: string | null | undefined): string | null {
   if (!host) return null;
@@ -36,6 +93,7 @@ export function hostDecision(
   config: HostConfig,
   host: string | null | undefined,
   pathname: string,
+  method = 'GET',
 ): HostDecision {
   const appHost = normaliseHost(config.appHost);
   const adminHost = normaliseHost(config.adminHost);
@@ -45,8 +103,15 @@ export function hostDecision(
   }
   const current = normaliseHost(host);
   if (current === appHost) return isStaffRoute(pathname) ? 'not_found' : 'serve';
-  if (current === adminHost) return isStaffRoute(pathname) ? 'serve' : 'not_found';
+  if (current === adminHost)
+    return isStaffRoute(pathname) || isWorkspaceRoute(method, pathname) ? 'serve' : 'not_found';
   return 'not_found'; // unknown host, Vercel preview host, IP address
+}
+
+/** CR-028 (ADR-045 §2): the host decides whose session counts. False while the two hosts are not configured. */
+export function isAdminHost(config: HostConfig, host: string | null | undefined): boolean {
+  const adminHost = normaliseHost(config.adminHost);
+  return Boolean(config.appHost && adminHost) && normaliseHost(host) === adminHost;
 }
 
 /** The two hosts from the environment (read per call so tests and the edge runtime see the current values). */

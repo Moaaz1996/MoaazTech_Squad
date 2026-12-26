@@ -14,6 +14,7 @@ import {
   fetchModels,
   keyTestError,
   lastFour,
+  platformKeyFor as sealedFor,
   reportedCostMicros,
   testApiKey,
   type ConnectionTestResult,
@@ -73,13 +74,10 @@ interface AskFailure {
 /** These say something about one model; the others about the key or the request. */
 const NEXT_MODEL: AskCode[] = ['AI_REFUSED', 'AI_BUSY', 'AI_RATE_LIMITED'];
 
-/** Bound to its row and to this table: a customer's sealed key cannot stand in for it, nor the other way round. */
-const sealedFor = (id: string) => `platform_ai:${id}`;
-
 /**
  * CR-022 (US-139, FR-157; RULE-142; ADR-043 §3): the platform's own AI connections, for agent tests and the platform
- * workspace. Never for a customer (RULE-113): it works on the staff connection only, and no other database role can read
- * the table. The caller has checked the platform owner and the fresh re-authentication; the database checks the owner again.
+ * workspace. Never for a customer (RULE-113): it works on the staff connection only. Outside it only the open workspace
+ * reaches the connections (`app.workspace_ai_connections`, ADR-045 §4). The caller has checked the platform owner and the fresh re-authentication; the database checks the owner again.
  */
 export class PlatformAiService {
   constructor(private readonly deps: PlatformAiDeps) {}

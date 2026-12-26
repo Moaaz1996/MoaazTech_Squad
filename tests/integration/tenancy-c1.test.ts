@@ -303,6 +303,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.finish_agent_test',
       'staff_view.grant_addon',
       'staff_view.knowledge_read',
+      'staff_view.open_workspace',
       'staff_view.platform_ai_connections',
       'staff_view.platform_ai_secret',
       'staff_view.platform_totals',
@@ -334,6 +335,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.start_knowledge_access',
       'staff_view.swap_account_agent',
       'staff_view.withdraw_catalogue_knowledge',
+      'staff_view.workspace',
     ]);
   });
 
@@ -569,12 +571,14 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
       process.env.APP_HOST = 'msq.test';
       process.env.ADMIN_HOST = 'admin.msq.test';
       expect((await call(listNotes, onHost('msq.test'))).status).toBe(200);
-      for (const host of ['admin.msq.test', 'msq-git-branch.vercel.app', '203.0.113.9', 'evil.test']) {
+      for (const host of ['msq-git-branch.vercel.app', '203.0.113.9', 'evil.test']) {
         const res = await call(listNotes, onHost(host));
         expect(res.status, host).toBe(404);
         expect(((await res.json()) as { code: string }).code).toBe('NOT_FOUND');
       }
-      // The customer session cookie sent to the admin host opens nothing there either.
+      // The customer session cookie sent to the admin host opens nothing there either. CR-028: notes are served there for the
+      // workspace of the platform owner, but only the staff session counts.
+      expect((await call(listNotes, onHost('admin.msq.test'))).status).toBe(401);
       expect((await call(getMe, onHost('admin.msq.test'))).status).toBe(404);
     } finally {
       if (saved.app === undefined) delete process.env.APP_HOST;

@@ -60,7 +60,8 @@ export function withApi<P = unknown>(
     try {
       // CR-020 C1 (ADR-038 §1): a route on the wrong host answers 404 before anything else runs.
       const host = request.headers.get('host') ?? new URL(request.url).host;
-      if (hostDecision(hostConfigFromEnv(), host, new URL(request.url).pathname) === 'not_found') {
+      const { pathname } = new URL(request.url);
+      if (hostDecision(hostConfigFromEnv(), host, pathname, request.method) === 'not_found') {
         throw new AppError('NOT_FOUND');
       }
       // CR-020 C1: one account-context scope per request; the session guard fills it (ADR-022 §2).

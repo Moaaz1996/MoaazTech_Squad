@@ -34,6 +34,8 @@ export interface Recipient {
   emailVerified: boolean;
   language: 'ar' | 'en';
   telegramLinked: boolean;
+  /** CR-028: the platform owner in the workspace; links open the portal and mails go to the staff address. */
+  workspace: boolean;
 }
 
 export async function recipient(db: Db, accountId: string): Promise<Recipient | undefined> {
@@ -42,8 +44,10 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
     email_confirmed_at: Date | null;
     report_language: 'ar' | 'en';
     telegram: boolean;
+    workspace_email: string | null;
   }>(
     `select u.email, case when app.current_user_email_verified() then now() end as email_confirmed_at,
+       app.workspace_email() as workspace_email,
        case when app.current_member_role() = 'owner' then s.report_language
          else coalesce(app.current_ui_language(), s.report_language) end as report_language,
        exists (select 1 from public.channel_link l
@@ -56,10 +60,12 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
   );
   if (!row) return undefined;
   return {
-    email: row.email,
-    emailVerified: row.email !== null && row.email_confirmed_at !== null,
+    email: row.workspace_email ?? row.email,
+    // The staff member confirmed the address when the portal was set up (RULE-134).
+    emailVerified: row.workspace_email !== null || (row.email !== null && row.email_confirmed_at !== null),
     language: row.report_language,
     telegramLinked: row.telegram,
+    workspace: row.workspace_email !== null,
   };
 }
 

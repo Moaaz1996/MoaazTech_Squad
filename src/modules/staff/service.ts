@@ -599,6 +599,16 @@ export class StaffService {
     return this.settings();
   }
 
+  /** CR-028 (ADR-045): the open workspace of the platform owner; null before API-249. The database checks the person. */
+  workspace(staffId: string): Promise<repo.Workspace | null> {
+    return repo.workspace(this.db, staffId);
+  }
+
+  /** API-249: makes it at the first opening; a repeated or parallel request gives the same one (EC-321). */
+  openWorkspace(staffId: string, language: Locale): Promise<repo.Workspace> {
+    return repo.openWorkspace(this.db, staffId, language);
+  }
+
   /** API-204. */
   async plans(includeArchived: boolean) {
     const rows = await repo.listPlans(this.db, includeArchived);

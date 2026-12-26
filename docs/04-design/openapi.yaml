@@ -13478,6 +13478,50 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/workspace:
+    post:
+      tags: [accounts]
+      operationId: openWorkspace
+      summary: 'Open my workspace; the first time it is made, empty (CR-028)'
+      x-id: API-249
+      x-stories: [US-158]
+      x-requirements: [FR-178]
+      x-rules: [RULE-161]
+      x-rate-limit: 30/min per staff session
+      x-idempotent: true
+      x-host: admin
+      security:
+      - staffCookieAuth: []
+      description: 'Admin host (`ADMIN_HOST`, ADR-038, ADR-045). The platform owner only; the try of a sub-admin is in the audit log. Repeated or
+        parallel requests give the same workspace (EC-321). After it, the admin host also serves a closed list of customer endpoints for this account
+        (ADR-045 §3: chat, knowledge with files, Coordinator, notifications, the Trash entries of these, transcription, the live token and the
+        transfer notice); there the staff session decides and a customer cookie is never read. `X-Account-Id` is the `accountId` of this answer.'
+      responses:
+        '200':
+          description: The workspace
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Workspace'}
+        '401':
+          description: 'Problem details. Codes: UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT (its deletion is already running)'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /admin/search-usage:
     get:
       tags: [plans]
@@ -17431,6 +17475,13 @@ components:
         providerUsed: {type: integer, description: Provider searches (billed by the AI provider to the account's key); for information}
         limitReachedAt: {type: [string, 'null'], format: date-time}
         definition: {type: string, description: '"One search = one web lookup an agent makes. Answers from knowledge files or from the AI itself don''t count." in the user''s language'}
+    Workspace:
+      type: object
+      required: [accountId]
+      additionalProperties: false
+      description: 'CR-028 (RULE-161). The own workspace of the platform owner: an account of the type `platform`, in no list and no number of customers.'
+      properties:
+        accountId: {type: string, format: uuid}
     SearchUsageRow:
       type: object
       required: [accountId, type, platformUsed, platformLimit, addOnSearchesRemaining, providerUsed]

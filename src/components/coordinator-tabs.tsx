@@ -4,6 +4,7 @@ import { useTranslations } from 'next-intl';
 
 import { Link, usePathname } from '@/lib/i18n/navigation';
 
+import { useAppPath, useInWorkspace } from './use-app-path';
 import { TabTrack, tabItemClasses } from './ui/tabs';
 
 const TABS = [
@@ -21,16 +22,20 @@ const TABS = [
 export function CoordinatorTabs() {
   const t = useTranslations('coordinator');
   const pathname = usePathname();
-  const index = TABS.findIndex(([href]) => href === pathname);
+  const path = useAppPath();
+  // CR-028: the workspace has no meetings.
+  const inWorkspace = useInWorkspace();
+  const tabs = TABS.filter(([href]) => !inWorkspace || href !== '/meetings');
+  const index = tabs.findIndex(([href]) => path(href) === pathname);
   return (
     <nav aria-label={t('navLabel')}>
-      <TabTrack count={TABS.length} index={index} label={t('navLabel')}>
-        {TABS.map(([href, key]) => {
-          const current = href === pathname;
+      <TabTrack count={tabs.length} index={index} label={t('navLabel')}>
+        {tabs.map(([href, key]) => {
+          const current = path(href) === pathname;
           return (
             <Link
               key={href}
-              href={href}
+              href={path(href)}
               aria-current={current ? 'page' : undefined}
               className={tabItemClasses(current)}
             >

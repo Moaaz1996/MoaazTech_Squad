@@ -908,3 +908,25 @@ export async function readKnowledge<T>(
     ),
   ).found;
 }
+
+/** CR-028 (ADR-045 §1): the account and the person behind the platform owner's workspace. */
+export interface Workspace {
+  accountId: string;
+  userId: string;
+}
+
+const WORKSPACE = `account_id as "accountId", user_id as "userId"`;
+
+export async function workspace(db: StaffDb, staffId: string): Promise<Workspace | null> {
+  const [row] = await db.query<Workspace>(`select ${WORKSPACE} from staff_view.workspace($1)`, [staffId]);
+  return row ?? null;
+}
+
+export async function openWorkspace(db: StaffDb, staffId: string, language: 'ar' | 'en'): Promise<Workspace> {
+  return one(
+    await db.query<Workspace>(`select ${WORKSPACE} from staff_view.open_workspace($1, $2)`, [
+      staffId,
+      language,
+    ]),
+  );
+}

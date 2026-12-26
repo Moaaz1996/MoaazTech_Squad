@@ -16,6 +16,7 @@ import { useNotificationState } from './notification-state';
 import { EmptyState } from './ui/empty-state';
 import { CHECK, LINK } from './ui/field';
 import { Icon } from './ui/icons';
+import { useAppPath } from './use-app-path';
 
 export interface NotificationView {
   id: string;
@@ -40,6 +41,7 @@ const FAILED = new Set(['failed', 'fallback_used']);
  * channel (RULE-044, RULE-046), mark one or all read, unread filter, older pages. History is kept 90 days.
  */
 export function NotificationCentre({ initial, timeZone }: { initial: PageView; timeZone: string }) {
+  const path = useAppPath();
   const t = useTranslations('notifications');
   const locale = useLocale() as Locale;
   const [items, setItems] = useState(initial.items);
@@ -181,7 +183,7 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
                     <p className="mt-1 font-semibold break-words">{n.title}</p>
                     {n.body ? <p className="mt-1 text-sm break-words text-ink">{n.body}</p> : null}
                     {n.link ? (
-                      <Link href={n.link} className={`mt-1 inline-block text-sm ${LINK}`}>
+                      <Link href={path(n.link)} className={`mt-1 inline-block text-sm ${LINK}`}>
                         {t('open')}
                       </Link>
                     ) : null}

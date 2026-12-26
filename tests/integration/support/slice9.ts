@@ -1,3 +1,6 @@
+import { readdirSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
 import { randomUUID } from 'node:crypto';
 
 import { createKeyring } from '@/lib/crypto/envelope';
@@ -29,6 +32,22 @@ export async function accountTables(app: TestApp): Promise<string[]> {
      order by 1`,
   );
   return rows.map((r) => r.t);
+}
+
+/** Every method and route of the API as the source has them: `GET`, `/notes/[noteId]`, and the file. */
+export function routesOf(): { method: string; route: string; file: string }[] {
+  const dir = path.resolve(import.meta.dirname, '../../../src/app/api/v1');
+  return readdirSync(dir, { recursive: true, encoding: 'utf8' })
+    .filter((file) => path.basename(file) === 'route.ts')
+    .flatMap((relative) => {
+      const file = path.join(dir, relative);
+      const source = readFileSync(file, 'utf8');
+      return [...source.matchAll(/export const (GET|POST|PUT|PATCH|DELETE)\b/gu)].map((m) => ({
+        method: m[1]!,
+        route: `/${path.dirname(relative)}`,
+        file,
+      }));
+    });
 }
 
 export async function countRows(

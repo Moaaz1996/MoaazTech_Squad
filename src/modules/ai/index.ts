@@ -25,6 +25,7 @@ export {
   updateConnectionSchema,
   type CreateConnectionInput,
 } from './schemas';
+export { platformKeyFor } from './call-connections';
 export { contextBudget, NFR012_INPUT_TOKENS, type ContextBudget } from './context-budget';
 export { chatModels, defaultModels, isChatModel, pickDefaultModel, toolSupport } from './model-catalog';
 export {

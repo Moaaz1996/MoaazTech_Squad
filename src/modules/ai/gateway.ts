@@ -8,12 +8,20 @@ import {
 } from 'ai';
 
 import type { Keyring } from '@/lib/crypto/envelope';
-import { revealSecret } from '@/lib/crypto/secrets';
 import type { Db } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
 import type { Clock } from '@/lib/time/clock';
 import type { AiProvider } from '@/modules/privacy';
 
+import {
+  cachedModels,
+  cacheModels,
+  connectionsForCalls,
+  keyForCall,
+  ownConnectionId,
+  setCallStatus,
+  type CallConnection,
+} from './call-connections';
 import { contextBudget, type ContextBudget } from './context-budget';
 import { createLanguageModel, REPORTED_COST_KEY, type ModelFactory, type ModelHttp } from './language-models';
 import { insertUsage, monthlyTokensUsedUp } from './metering';
@@ -21,7 +29,6 @@ import { chatModels, pickDefaultModel, toolSupport } from './model-catalog';
 import { fetchModels, type ModelInfo } from './models';
 import { classifyProviderError, type ProviderFailure } from './provider-errors';
 import { providerSearchTool, supportsProviderSearch, type ProviderSearch } from './provider-search';
-import * as repo from './repo';
 
 /**
  * ModelGateway (ADR-010): the one place AI calls are made. It resolves the connection and model, streams the
@@ -172,7 +179,7 @@ export function reportedCostMicros(metadata: unknown): number | null {
 }
 
 interface Candidate {
-  connection: repo.ConnectionRow;
+  connection: CallConnection;
   modelId: string | null;
 }
 
@@ -251,8 +258,14 @@ export class ModelGateway {
 
   /** True when the account has at least one chat connection (API-041 409 NO_AI_CONNECTION otherwise). */
   async hasChatConnection(accountId: string): Promise<boolean> {
-    const rows = await repo.listConnections(this.deps.db, accountId);
+    const rows = await connectionsForCalls(this.deps.db, accountId);
     return rows.some((r) => r.purpose === 'chat');
+  }
+
+  /** Every provider a chat could use: the workspace asks for the notice of each before the first text (RULE-012). */
+  async chatProviders(accountId: string): Promise<AiProvider[]> {
+    const rows = await connectionsForCalls(this.deps.db, accountId);
+    return [...new Set(rows.filter((r) => r.purpose === 'chat').map((r) => r.provider as AiProvider))];
   }
 
   /** Provider of the connection a request would use first (for the RULE-012 transfer-notice check). */
@@ -289,7 +302,7 @@ export class ModelGateway {
       const { connection } = candidate;
       let modelId = candidate.modelId;
       if (!modelId) {
-        const apiKey = await revealSecret(this.deps.db, this.deps.keyring, accountId, connection.secret_id);
+        const apiKey = await keyForCall(this.deps.db, this.deps.keyring, connection);
         const model = await this.defaultModel(connection, apiKey);
         if (typeof model !== 'string') continue;
         modelId = model;
@@ -313,20 +326,20 @@ export class ModelGateway {
     return contextBudget(model);
   }
 
-  private async cachedModel(conn: repo.ConnectionRow, modelId: string): Promise<ModelInfo | undefined> {
-    const cached = await repo.readModelCache(this.deps.db, conn.account_id, conn.id);
-    return (cached?.models as CachedModels | undefined)?.items?.find((m) => m.id === modelId);
+  private async cachedModel(conn: CallConnection, modelId: string): Promise<ModelInfo | undefined> {
+    const cached = (await cachedModels(this.deps.db, conn)) as CachedModels | undefined;
+    return cached?.items?.find((m) => m.id === modelId);
   }
 
   private async candidates(accountId: string, preferred: PreferredModel | null): Promise<Candidate[]> {
-    const chat = (await repo.listConnections(this.deps.db, accountId)).filter((c) => c.purpose === 'chat');
+    const chat = (await connectionsForCalls(this.deps.db, accountId)).filter((c) => c.purpose === 'chat');
     const primary = chat.find((c) => c.role === 'primary');
     const backup = chat.find((c) => c.role === 'backup');
     const preferredConn = preferred ? chat.find((c) => c.id === preferred.connectionId) : undefined;
     const first: Candidate | undefined = preferredConn
       ? { connection: preferredConn, modelId: preferred?.modelId ?? null }
       : (primary ?? backup)
-        ? { connection: (primary ?? backup) as repo.ConnectionRow, modelId: null }
+        ? { connection: (primary ?? backup) as CallConnection, modelId: null }
         : undefined;
     if (!first) return [];
     // The other chat connection is the fallback (normally the backup; the primary when the agent's model is
@@ -339,13 +352,9 @@ export class ModelGateway {
    * The connection's default model (DEF-019, replaces DEV-30's "first model listed"): a chat model that
    * supports tool calling, chosen by model-catalog.ts from the cached list (API-021).
    */
-  private async defaultModel(
-    conn: repo.ConnectionRow,
-    apiKey: string,
-  ): Promise<string | { failure: Failure }> {
+  private async defaultModel(conn: CallConnection, apiKey: string): Promise<string | { failure: Failure }> {
     const provider = conn.provider as AiProvider;
-    const cached = await repo.readModelCache(this.deps.db, conn.account_id, conn.id);
-    const items = (cached?.models as CachedModels | undefined)?.items;
+    const items = ((await cachedModels(this.deps.db, conn)) as CachedModels | undefined)?.items;
     if (items && chatModels(items).length > 0) {
       const picked = pickDefaultModel(provider, items);
       if (picked) return picked.id;
@@ -363,12 +372,7 @@ export class ModelGateway {
             : 'retryable';
       return { failure };
     }
-    await repo.writeModelCache(this.deps.db, {
-      accountId: conn.account_id,
-      connectionId: conn.id,
-      models: { items: result.models },
-      fetchedAt: this.deps.clock.now(),
-    });
+    await cacheModels(this.deps.db, conn, { items: result.models }, this.deps.clock.now());
     const id = pickDefaultModel(provider, result.models)?.id;
     return id ?? { failure: 'rejected' };
   }
@@ -418,12 +422,7 @@ export class ModelGateway {
     for (const candidate of [...active, ...parked]) {
       const { connection } = candidate;
       const probe = connection.status === 'out_of_credit';
-      const apiKey = await revealSecret(
-        this.deps.db,
-        this.deps.keyring,
-        request.accountId,
-        connection.secret_id,
-      );
+      const apiKey = await keyForCall(this.deps.db, this.deps.keyring, connection);
       const model = candidate.modelId ?? (await this.defaultModel(connection, apiKey));
       if (typeof model !== 'string') {
         if (!probe) await this.markConnection(connection, model.failure);
@@ -463,15 +462,15 @@ export class ModelGateway {
   }
 
   /** DEF-021: a parked (out of credit) connection that answered is active again. */
-  private async recover(connection: repo.ConnectionRow): Promise<void> {
-    await repo.setStatus(this.deps.db, connection.account_id, connection.id, 'active', null);
+  private async recover(connection: CallConnection): Promise<void> {
+    await setCallStatus(this.deps.db, connection, 'active');
     logger.info({ event: 'ai.connection_recovered', connectionId: connection.id });
   }
 
-  private async markConnection(connection: repo.ConnectionRow, failure: Failure): Promise<void> {
+  private async markConnection(connection: CallConnection, failure: Failure): Promise<void> {
     const status = failure === 'key_invalid' ? 'invalid' : failure === 'no_credit' ? 'out_of_credit' : null;
     if (!status) return;
-    await repo.setStatus(this.deps.db, connection.account_id, connection.id, status, null);
+    await setCallStatus(this.deps.db, connection, status);
     logger.warn({ event: 'ai.connection_disabled', connectionId: connection.id, status });
     if (connection.status !== status) {
       await this.deps
@@ -486,7 +485,7 @@ export class ModelGateway {
 
   private async withRetries(
     request: GatewayRequest,
-    connection: repo.ConnectionRow,
+    connection: CallConnection,
     modelId: string,
     apiKey: string,
     result: GatewayResult,
@@ -540,7 +539,7 @@ export class ModelGateway {
 
   private async attempt(
     request: GatewayRequest,
-    connection: repo.ConnectionRow,
+    connection: CallConnection,
     modelId: string,
     apiKey: string,
     info: ModelInfo | undefined,
@@ -656,7 +655,7 @@ export class ModelGateway {
    */
   private async meter(
     request: GatewayRequest,
-    connection: repo.ConnectionRow,
+    connection: CallConnection,
     modelId: string,
     outcome: AttemptOutcome,
   ): Promise<void> {
@@ -667,7 +666,7 @@ export class ModelGateway {
       `select input_micros_per_mtok as i, output_micros_per_mtok as o from ops.model_price
        where account_id = $1 and model_id = $3 and (connection_id = $2 or connection_id is null)
        order by connection_id nulls last limit 1`,
-      [request.accountId, connection.id, modelId],
+      [request.accountId, ownConnectionId(connection), modelId],
     );
     const cost = price
       ? Math.round((tokensIn * Number(price.i) + tokensOut * Number(price.o)) / 1_000_000)
@@ -675,7 +674,7 @@ export class ModelGateway {
     await insertUsage(this.deps.db, {
       accountId: request.accountId,
       agentId: request.agentId,
-      connectionId: connection.id,
+      connectionId: ownConnectionId(connection),
       jobKind: request.jobKind,
       modelId,
       tokensIn,

@@ -12,13 +12,24 @@ export interface UploadNotice {
 
 /** The notice to show before uploading, or null when the AI provider's notice is already acknowledged. */
 export async function uploadNoticeFor(accountId: string): Promise<UploadNotice | null> {
-  const c = container();
-  const provider = await c.gateway.primaryProvider(accountId, null);
+  const provider = await container().gateway.primaryProvider(accountId, null);
+  return provider ? transferNoticeFor(accountId, [provider]) : null;
+}
+
+/** The first of these providers whose notice (RULE-012) is still to be acknowledged. */
+export async function transferNoticeFor(
+  accountId: string,
+  providers: readonly string[],
+): Promise<UploadNotice | null> {
+  if (providers.length === 0) return null;
+  const { notices } = container();
+  const noticeVersion = notices.currentNoticeVersion;
+  const acks = await notices.list(accountId);
+  const provider = providers.find(
+    (p) => isAiProvider(p) && !acks.some((a) => a.provider === p && a.noticeVersion === noticeVersion),
+  );
   if (!provider || !isAiProvider(provider)) return null;
-  const version = c.notices.currentNoticeVersion;
-  const acks = await c.notices.list(accountId);
-  if (acks.some((a) => a.provider === provider && a.noticeVersion === version)) return null;
-  return { provider, ...PROVIDER_INFO[provider], noticeVersion: version };
+  return { provider, ...PROVIDER_INFO[provider], noticeVersion };
 }
 
 /** Agents for scope pickers (RULE-017), and the names of agents that are gone but have knowledge (EC-312). */
