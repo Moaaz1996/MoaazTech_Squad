@@ -395,6 +395,7 @@ describe('TC-543 who may change prices and discounts (RULE-115, RULE-117)', () =
     expect(await codeOf()).toBe('PI-1000');
     expect(await codeOf()).toBe('PI-1001');
 
+    await app.db.query('delete from ops.rate_limit_bucket');
     const offer = { percent: 20, appliesTo: 'month', startsOn: day(0), endsOn: day(5) };
     const made = await json(await newPlan({ prices: { month: 5000, year: 50_000 }, discount: offer }), 201);
     expect(made).toMatchObject({ discount: offer });

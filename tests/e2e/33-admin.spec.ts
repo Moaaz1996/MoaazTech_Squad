@@ -577,7 +577,7 @@ test('US-158 TC-544 my workspace: empty at first, chat with the key of the platf
   await expect(notice).toContainText('Anthropic');
   await expectNoSeriousA11yViolations(staff);
   await notice.getByRole('button', { name: en.uploadNotice.accept }).click();
-  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await staff.getByRole('button', { name: en.chat.newThread, exact: true }).first().click(); // an empty list has one too
   await expect(staff).toHaveURL(/\/en\/admin\/workspace\/chat\/[0-9a-f-]{36}$/);
   await expect(menu.getByRole('link', { name: en.admin.nav.chat, exact: true })).toHaveAttribute(
     'aria-current',
@@ -927,7 +927,11 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
     await staff.goto('/en/admin/plans');
     await staff.getByRole('link', { name: en.admin.plans.new, exact: true }).click();
     const form = staff.getByTestId('plan-form');
-    await form.locator('label', { hasText: en.admin.plans.accountType }).locator('select').selectOption(type);
+    await form
+      .locator('label', { hasText: en.admin.plans.accountType })
+      .locator('select')
+      .first()
+      .selectOption(type);
     await form.locator('input[name=nameEn]').fill(name);
     await form.locator('input[name=nameAr]').fill(name);
     return form;
