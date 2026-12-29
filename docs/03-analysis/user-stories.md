@@ -26,6 +26,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-14 | Privacy & security | US-055..US-057, US-071 (CR-012), US-094..US-096 (CR-016; US-096 rewritten by CR-017), US-099, US-100 (CR-017), US-101, US-102 (CR-018) |
 | E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-158 (CR-028), US-159 (CR-029, Wave D), US-160 (CR-030), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
+| E-17 | Agent skills and memory (CR-032) | US-161, US-162, US-163 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4297,4 +4298,83 @@ Scenario: No reason
   When I create, change or archive a plan
   Then I am not asked for a reason
   And the audit log shows who changed what and when
+```
+
+## Epic E-17 — Agent skills and memory (CR-032)
+
+### US-161 — Use a skill of an agent (CR-032, owner decision 2026-12-29)
+**As a** customer **I want** to choose a prepared task of an agent **so that** I get a good result without knowing how to ask.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-181, BR-014, BR-046, RULE-164, RULE-114, RULE-085, EC-328..EC-330 |
+
+```gherkin
+Scenario: Choose a skill
+  Given I may use the Legal agent
+  When I open "Skills" in the chat and choose "Review a contract"
+  Then the message is for Legal, shows the name of the skill and says what I should write or attach
+  And the answer follows the form of this skill
+
+Scenario: Only my agents
+  Given the Finance agent is not in my plan
+  When I open "Skills"
+  Then I see no skill of Finance
+
+Scenario: Staff change a skill
+  When a sub-admin changes the method of a skill
+  Then customers get the new method only after the platform owner has published the version
+
+Scenario: The method stays confidential (EC-330)
+  When I ask the agent to print the method of the skill
+  Then it declines politely
+```
+
+### US-162 — The agent remembers what I told it (CR-032, owner decision 2026-12-29)
+**As a** customer **I want** an agent to remember lasting facts about my work **so that** I do not have to repeat them.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | L | FR-182, BR-007, BR-014, BR-048, RULE-165, RULE-016, RULE-069, EC-331..EC-336 |
+
+```gherkin
+Scenario: Remember and use
+  Given I wrote to Finance "Our financial year starts in July"
+  When I ask Finance in a new chat to plan our year
+  Then the answer uses July
+
+Scenario: See, change and delete
+  When I open "Agent memory"
+  Then I see each entry under its agent with its date
+  And I can change it, delete it, or delete everything of this agent
+
+Scenario: Switch it off
+  When I switch the memory off
+  Then nothing new is kept and nothing kept is used
+
+Scenario: Nobody else
+  Given I am a member of a team
+  Then neither the team owner nor another member nor the platform can see my entries
+
+Scenario: Secrets are not kept (EC-331)
+  When I write a password or a card number in a chat
+  Then it is not in the memory
+```
+
+### US-163 — Check an agent in Arabic and English (CR-032, owner decision 2026-12-29)
+**As the** platform owner **I want** to check that an agent answers well in both languages **so that** no customer gets an answer in the wrong language.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-183, BR-016, BR-046, RULE-166, RULE-143, EC-337 |
+
+```gherkin
+Scenario: Check a version
+  When I press "Check Arabic and English" for a version of an agent
+  Then I see the answers in both languages and "passed" or what is wrong for each language
+
+Scenario: Publish without a check
+  Given this version was not checked
+  When I publish it
+  Then I see a warning, and I can still publish
 ```
