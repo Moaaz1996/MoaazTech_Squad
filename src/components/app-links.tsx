@@ -20,13 +20,15 @@ import { useToast } from './ui/toast';
 import { Toggle } from './ui/toggle';
 
 type Provider = 'microsoft' | 'google';
+type Part = 'files' | 'calendar' | 'mail';
 interface ConnectionView {
   id: string;
   provider: Provider;
   address: string;
-  parts: ('files' | 'calendar' | 'mail')[];
+  parts: Part[];
   agentIds: string[];
   inToday: boolean;
+  copiedFiles: number;
   state: 'active' | 'reconnect' | 'paused';
   lastUsedAt: string | null;
 }
@@ -34,7 +36,7 @@ interface ConnectionView {
 export interface AppsView {
   apps: {
     provider: Provider;
-    part: 'files' | 'calendar' | 'mail';
+    part: Part;
     reason: 'no_plan' | 'not_in_plan' | 'team_off' | null;
   }[];
   connections: ConnectionView[];
@@ -71,7 +73,18 @@ export function AppLinks({
   const isAdmin = useIsAdmin();
   const id = useId();
   const [data, setData] = useState(initial);
-  const [adding, setAdding] = useState<Provider | null>(null);
+  const [adding, setAdding] = useState<{ provider: Provider; parts: Part[] } | null>(null);
+  /** The parts that a new sign-in asks for: the one that was pressed and those that this person already has there. */
+  const add = (provider: Provider, parts: readonly Part[]) =>
+    setAdding({
+      provider,
+      parts: [
+        ...new Set([
+          ...parts,
+          ...data.connections.filter((c) => c.provider === provider).flatMap((c) => c.parts),
+        ]),
+      ],
+    });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [confirm, confirmElement] = useConfirm();
@@ -91,7 +104,12 @@ export function AppLinks({
   async function disconnect(c: ConnectionView) {
     const yes = await confirm({
       title: t('disconnectTitle'),
-      description: t('disconnectHelp', { address: c.address }),
+      description: [
+        t('disconnectHelp', { address: c.address }),
+        c.copiedFiles > 0 ? t('disconnectFiles', { count: c.copiedFiles }) : '',
+      ]
+        .join(' ')
+        .trim(),
       confirmLabel: t('disconnect'),
       cancelLabel: t('cancel'),
     });
@@ -130,15 +148,15 @@ export function AppLinks({
               key={`${app.provider}-${app.part}`}
               className="flex flex-col items-start gap-3 rounded-card border border-line p-4"
             >
-              <span className="font-medium">{t(`app_${app.provider}`)}</span>
+              <span className="font-medium">{t(`app_${app.provider}_${app.part}`)}</span>
               {app.reason ? (
                 <Chip tone="neutral">{t(`reason_${app.reason}`)}</Chip>
               ) : (
                 <Button
                   size="sm"
-                  disabled={adding === app.provider}
-                  onClick={() => setAdding(app.provider)}
-                  aria-label={`${t('connect')}: ${t(`app_${app.provider}`)}`}
+                  disabled={adding?.provider === app.provider && adding.parts.includes(app.part)}
+                  onClick={() => add(app.provider, [app.part])}
+                  aria-label={`${t('connect')}: ${t(`app_${app.provider}_${app.part}`)}`}
                 >
                   {t('connect')}
                 </Button>
@@ -147,7 +165,16 @@ export function AppLinks({
           ))}
         </ul>
         {adding ? (
-          <ConnectForm key={adding} provider={adding} agents={agents} onClose={() => setAdding(null)} />
+          <ConnectForm
+            key={`${adding.provider}-${adding.parts.join('-')}`}
+            provider={adding.provider}
+            offered={data.apps
+              .filter((a) => a.provider === adding.provider && a.reason === null)
+              .map((a) => a.part)}
+            initialParts={adding.parts}
+            agents={agents}
+            onClose={() => setAdding(null)}
+          />
         ) : null}
       </Card>
 
@@ -165,7 +192,7 @@ export function AppLinks({
                   <Chip tone={TONE[c.state]}>{t(`state_${c.state}`)}</Chip>
                 </div>
                 <p className={HINT}>
-                  {t(`app_${c.provider}`)} ·{' '}
+                  {c.parts.map((part) => t(`app_${c.provider}_${part}`)).join(' · ')} ·{' '}
                   {c.lastUsedAt
                     ? t('lastUsed', {
                         date: format.dateTime(new Date(c.lastUsedAt), {
@@ -179,13 +206,16 @@ export function AppLinks({
                   <p className="mt-2 text-sm text-warn">{t('reconnectHelp')}</p>
                 ) : null}
                 {c.state === 'paused' ? <p className="mt-2 text-sm text-mute">{t('pausedHelp')}</p> : null}
-                <AgentChoice
-                  agents={agents}
-                  chosen={c.agentIds}
-                  disabled={busy}
-                  onChange={(agentIds) => void call(`/apps/${c.id}`, 'PATCH', { agentIds })}
-                />
-                {hasCoordinator ? (
+                {c.parts.includes('calendar') ? (
+                  <AgentChoice
+                    agents={agents}
+                    chosen={c.agentIds}
+                    disabled={busy}
+                    onChange={(agentIds) => void call(`/apps/${c.id}`, 'PATCH', { agentIds })}
+                  />
+                ) : null}
+                {c.parts.includes('files') ? <p className={HINT}>{t('filesHelp')}</p> : null}
+                {hasCoordinator && c.parts.includes('calendar') ? (
                   <Toggle
                     id={`${id}-${c.id}-today`}
                     className="mt-4 max-w-md"
@@ -197,7 +227,7 @@ export function AppLinks({
                 ) : null}
                 <div className="mt-4 flex flex-wrap items-center gap-3">
                   {c.state === 'reconnect' ? (
-                    <Button size="sm" onClick={() => setAdding(c.provider)}>
+                    <Button size="sm" onClick={() => add(c.provider, c.parts)}>
                       {t('connectAgain')}
                     </Button>
                   ) : null}
@@ -278,10 +308,14 @@ function AgentChoice({
 /** RULE-149: what is read and where it goes comes before the way to Microsoft or Google; then the own login once more. */
 function ConnectForm({
   provider,
+  offered,
+  initialParts,
   agents,
   onClose,
 }: {
   provider: Provider;
+  offered: Part[];
+  initialParts: Part[];
   agents: AppAgent[];
   onClose: () => void;
 }) {
@@ -289,6 +323,8 @@ function ConnectForm({
   const locale = useLocale() as Locale;
   const id = useId();
   const [chosen, setChosen] = useState(agents.filter((a) => a.coordinator).map((a) => a.id));
+  const [parts, setParts] = useState(initialParts.filter((p) => offered.includes(p)));
+  const calendar = parts.includes('calendar');
   const [agreed, setAgreed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -298,7 +334,7 @@ function ConnectForm({
     const res = await api<{ authUrl: string }>(locale, `/apps/${provider}/start`, {
       method: 'POST',
       headers: { 'X-Reauth-Token': grant.token },
-      body: { parts: ['calendar'], agentIds: chosen, agreed: true },
+      body: { parts, agentIds: calendar ? chosen : [], agreed: true },
     });
     if (!res.ok) return setError(res.problem.title);
     window.location.assign(res.data.authUrl);
@@ -306,14 +342,33 @@ function ConnectForm({
   return (
     <div className="mt-5 border-t border-line pt-5" data-testid="app-connect">
       <h3 className="font-semibold">{t('connectTitle', { provider: t(provider) })}</h3>
+      <fieldset className="mt-3 flex flex-wrap gap-x-5 gap-y-2">
+        <legend className="sr-only">{t('what')}</legend>
+        {offered.map((part) => (
+          <label key={part} className="flex items-center gap-2 text-sm">
+            <input
+              {...nonCredentialInputProps}
+              type="checkbox"
+              className={CHECK}
+              checked={parts.includes(part)}
+              onChange={(e) => {
+                setParts(e.target.checked ? [...parts, part] : parts.filter((x) => x !== part));
+                setAgreed(false); // the notice below is another one now
+              }}
+            />
+            {t(`app_${provider}_${part}`)}
+          </label>
+        ))}
+      </fieldset>
       <ul className="mt-2 list-disc space-y-1 ps-5 text-sm" data-testid="app-notice">
-        <li>{t('notice_read')}</li>
+        {parts.includes('files') ? <li>{t(`notice_files_${provider}`)}</li> : null}
+        {calendar ? <li>{t('notice_read')}</li> : null}
         <li>{t('notice_ai')}</li>
-        <li>{t('notice_change')}</li>
-        <li>{t('notice_wider', { provider: t(provider) })}</li>
+        {calendar ? <li>{t('notice_change')}</li> : null}
+        {calendar ? <li>{t('notice_wider', { provider: t(provider) })}</li> : null}
         <li>{t('notice_stop')}</li>
       </ul>
-      <AgentChoice agents={agents} chosen={chosen} onChange={setChosen} />
+      {calendar ? <AgentChoice agents={agents} chosen={chosen} onChange={setChosen} /> : null}
       <label htmlFor={`${id}-agree`} className="mt-4 flex items-start gap-2 text-sm">
         <input
           {...nonCredentialInputProps}
@@ -340,7 +395,10 @@ function ConnectForm({
         />
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
-          <Button disabled={!agreed || chosen.length === 0} onClick={() => setAsking(true)}>
+          <Button
+            disabled={!agreed || parts.length === 0 || (calendar && chosen.length === 0)}
+            onClick={() => setAsking(true)}
+          >
             {t('goOn')}
           </Button>
           <Button variant="secondary" onClick={onClose}>

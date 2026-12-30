@@ -97,6 +97,7 @@ function expectedAfter(category: DeleteCategory, before: Record<string, number>)
     case 'chats':
       after['public.document'] = before['public.document']! - 1; // the attachment; the knowledge file stays
       after['public.document_chunk'] = 0; // the only chunk is the attachment's text
+      after['public.document_source'] = 0; // and the only copy
       break;
     case 'knowledge':
       after['public.document'] = before['public.document']! - 1;
@@ -150,6 +151,10 @@ describe('TC-348 EC-127 guard: every table with account data has exactly one pla
     const rules: Record<string, string[]> = {
       'public.document': [`purpose = 'context'`, `purpose <> 'context'`],
       'public.document_chunk': [
+        `document_id in (select id from public.document where purpose = 'context')`,
+        `document_id in (select id from public.document where purpose <> 'context')`,
+      ],
+      'public.document_source': [
         `document_id in (select id from public.document where purpose = 'context')`,
         `document_id in (select id from public.document where purpose <> 'context')`,
       ],

@@ -1,6 +1,7 @@
 import { notFound } from 'next/navigation';
 import { setRequestLocale } from 'next-intl/server';
 
+import { cloudFilesFor } from '@/app/_server/apps';
 import { container } from '@/app/_server/container';
 import { uploadNoticeFor } from '@/app/_server/knowledge-page';
 import { currentUser } from '@/app/_server/session';
@@ -15,7 +16,7 @@ export default async function ThreadPage({
   searchParams,
 }: {
   params: Promise<{ locale: string; threadId: string }>;
-  searchParams: Promise<{ with?: string | string[] }>;
+  searchParams: Promise<{ with?: string | string[]; app?: string | string[]; files?: string | string[] }>;
 }) {
   const { locale, threadId } = await params;
   setRequestLocale(locale);
@@ -29,11 +30,12 @@ export default async function ThreadPage({
     c.agents.list(user.accountId, { own: true }),
     uploadNoticeFor(user.accountId),
     c.agents.skills(),
+    cloudFilesFor(user.accountId, await searchParams),
   ]).catch((error: unknown) => {
     if (isAppError(error) && error.code === 'NOT_FOUND') notFound();
     throw error;
   });
-  const [thread, messages, agents, uploadNotice, skills] = data;
+  const [thread, messages, agents, uploadNotice, skills, cloud] = data;
   if (thread.status === 'trashed') notFound();
   // CR-034 (FR-191): an expert chosen on Home is called in the first message of a new conversation.
   const asked = messages.items.length === 0 ? (await searchParams).with : undefined;
@@ -45,6 +47,7 @@ export default async function ThreadPage({
       initialMessages={messages}
       uploadNotice={uploadNotice}
       skills={skills}
+      cloud={cloud}
       initialText={called ? `@${locale === 'ar' ? called.nameAr : called.nameEn} ` : undefined}
       agents={agents.map((a) => ({
         id: a.id,

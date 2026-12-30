@@ -63,7 +63,12 @@ const needsReason = (patch: {
   [patch.automaticTrialStart, patch.automaticTrialsPerDay, patch.dailySummary].some((v) => v !== undefined);
 
 /** CR-035: only apps that are built; the database also knows the later ones. */
-export const APP_NAMES = ['microsoft_calendar', 'google_calendar'] as const;
+export const APP_NAMES = [
+  'microsoft_files',
+  'microsoft_calendar',
+  'google_files',
+  'google_calendar',
+] as const;
 export type AppName = (typeof APP_NAMES)[number];
 
 /** API-227 `PlatformSettingsPatch`. */

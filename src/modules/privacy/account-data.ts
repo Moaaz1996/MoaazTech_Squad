@@ -71,6 +71,9 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   // CR-032 (RULE-165): what the agents remember about this person (Row Level Security: never another member's row)
   { category: 'knowledge', table: 'public.agent_memory' },
   { category: 'chats', table: 'public.document_chunk', where: CONTEXT_DOCUMENT },
+  // CR-035: where a copy came from (OneDrive, Google Drive)
+  { category: 'chats', table: 'public.document_source', where: CONTEXT_DOCUMENT },
+  { category: 'knowledge', table: 'public.document_source', where: KNOWLEDGE_DOCUMENT },
   { category: 'knowledge', table: 'public.document_chunk', where: KNOWLEDGE_DOCUMENT },
   { category: 'knowledge', table: 'public.document_agent' },
   { category: 'knowledge', table: 'public.document_member' },
@@ -117,6 +120,10 @@ export const CATEGORY_TABLES = Object.fromEntries(
 export const SPLIT_TABLES: Readonly<Record<string, Partial<Record<DeleteCategory, string>>>> = {
   'public.document': { chats: 'chat attachments (purpose context)', knowledge: 'knowledge files' },
   'public.document_chunk': { chats: 'text of chat attachments', knowledge: 'text of knowledge files' },
+  'public.document_source': {
+    chats: 'where chat attachments came from',
+    knowledge: 'where knowledge files came from',
+  },
   'secure.secret': {
     telegram: 'chat ids of Telegram links, keys of connected apps',
     ai_connections: 'every other secret (AI keys)',

@@ -1,14 +1,15 @@
 import { z } from 'zod';
 
-import { apiRequest, tokenRequest } from './oauth';
+import { apiRequest, DOWNLOAD_TIMEOUT_MS, tokenRequest } from './oauth';
 import {
   AppProviderError,
   MAX_EVENTS,
   type AppEvent,
   type AppPart,
-  type CalendarProvider,
+  type AppProvider,
   type EventChange,
   type EventDraft,
+  type PickedFile,
   type ProviderConfig,
 } from '@/modules/apps';
 
@@ -19,16 +20,24 @@ const SCOPES: Record<AppPart, string[]> = {
   mail: ['gmail.readonly', 'gmail.compose'],
 };
 
-/** TC-570: the only operations of Google's service that our code may call. None of them shares, or answers an invitation. */
+/** TC-570: the only operations of Google's service that our code may call. None of them shares, deletes a file, or answers an invitation. */
 export const GOOGLE_OPERATIONS = [
   'list_events',
   'get_event',
   'create_event',
   'update_event',
   'delete_event',
+  'get_file_metadata',
+  'download_file_content',
 ] as const;
 type Operation = (typeof GOOGLE_OPERATIONS)[number];
-const READING: readonly Operation[] = ['list_events', 'get_event'];
+const READING: readonly Operation[] = [
+  'list_events',
+  'get_event',
+  'get_file_metadata',
+  'download_file_content',
+];
+const DRIVE: readonly Operation[] = ['get_file_metadata', 'download_file_content'];
 
 const time = z.looseObject({ date: z.string().optional(), dateTime: z.string().optional() });
 const person = z.looseObject({ self: z.boolean().optional() });
@@ -62,6 +71,35 @@ const answerSchema = z.looseObject({
     content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })).default([]),
   }),
 });
+const OFFICE = 'application/vnd.openxmlformats-officedocument.';
+/** RULE-150: Google's own formats are copied as Office files. */
+const EXPORTS: Record<string, { type: string; ending: string }> = {
+  'application/vnd.google-apps.document': { type: `${OFFICE}wordprocessingml.document`, ending: 'docx' },
+  'application/vnd.google-apps.spreadsheet': { type: `${OFFICE}spreadsheetml.sheet`, ending: 'xlsx' },
+  'application/vnd.google-apps.presentation': {
+    type: `${OFFICE}presentationml.presentation`,
+    ending: 'pptx',
+  },
+};
+/** A file in Drive can have a name without an ending. */
+const ENDINGS: Record<string, string> = {
+  'application/pdf': 'pdf',
+  [`${OFFICE}wordprocessingml.document`]: 'docx',
+  [`${OFFICE}spreadsheetml.sheet`]: 'xlsx',
+  [`${OFFICE}presentationml.presentation`]: 'pptx',
+  'text/plain': 'txt',
+  'text/markdown': 'md',
+  'text/csv': 'csv',
+  'image/png': 'png',
+  'image/jpeg': 'jpg',
+};
+const fileSchema = z.looseObject({
+  title: z.string().min(1),
+  mimeType: z.string().min(1),
+  fileSize: z.coerce.number().optional(),
+  trashed: z.boolean().optional(),
+});
+const contentSchema = z.looseObject({ content: z.string() });
 const listSchema = z.looseObject({ events: z.array(z.unknown()).default([]) });
 
 /** We ask in UTC, so a time without an offset is UTC. */
@@ -112,21 +150,23 @@ function toArguments(change: EventChange): Record<string, unknown> {
   };
 }
 
-/** ADR-049: Google's own service for AI agents (MCP over HTTPS), called by our code like an API. The person's main calendar. */
-export class GoogleApps implements CalendarProvider {
+/** ADR-049: Google's own service for AI agents (MCP over HTTPS), called by our code like an API. The person's main calendar and the files they chose. */
+export class GoogleApps implements AppProvider {
   readonly id = 'google' as const;
   private readonly calendar: string;
+  private readonly drive: string;
   private readonly login: string;
   private readonly tokens: string;
 
   constructor(private readonly config: ProviderConfig) {
     const fake = config.upstreamOrigin && `${config.upstreamOrigin}/google-apps`;
     this.calendar = `${fake || 'https://calendarmcp.googleapis.com'}/mcp/v1`;
+    this.drive = `${fake ? `${fake}/drive` : 'https://drivemcp.googleapis.com'}/mcp/v1`;
     this.login = `${fake || 'https://accounts.google.com'}/o/oauth2/v2/auth`;
     this.tokens = fake || 'https://oauth2.googleapis.com';
   }
 
-  authUrl(args: Parameters<CalendarProvider['authUrl']>[0]): string {
+  authUrl(args: Parameters<AppProvider['authUrl']>[0]): string {
     return `${this.login}?${new URLSearchParams({
       client_id: this.config.clientId,
       response_type: 'code',
@@ -141,7 +181,7 @@ export class GoogleApps implements CalendarProvider {
     }).toString()}`;
   }
 
-  exchange({ code, verifier, redirectUri }: Parameters<CalendarProvider['exchange']>[0]) {
+  exchange({ code, verifier, redirectUri }: Parameters<AppProvider['exchange']>[0]) {
     return this.token({
       grant_type: 'authorization_code',
       code,
@@ -183,7 +223,7 @@ export class GoogleApps implements CalendarProvider {
     const safe = READING.includes(name);
     const { body } = await apiRequest(
       this.config,
-      this.calendar,
+      DRIVE.includes(name) ? this.drive : this.calendar,
       {
         method: 'POST',
         headers: {
@@ -199,6 +239,7 @@ export class GoogleApps implements CalendarProvider {
         }),
       },
       safe,
+      name === 'download_file_content' ? (this.config.timeoutMs ?? DOWNLOAD_TIMEOUT_MS) : undefined,
     );
     const parsed = answerSchema.safeParse(body);
     // EC-351: an unknown answer is "not available", and after a change it is unclear.
@@ -263,5 +304,52 @@ export class GoogleApps implements CalendarProvider {
 
   async cancelEvent(token: string, event: AppEvent): Promise<void> {
     await this.call(token, 'delete_event', { eventId: event.id, notificationLevel: 'ALL' });
+  }
+
+  /**
+   * Google's window for choosing files, as a page of its own: no script of Google in our pages and no key in the browser. It
+   * allows this one right only. The files it gives back are read with the key of the connection, so a file of another
+   * Google account is not found (SEC-103).
+   */
+  windowUrl({ state, redirectUri, address }: Parameters<AppProvider['windowUrl']>[0]): string {
+    return `${this.login}?${new URLSearchParams({
+      client_id: this.config.clientId,
+      response_type: 'code',
+      redirect_uri: redirectUri,
+      scope: SCOPES.files.map((s) => BASE + s).join(' '),
+      state,
+      prompt: 'consent',
+      trigger_onepick: 'true',
+      allow_multiple: 'true',
+      mimetypes: [...Object.keys(EXPORTS), ...Object.keys(ENDINGS)].join(','),
+      login_hint: address,
+    }).toString()}`;
+  }
+
+  async listFolder(): Promise<never> {
+    throw new AppProviderError('refused');
+  }
+
+  async downloadFile(token: string, id: string, maxBytes: number): Promise<PickedFile> {
+    const file = fileSchema.safeParse(
+      await this.call(token, 'get_file_metadata', { fileId: id, excludeContentSnippets: true }),
+    );
+    if (!file.success) throw new AppProviderError('unavailable');
+    const { title, mimeType, fileSize, trashed } = file.data;
+    if (trashed) throw new AppProviderError('not_found');
+    const own = EXPORTS[mimeType];
+    if (!own && (fileSize ?? 0) > maxBytes) throw new AppProviderError('too_large');
+    const content = contentSchema.safeParse(
+      await this.call(token, 'download_file_content', {
+        fileId: id,
+        ...(own ? { exportMimeType: own.type } : {}),
+      }),
+    );
+    if (!content.success) throw new AppProviderError('unavailable');
+    const bytes = Buffer.from(content.data.content, 'base64');
+    if (bytes.byteLength > maxBytes) throw new AppProviderError('too_large');
+    const ending = own?.ending ?? (/\.[a-z0-9]{1,8}$/iu.test(title) ? undefined : ENDINGS[mimeType]);
+    const named = ending && !title.toLowerCase().endsWith(`.${ending}`) ? `${title}.${ending}` : title;
+    return { name: named, bytes };
   }
 }

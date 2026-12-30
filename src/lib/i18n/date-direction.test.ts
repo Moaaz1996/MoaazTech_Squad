@@ -16,6 +16,7 @@ const ALLOWED_LTR = new Set([
   'components/app-cards.tsx: {card.address}',
   'components/app-cards.tsx: {zone}',
   'components/app-links.tsx: {c.address}',
+  'components/cloud-files.tsx: {s.address}',
   'components/ai-connections-manager.tsx: …{c.keyLast4}',
   'components/admin/platform-ai-connections.tsx: …{c.keyLast4}',
   // CR-011 avatar group: the "+n" count of agents not shown (a count, not a date).

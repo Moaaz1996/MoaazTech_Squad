@@ -36,6 +36,8 @@ export const ERROR_DEFINITIONS = {
   APP_LINK_UNAVAILABLE: { status: 409, rule: 'RULE-154' },
   /** CR-035 (EC-292): the access at the provider has ended. */
   APP_RECONNECT_NEEDED: { status: 409, rule: 'RULE-149' },
+  /** CR-035 (EC-295): the file is not at the provider any more, or it belongs to another account there. */
+  APP_FILE_NOT_FOUND: { status: 409, rule: 'RULE-150' },
   /** CR-020 C3 (EC-206): nobody changes, removes or resets the platform owner in the portal. */
   PLATFORM_OWNER_PROTECTED: { status: 409, rule: 'RULE-115' },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },

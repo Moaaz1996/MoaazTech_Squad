@@ -39,7 +39,13 @@ import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
 import { signedHeaders } from '../../../src/lib/crypto/request-signature';
 import { teamsActivity } from '../../support/fake-bot-service';
-import { calendars, type FakeEvent, type FakeProvider } from '../../support/fake-calendars';
+import {
+  calendars,
+  PICKED,
+  type FakeEvent,
+  type FakeFile,
+  type FakeProvider,
+} from '../../support/fake-calendars';
 import {
   broadcasts,
   emails,
@@ -440,10 +446,16 @@ async function main() {
         return send(res, 200, { status: answer.status });
       }
       if (url.pathname === '/__test/calendar' && req.method === 'POST') {
-        const { provider, events } = JSON.parse(await readBody(req)) as {
+        const { provider, events, files } = JSON.parse(await readBody(req)) as {
           provider: FakeProvider;
           events?: FakeEvent[];
+          files?: (Omit<FakeFile, 'bytes'> & { text?: string })[];
         };
+        if (files)
+          calendars[provider].files = files.map(({ text, ...file }) => ({
+            ...file,
+            ...(text === undefined ? {} : { bytes: Buffer.from(text) }),
+          }));
         if (events) calendars[provider].events = events;
         return send(res, 200, { events: calendars[provider].events });
       }
@@ -659,6 +671,7 @@ async function main() {
         const back = new URL(url.searchParams.get('redirect_uri') ?? '');
         back.searchParams.set('code', 'good-code');
         back.searchParams.set('state', url.searchParams.get('state') ?? '');
+        if (url.searchParams.has('trigger_onepick')) back.searchParams.set('picked_file_ids', PICKED);
         res.writeHead(302, { location: back.toString() });
         return res.end();
       }
@@ -694,6 +707,7 @@ async function main() {
       const upstream = upstreamResponse(url.toString(), req.method ?? 'GET', headers, body);
       res.writeHead(upstream.status, {
         'content-type': upstream.headers.get('content-type') ?? 'application/json',
+        ...(upstream.headers.has('location') ? { location: upstream.headers.get('location')! } : {}),
       });
       if (!upstream.body) return res.end();
       // Stream the body as it is produced (server-sent events for replies); a broken stream drops the socket.

@@ -8,19 +8,22 @@ import { AppProviderError } from '@/modules/apps';
 import { GOOGLE_OPERATIONS, GoogleApps, MicrosoftApps } from '.';
 
 const config = (fetcher: typeof fetch) => ({ clientId: 'id', clientSecret: 'secret', fetch: fetcher });
+const FILE_ADDRESS = 'https://files.test/a';
 const answer =
   (body: unknown, status = 200) =>
   async () =>
     new Response(JSON.stringify(body), { status });
 
 describe('CR-035 adapters of Microsoft and Google', () => {
-  it('TC-570 SEC-102 only five operations of Google can be called, and none shares or answers an invitation', () => {
+  it('TC-570 SEC-102 only seven operations of Google can be called, and none shares or answers an invitation', () => {
     expect(GOOGLE_OPERATIONS).toEqual([
       'list_events',
       'get_event',
       'create_event',
       'update_event',
       'delete_event',
+      'get_file_metadata',
+      'download_file_content',
     ]);
     const source = readFileSync(path.join(import.meta.dirname, 'google.ts'), 'utf8');
     expect(source.match(/\.call\(token, '[a-z_]+'/gu)?.map((m) => m.split("'")[1])).toEqual([
@@ -60,6 +63,39 @@ describe('CR-035 adapters of Microsoft and Google', () => {
       AppProviderError,
     );
     expect(await google({ structuredContent: { events: [] } })).toEqual([]);
+  });
+
+  it('SEC-102 our key never goes to the address where Microsoft keeps the file', async () => {
+    const seen: { url: string; key: boolean }[] = [];
+    const fetcher = (async (url: string, init: RequestInit) => {
+      seen.push({ url, key: 'authorization' in (init.headers ?? {}) });
+      if (url.endsWith('/content'))
+        return new Response(null, { status: 302, headers: { location: FILE_ADDRESS } });
+      if (url === FILE_ADDRESS) return new Response('12345');
+      return new Response(JSON.stringify({ id: 'a', name: 'a.txt', size: 5, file: {} }));
+    }) as typeof fetch;
+    const apps = new MicrosoftApps(config(fetcher));
+    expect(Buffer.from((await apps.downloadFile('t', 'a', 10)).bytes).toString()).toBe('12345');
+    expect(seen.map((s) => s.key)).toEqual([true, true, false]);
+    // The header or the list may be wrong about the size: reading stops at the limit.
+    await expect(apps.downloadFile('t', 'a', 5)).resolves.toBeDefined();
+    const small = new MicrosoftApps(
+      config((async (url: string, init: RequestInit) =>
+        url === FILE_ADDRESS ? new Response('123456') : fetcher(url, init)) as typeof fetch),
+    );
+    await expect(small.downloadFile('t', 'a', 5)).rejects.toMatchObject({ failure: 'too_large' });
+  });
+
+  it('RULE-150 the window of Google asks for the right to the chosen files alone', () => {
+    const url = new URL(
+      new GoogleApps(config(fetch)).windowUrl({
+        state: 's',
+        redirectUri: 'https://app.test/b',
+        address: 'a@b.test',
+      }),
+    );
+    expect(url.searchParams.get('scope')).toBe('https://www.googleapis.com/auth/drive.file');
+    expect(url.searchParams.get('trigger_onepick')).toBe('true');
   });
 
   it('EC-298 a change without an answer is not certain; a reading is', async () => {

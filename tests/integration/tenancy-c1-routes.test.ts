@@ -78,6 +78,8 @@ const ACCOUNT_PARAM = 'accountId';
 const BODIES: Record<string, unknown> = {
   'PATCH /agents/[agentId]': { enabled: false },
   'PATCH /apps/[id]': { inToday: false },
+  'POST /apps/[id]/files/import': { fileId: 'file-1', purpose: 'knowledge' },
+  'POST /apps/[id]/files/window': { place: 'knowledge' },
   'PATCH /app-actions/[actionId]': { version: 1, scope: 'one' },
   'POST /app-actions/[actionId]/confirm': { version: 1 },
   'PUT /agents/[agentId]/colour': { colour: 'lime' },

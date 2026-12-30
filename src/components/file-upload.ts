@@ -45,6 +45,8 @@ export interface DocumentView extends RightsView {
   /** Knowledge files only: live knowledge items taken from the file. */
   kbItemCount?: number;
   replacesDocumentId?: string | null;
+  /** CR-035: the person's own copy of a file from a connected app. */
+  source?: 'microsoft' | 'google' | null;
 }
 
 /** RULE-076: all agents (`shared`), or the chosen agents. An `agents` file with no agent waits for a choice (D-9). */
@@ -140,10 +142,34 @@ export async function uploadFile(locale: Locale, file: File, target: UploadTarge
     method: 'POST',
   });
   if (!done.ok) return fail(done.problem);
-  const checked = await waitForDocument(locale, done.data.id);
-  return checked
-    ? { ok: true, document: checked, duplicate: false }
-    : { ok: true, document: done.data, duplicate: false };
+  return checked(locale, done.data);
+}
+
+async function checked(locale: Locale, document: DocumentView): Promise<UploadResult> {
+  const final = await waitForDocument(locale, document.id);
+  return { ok: true, document: final ?? document, duplicate: false };
+}
+
+/** CR-035 (API-263): the server copies one chosen file from OneDrive or Google Drive; the same rules and answers as an upload. */
+export async function importFile(
+  locale: Locale,
+  connectionId: string,
+  fileId: string,
+  target: UploadTarget,
+): Promise<UploadResult> {
+  return copied(locale, `/apps/${connectionId}/files/import`, { fileId, ...target });
+}
+/** API-264, "Get newest version". */
+export function refreshFile(locale: Locale, documentId: string): Promise<UploadResult> {
+  return copied(locale, `/documents/${documentId}/refresh`);
+}
+async function copied(locale: Locale, path: string, body?: unknown): Promise<UploadResult> {
+  const res = await api<{ document: DocumentView; duplicate: boolean }>(locale, path, {
+    method: 'POST',
+    body,
+  });
+  if (!res.ok) return fail(res.problem);
+  return res.data.duplicate ? { ok: true, ...res.data } : checked(locale, res.data.document);
 }
 
 function fail(problem: Problem): UploadResult {

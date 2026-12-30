@@ -72,11 +72,12 @@ export async function apiRequest(
   url: string,
   init: RequestInit & { headers: Record<string, string> },
   safe: boolean,
+  timeoutMs = config.timeoutMs ?? 10_000,
 ): Promise<{ status: number; body: unknown }> {
   try {
     const res = await config.fetch(url, {
       ...init,
-      signal: AbortSignal.timeout(config.timeoutMs ?? 10_000),
+      signal: AbortSignal.timeout(timeoutMs),
       cache: 'no-store',
       redirect: 'error',
     });
@@ -91,4 +92,19 @@ export async function apiRequest(
     if (error instanceof AppProviderError) throw error;
     throw new AppProviderError('unavailable', safe);
   }
+}
+
+/** A file of up to 25 MB takes longer than a list. */
+export const DOWNLOAD_TIMEOUT_MS = 45_000;
+
+/** Reads an answer and stops as soon as it is bigger than allowed, whatever its header says. */
+export async function readLimited(res: Response, maxBytes: number): Promise<Uint8Array> {
+  const parts: Uint8Array[] = [];
+  let size = 0;
+  for await (const part of (res.body ?? []) as AsyncIterable<Uint8Array>) {
+    size += part.byteLength;
+    if (size > maxBytes) throw new AppProviderError('too_large');
+    parts.push(part);
+  }
+  return Buffer.concat(parts);
 }

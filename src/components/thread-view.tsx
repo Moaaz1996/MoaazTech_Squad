@@ -20,6 +20,7 @@ import { subscribeLive, type LiveStatus } from '@/lib/realtime-client';
 import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { ChatComposer } from './chat-composer';
+import type { CloudFiles } from './cloud-files';
 import {
   isFinal,
   type AgentRefView,
@@ -94,6 +95,7 @@ export function ThreadViewScreen({
   agents,
   skills,
   uploadNotice,
+  cloud,
   initialText,
 }: {
   initialThread: ThreadView;
@@ -101,6 +103,7 @@ export function ThreadViewScreen({
   agents: ChatAgent[];
   skills: SkillView[];
   uploadNotice: UploadNoticeInfo | null;
+  cloud: CloudFiles;
   initialText?: string;
 }) {
   const t = useTranslations('chat');
@@ -759,6 +762,7 @@ export function ThreadViewScreen({
         busy={busy}
         sentCount={sentCount}
         uploadNotice={uploadNotice}
+        cloud={cloud}
         initialText={initialText}
         onSend={(content, discuss, documentIds, skill) =>
           send({

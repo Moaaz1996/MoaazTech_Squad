@@ -110,7 +110,8 @@
     "PRICE_CHANGED": "The price has changed, so nothing was saved. Close this and look at the new price.",
     "MEMORY_NOT_ALLOWED": "Agents never keep passwords, codes, keys, card or bank numbers. Write it without them.",
     "APP_LINK_UNAVAILABLE": "This app cannot be used now: your plan, your team or the platform does not include it.",
-    "APP_RECONNECT_NEEDED": "The access to this account has ended. Connect it again in Settings, Connected apps."
+    "APP_RECONNECT_NEEDED": "The access to this account has ended. Connect it again in Settings, Connected apps.",
+    "APP_FILE_NOT_FOUND": "This file cannot be opened. It was moved or deleted, or it belongs to another account. A copy that you already have stays as it is."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -1901,7 +1902,7 @@
     "category_ai_connections": "AI connections and keys",
     "categoryHelp_ai_connections": "Connections, keys, model lists and prices, usage figures and budget alerts.",
     "category_telegram": "Telegram, Teams and connected apps",
-    "categoryHelp_telegram": "Links with Telegram and Teams, linking codes, pending messages from there, and your connections with Microsoft and Google.",
+    "categoryHelp_telegram": "Links with Telegram and Teams, linking codes, pending messages from there, and your connections with Microsoft and Google. Copies of files from Google Drive go with that connection.",
     "category_exports": "Data exports",
     "categoryHelp_exports": "Ready and pending exports and their files.",
     "category_activity_log": "Activity log",
@@ -2047,7 +2048,13 @@
     "trashEmpty": "No files in the Trash.",
     "restore": "Restore",
     "restored": "Restored.",
-    "purgeOn": "Deleted for good on <bdi>{date}</bdi>"
+    "purgeOn": "Deleted for good on <bdi>{date}</bdi>",
+    "getNewest": "Get newest version",
+    "alreadyNewest": "{name} is already the newest version.",
+    "refreshed": "{name} was updated.",
+    "notRefreshed": "The newest version of {name} could not be used. Your copy stays as it is.",
+    "from_microsoft": "from OneDrive",
+    "from_google": "from Google Drive"
   },
   "access": {
     "legend": "Which agents may use it",
@@ -2797,7 +2804,9 @@
       "appMissing": "Our registration at this provider is not set up on the server yet.",
       "appAccounts": "{count, plural, =0 {No account connected it yet} one {# account connected it} other {# accounts connected it}}",
       "appOn": "The app is open for customers.",
-      "appOff": "The app is closed for customers."
+      "appOff": "The app is closed for customers.",
+      "app_microsoft_files": "Microsoft: files in OneDrive",
+      "app_google_files": "Google: files in Google Drive"
     },
     "roles": {
       "platform_owner": "Platform owner",
@@ -3991,10 +4000,8 @@
   "apps": {
     "microsoft": "Microsoft",
     "google": "Google",
-    "app_microsoft": "Outlook calendar (Microsoft)",
-    "app_google": "Google Calendar",
-    "addTitle": "Connect a calendar",
-    "addHelp": "Your agents can then read your events, find free times and prepare events. Only you can use your connections, also in a team.",
+    "addTitle": "Connect a calendar or files",
+    "addHelp": "With a calendar, your agents can read your events, find free times and prepare events. With files, you can add documents from OneDrive or Google Drive to Knowledge or a chat. Only you can use your connections, also in a team.",
     "noneOpen": "No app is open yet. We will open them one after the other.",
     "connect": "Connect",
     "reason_no_plan": "Works with an active plan",
@@ -4008,13 +4015,13 @@
     "lastUsed": "Last used {date}",
     "neverUsed": "Not used yet",
     "reconnectHelp": "Microsoft or Google ended the access, for example after a new password. Connect the account again.",
-    "pausedHelp": "Your plan, your team or the platform does not include this app now, so no agent uses it. When a plan has not included it for 30 days, the connection is deleted.",
+    "pausedHelp": "Your plan, your team or the platform does not include this app now, so it is not used. When a plan has not included it for 30 days, the connection is deleted.",
     "agents": "Agents that may read this calendar",
     "inToday": "Show the events of the day in Today",
     "connectAgain": "Connect again",
     "disconnect": "Disconnect",
     "disconnectTitle": "Disconnect this account?",
-    "disconnectHelp": "No agent can read {address} from this moment. The stored access is deleted, and open cards can no longer be confirmed. Chats stay.",
+    "disconnectHelp": "Nothing can read {address} from this moment. The stored access is deleted, and open cards can no longer be confirmed. Chats stay.",
     "disconnected": "Disconnected",
     "cancel": "Cancel",
     "microsoftPage": "Your account page at Microsoft",
@@ -4034,11 +4041,22 @@
     "result_connected": "Your {provider} account is connected.",
     "result_cancelled": "You cancelled at {provider}. Nothing was connected.",
     "result_administrator": "Your company must allow this first. Nothing was connected.",
-    "result_missing": "{provider} did not give the access to the calendar. Please connect again and leave the calendar allowed.",
+    "result_missing": "{provider} did not give all the access you chose. Please connect again and leave everything allowed.",
     "result_failed": "The connection to {provider} did not work. Please try again.",
     "administratorTitle": "Text for your IT administrator",
     "administratorHelp": "Copy it into a mail to the person who looks after Microsoft 365 or Google Workspace in your company.",
-    "administratorText": "Hello, I would like to use MoaazTech Squad with my work calendar. The app reads my own calendar and changes an event only after I confirm it. It asks for the delegated permission Calendars.ReadWrite (Microsoft) or calendar.events (Google) for my account only. Please approve the app for me or for our company. Thank you."
+    "administratorText": "Hello, I would like to use MoaazTech Squad with my work account. The app reads my own calendar and changes an event only after I confirm it, and it copies only the files I choose. It asks for delegated permissions for my account only: Calendars.ReadWrite and Files.Read (Microsoft), or calendar.events and drive.file (Google). Please approve the app for me or for our company. Thank you.",
+    "app_microsoft_files": "Files in OneDrive (Microsoft)",
+    "app_google_files": "Files in Google Drive",
+    "app_microsoft_calendar": "Outlook calendar (Microsoft)",
+    "app_google_calendar": "Google Calendar",
+    "app_microsoft_mail": "Outlook mail (Microsoft)",
+    "app_google_mail": "Gmail (Google)",
+    "what": "What to connect",
+    "filesHelp": "Add files from here in Knowledge or in a chat. Only the files you choose are read.",
+    "notice_files_microsoft": "We show you the names in your OneDrive so that you can choose. Only the files you choose are copied. Microsoft’s permission covers reading all your files, because it has no smaller one. Nothing in OneDrive is changed.",
+    "notice_files_google": "You choose files in Google’s own window, and we can open only those. They are copied; nothing in Google Drive is changed. When you disconnect Google, these copies are deleted here, also for your team.",
+    "disconnectFiles": "{count, plural, one {# file from this Google Drive is deleted here, with the knowledge taken from it, also for your team.} other {# files from this Google Drive are deleted here, with the knowledge taken from them, also for your team.}}"
   },
   "appCards": {
     "event_create": "New event",
@@ -4080,5 +4098,27 @@
     "help_gone": "The event is no longer in your calendar. Nothing was changed.",
     "help_discarded": "Nothing was changed.",
     "help_expired": "A card is valid for 24 hours. Ask your agent to prepare it again."
+  },
+  "cloudFiles": {
+    "button": "OneDrive or Google Drive",
+    "microsoft": "OneDrive",
+    "google": "Google Drive",
+    "connectFirst": "Add files from OneDrive or Google Drive",
+    "title": "Files from your connected account",
+    "help": "Only the files you choose are read. The originals are not changed.",
+    "account": "Account",
+    "googleHelp": "You choose the files in Google’s window and then come back here.",
+    "openGoogle": "Choose in Google Drive",
+    "picked": "{count, plural, one {You chose # file in Google Drive.} other {You chose # files in Google Drive.}}",
+    "nonePicked": "No file was chosen.",
+    "tooMany": "Only the first {max} are added.",
+    "fileNumber": "File {number} from Google Drive",
+    "add": "{count, plural, =0 {Add files} one {Add # file} other {Add # files}}",
+    "cancel": "Cancel",
+    "path": "Folder",
+    "top": "My files",
+    "emptyFolder": "This folder is empty.",
+    "notAllowed": "This type or size cannot be added.",
+    "more": "Only the first 200 entries are shown. Open a smaller folder to see others."
   }
 }

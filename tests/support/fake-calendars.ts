@@ -8,6 +8,8 @@ export const APPS_ENV = {
   GOOGLE_APPS_CLIENT_ID: 'google-apps-client',
   GOOGLE_APPS_CLIENT_SECRET: 'google-apps-secret-test-only',
 };
+/** Google's file window gives back these ids in browser tests. */
+export const PICKED = 'drive-1';
 export type FakeProvider = 'microsoft' | 'google';
 
 export interface FakeEvent {
@@ -23,6 +25,16 @@ export interface FakeEvent {
   seriesId?: string;
   version?: number;
 }
+/** OneDrive or Google Drive. In the double of Google only the files that were picked are here (`drive.file`). */
+export interface FakeFile {
+  id: string;
+  name: string;
+  /** Missing: a folder. */
+  bytes?: Uint8Array;
+  mimeType?: string;
+  parent?: string;
+  size?: number;
+}
 export interface CalendarCall {
   name: string;
   args: Record<string, unknown>;
@@ -33,6 +45,7 @@ const json = (status: number, body: unknown) =>
     status,
     headers: { 'content-type': 'application/json' },
   });
+const FILES_SCOPE = { microsoft: 'Files.Read', google: 'https://www.googleapis.com/auth/drive.file' };
 const CALENDAR_SCOPE = {
   microsoft: 'Calendars.ReadWrite',
   google: 'https://www.googleapis.com/auth/calendar.events',
@@ -41,6 +54,7 @@ const unsigned = (claims: unknown) => `e30.${Buffer.from(JSON.stringify(claims))
 
 export class FakeCalendar {
   events: FakeEvent[] = [];
+  files: FakeFile[] = [];
   /** Changing calls and readings, in order. */
   readonly calls: CalendarCall[] = [];
   readonly revoked: string[] = [];
@@ -48,6 +62,7 @@ export class FakeCalendar {
   address: string;
   /** The person took the calendar away on the consent page. */
   withoutCalendar = false;
+  withoutFiles = false;
   tokenError: string | null = null;
   /** Answers of the next calls: a status, or `lost` (it was done but no answer came back). */
   script: (number | 'lost')[] = [];
@@ -59,6 +74,8 @@ export class FakeCalendar {
 
   reset(): void {
     this.events = [];
+    this.files = [];
+    this.withoutFiles = false;
     this.calls.length = 0;
     this.revoked.length = 0;
     this.tokenRequests.length = 0;
@@ -69,7 +86,7 @@ export class FakeCalendar {
   }
 
   get changes(): CalendarCall[] {
-    return this.calls.filter((c) => !['list', 'get'].includes(c.name));
+    return this.calls.filter((c) => !['list', 'get', 'folder', 'file', 'content'].includes(c.name));
   }
 
   token(body: string): Response {
@@ -87,7 +104,7 @@ export class FakeCalendar {
     return json(200, {
       access_token: `access-${++this.keys}`,
       refresh_token: `refresh-${this.provider}-${this.keys}`,
-      scope: `openid email ${this.withoutCalendar ? '' : CALENDAR_SCOPE[this.provider]}`,
+      scope: `openid email ${this.withoutCalendar ? '' : CALENDAR_SCOPE[this.provider]} ${this.withoutFiles ? '' : FILES_SCOPE[this.provider]}`,
       id_token: unsigned(claims),
     });
   }
@@ -113,7 +130,40 @@ export class FakeCalendar {
     this.events = this.events.filter((e) => e.id !== id && e.seriesId !== id);
   }
 
+  private oneDrive(url: URL): Response {
+    const [, id = '', tail] = /\/me\/drive\/(?:items\/)?([^/]+)\/?(.*)$/u.exec(url.pathname) ?? [];
+    const show = (f: FakeFile) => ({
+      id: f.id,
+      name: f.name,
+      size: f.size ?? f.bytes?.byteLength ?? 0,
+      ...(f.bytes ? { file: { mimeType: f.mimeType } } : { folder: { childCount: 1 } }),
+    });
+    if (tail === 'children') {
+      const parent = id === 'root' ? undefined : decodeURIComponent(id);
+      const out = this.run('folder', { parent }, () => ({
+        value: [
+          ...this.files.filter((f) => f.parent === parent).map(show),
+          { id: 'notebook', name: 'Notes', package: { type: 'oneNote' } },
+        ],
+      }));
+      return out instanceof Response ? out : json(200, out.body);
+    }
+    const file = this.files.find((f) => f.id === decodeURIComponent(id));
+    if (!file) return json(404, { error: { code: 'itemNotFound' } });
+    const out = this.run(tail === 'content' ? 'content' : 'file', { id: file.id }, () => show(file));
+    if (out instanceof Response) return out;
+    if (tail !== 'content') return json(200, out.body);
+    const location = `${url.origin}${url.pathname.split('/me/')[0]!}/download/${encodeURIComponent(file.id)}`;
+    return new Response(null, { status: 302, headers: { location } });
+  }
+
   graph(url: URL, method: string, body: string | null): Response {
+    const download = /\/download\/([^/]+)$/u.exec(url.pathname);
+    if (download) {
+      const file = this.files.find((f) => f.id === decodeURIComponent(download[1]!));
+      return new Response(Buffer.from(file?.bytes ?? []));
+    }
+    if (url.pathname.includes('/me/drive/')) return this.oneDrive(url);
     const show = (e: FakeEvent) => {
       const at = (v: string) => ({
         dateTime: `${v.length === 10 ? `${v}T00:00:00` : v}.0000000`,
@@ -214,6 +264,21 @@ export class FakeCalendar {
         id: 1,
         result: { isError, content: [{ type: 'text', text: JSON.stringify(value ?? {}) }] },
       });
+    if (name === 'get_file_metadata' || name === 'download_file_content') {
+      const file = this.files.find((f) => f.id === args.fileId);
+      if (!file) return answer('File not found', true);
+      const got = this.run(name === 'get_file_metadata' ? 'file' : 'content', args, () =>
+        name === 'get_file_metadata'
+          ? {
+              id: file.id,
+              title: file.name,
+              mimeType: file.mimeType,
+              fileSize: String(file.size ?? file.bytes!.byteLength),
+            }
+          : { id: file.id, title: file.name, content: Buffer.from(file.bytes!).toString('base64') },
+      );
+      return got instanceof Response ? got : answer(got.body);
+    }
     if (name !== 'list_events' && name !== 'create_event' && !target) return answer('Not Found', true);
     const out =
       name === 'list_events'
@@ -250,7 +315,12 @@ export function calendarResponse(url: string, method: string, body: string | nul
   if ((ms || host === 'login.microsoftonline.com') && path.endsWith('/common/oauth2/v2.0/token'))
     return microsoft.token(body ?? '');
   if (ms || host === 'graph.microsoft.com') return microsoft.graph(at, method, body);
-  if (host === 'calendarmcp.googleapis.com' || (gg && path.endsWith('/mcp/v1'))) return google.mcp(body);
+  if (
+    host === 'calendarmcp.googleapis.com' ||
+    host === 'drivemcp.googleapis.com' ||
+    (gg && path.endsWith('/mcp/v1'))
+  )
+    return google.mcp(body);
   if (!gg && host !== 'oauth2.googleapis.com') return null;
   if (path.endsWith('/revoke')) {
     google.revoked.push(new URLSearchParams(body ?? '').get('token') ?? '');

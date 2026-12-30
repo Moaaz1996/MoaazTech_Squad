@@ -50,6 +50,7 @@
 | 0.44 | 2026-12-30 | developer (CR-034) | `owner_settings.ui_theme` and `member_settings.ui_theme` also `sky`, `sand`, `blossom`, `midnight`, `ocean`, `sunset`, `gold`. Migration `20270120000000_wave_c_more_themes.sql` (RULE-170, ADR-048) |
 | 0.45 | 2026-12-30 | developer (CR-036) | `teams` accepted in every channel column; `channel_link.blocked_at`, `owner_settings.teams_expert_access`, `ops.channel_inbound.message_ref`, `platform.setting.teams_channel`; external id of a Teams person `teams:` + keyed hash. Migration `20270121000000_wave_c_teams_channel.sql` (RULE-173, ADR-050) |
 | 0.46 | 2026-12-30 | developer (CR-035) | `public.app_connection`, `public.app_action` (§2.12.1); `plan.app_files_calendars`, `plan.app_mail`, `setting.apps_open`, `account.app_links_enabled`, `oauth_pkce_state.app_request`; three activity events; `app.linked_secrets()`. Migration `20270122000000_wave_c_app_links.sql` (RULE-149, RULE-153, RULE-154, ADR-049) |
+| 0.47 | 2026-12-30 | developer (CR-035) | `public.document_source`, `ops.storage_deletion`, trigger `app_connection_google_files` (§2.12.1). Migration `20270123000000_wave_c_app_files.sql` |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -1156,6 +1157,8 @@ erDiagram
 | `membership.agent_memory` (CR-032) | Switch of the memory for this person in this account, default on; changed only by `app.set_agent_memory` | RULE-165 |
 | `app_connection` (new, CR-035) | One account of a person at Microsoft or Google: `account_id`, `owner_user_id`, `provider`, `external_id` (unique for person and provider), `address`, `parts` (`files`, `calendar`, `mail`), `agent_ids`, `in_today`, `in_report`, `state` `active` / `reconnect`, `secret_id` (key, encrypted; a trigger deletes it with the row), `consent_version`, `consent_at`, `last_used_at`, `paused_since` (deleted 30 days later). Row rules: the person alone, also in a team | RULE-149, RULE-154 |
 | `app_action` (new, CR-035) | A card: `connection_id`, `message_id`, `kind`, `payload`, `before`, `version`, `state`, `expires_at` (24 hours), `confirmed_at`. Content emptied 30 days after its end; goes with the connection and with the message. Row rules as above | RULE-153, RULE-156 |
+| `document_source` (new, CR-035) | Where a copied file came from: `document_id` (key), `account_id`, `owner_user_id`, `provider`, `external_account`, `file_id`. Row rules: the person alone. When a Google connection is deleted, `app.delete_google_files()` deletes these documents, the knowledge and the proposals taken from them | RULE-150, EC-348 |
+| `ops.storage_deletion` (new, CR-035) | Keys of stored files whose rows that trigger deleted; emptied at disconnecting or by the nightly step. System role only | EC-348 |
 | `account.app_links_enabled` (CR-035) | Switch of a team, default on; changed only by `app.set_app_links` | RULE-154 |
 | `message.skill` (CR-032) | The skill chosen for a message: agent, key and its two names, never the method | RULE-164; ADR-046 §1 |
 | `message_citation.source` | `platform` or `provider` (which search produced the citation) | RULE-014; ADR-041 |

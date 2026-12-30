@@ -14,6 +14,8 @@ export default async function AppSettingsPage({ params }: { params: Promise<{ lo
   const t = await getTranslations('admin.settings');
   const { staff, env } = container();
   const [{ openApps }, use] = await Promise.all([staff.settings(), staff.appUse()]);
+  const microsoft = Boolean(env.MICROSOFT_APPS_CLIENT_ID && env.MICROSOFT_APPS_CLIENT_SECRET);
+  const google = Boolean(env.GOOGLE_APPS_CLIENT_ID && env.GOOGLE_APPS_CLIENT_SECRET);
   return (
     <>
       <PageHeader title={t('title')} />
@@ -21,8 +23,10 @@ export default async function AppSettingsPage({ params }: { params: Promise<{ lo
       <AppSwitches
         initial={openApps}
         registered={{
-          microsoft_calendar: Boolean(env.MICROSOFT_APPS_CLIENT_ID && env.MICROSOFT_APPS_CLIENT_SECRET),
-          google_calendar: Boolean(env.GOOGLE_APPS_CLIENT_ID && env.GOOGLE_APPS_CLIENT_SECRET),
+          microsoft_files: microsoft,
+          microsoft_calendar: microsoft,
+          google_files: google,
+          google_calendar: google,
         }}
         accounts={Object.fromEntries(use.map((u) => [u.app, u.accounts]))}
         canChange={user.isPlatformOwner}

@@ -1,14 +1,16 @@
 import { z } from 'zod';
 
-import { apiRequest, tokenRequest } from './oauth';
+import { apiRequest, DOWNLOAD_TIMEOUT_MS, readLimited, tokenRequest } from './oauth';
 import {
   AppProviderError,
   MAX_EVENTS,
   type AppEvent,
   type AppPart,
-  type CalendarProvider,
+  type AppProvider,
   type EventChange,
   type EventDraft,
+  type FolderEntry,
+  type PickedFile,
   type ProviderConfig,
 } from '@/modules/apps';
 
@@ -43,6 +45,14 @@ const eventSchema = z.looseObject({
     .default([]),
 });
 const listSchema = z.looseObject({ value: z.array(z.unknown()) });
+const itemSchema = z.looseObject({
+  id: z.string().min(1).max(500),
+  name: z.string().min(1),
+  size: z.number().optional(),
+  file: z.unknown().optional(),
+  folder: z.unknown().optional(),
+});
+const MAX_ENTRIES = 200;
 const FIELDS =
   'id,changeKey,subject,bodyPreview,start,end,isAllDay,isCancelled,isOrganizer,showAs,responseStatus,seriesMasterId,location,attendees';
 
@@ -92,8 +102,8 @@ function toBody(change: EventChange): Record<string, unknown> {
   };
 }
 
-/** ADR-049: Microsoft Graph v1.0. The person's main calendar. */
-export class MicrosoftApps implements CalendarProvider {
+/** ADR-049: Microsoft Graph v1.0. The person's main calendar and own OneDrive. */
+export class MicrosoftApps implements AppProvider {
   readonly id = 'microsoft' as const;
   private readonly login: string;
   private readonly graph: string;
@@ -105,7 +115,7 @@ export class MicrosoftApps implements CalendarProvider {
     this.graph = fake ? `${fake}/graph` : 'https://graph.microsoft.com/v1.0';
   }
 
-  authUrl(args: Parameters<CalendarProvider['authUrl']>[0]): string {
+  authUrl(args: Parameters<AppProvider['authUrl']>[0]): string {
     return `${this.login}/authorize?${new URLSearchParams({
       client_id: this.config.clientId,
       response_type: 'code',
@@ -122,7 +132,7 @@ export class MicrosoftApps implements CalendarProvider {
     }).toString()}`;
   }
 
-  exchange({ code, verifier, redirectUri }: Parameters<CalendarProvider['exchange']>[0]) {
+  exchange({ code, verifier, redirectUri }: Parameters<AppProvider['exchange']>[0]) {
     return this.token({
       grant_type: 'authorization_code',
       code,
@@ -212,5 +222,58 @@ export class MicrosoftApps implements CalendarProvider {
     const path = `/me/events/${encodeURIComponent(event.id)}`;
     if (event.guests.length > 0) await this.call(token, `${path}/cancel`, { method: 'POST', body: {} });
     else await this.call(token, path, { method: 'DELETE' });
+  }
+
+  windowUrl(): null {
+    return null;
+  }
+
+  /** Files and folders of the own OneDrive; notebooks and links to files of others are left out. */
+  async listFolder(
+    token: string,
+    folderId: string | null,
+  ): Promise<{ entries: FolderEntry[]; more: boolean }> {
+    const folder = folderId === null ? 'root' : `items/${encodeURIComponent(folderId)}`;
+    const query = `$select=id,name,size,file,folder&$orderby=name&$top=${MAX_ENTRIES}`;
+    const { body } = await this.call(token, `/me/drive/${folder}/children?${query}`);
+    const list = listSchema.safeParse(body);
+    if (!list.success) throw new AppProviderError('unavailable');
+    const entries = list.data.value.flatMap((raw) => {
+      const { success, data } = itemSchema.safeParse(raw);
+      return success && (data.file || data.folder)
+        ? [{ id: data.id, name: data.name, folder: Boolean(data.folder), size: data.size ?? null }]
+        : [];
+    });
+    return { entries, more: '@odata.nextLink' in list.data };
+  }
+
+  async downloadFile(token: string, id: string, maxBytes: number): Promise<PickedFile> {
+    const path = `/me/drive/items/${encodeURIComponent(id)}`;
+    const { body } = await this.call(token, `${path}?$select=id,name,size,file`);
+    const item = itemSchema.safeParse(body);
+    if (!item.success) throw new AppProviderError('unavailable');
+    if (!item.data.file) throw new AppProviderError('not_found');
+    if ((item.data.size ?? 0) > maxBytes) throw new AppProviderError('too_large');
+    try {
+      const signal = AbortSignal.timeout(this.config.timeoutMs ?? DOWNLOAD_TIMEOUT_MS);
+      // Graph answers with a short-lived address of the file; our key must not go there.
+      const first = await this.config.fetch(`${this.graph}${path}/content`, {
+        headers: { authorization: `Bearer ${token}` },
+        signal,
+        cache: 'no-store',
+        redirect: 'manual',
+      });
+      const target = first.headers.get('location');
+      if (first.status === 404) throw new AppProviderError('not_found');
+      if (first.status !== 302 || !target) throw new AppProviderError('unavailable');
+      if (!this.config.upstreamOrigin && !target.startsWith('https://'))
+        throw new AppProviderError('unavailable');
+      const res = await this.config.fetch(target, { signal, cache: 'no-store', redirect: 'error' });
+      if (!res.ok) throw new AppProviderError(res.status === 404 ? 'not_found' : 'unavailable');
+      return { name: item.data.name, bytes: await readLimited(res, maxBytes) };
+    } catch (error) {
+      if (error instanceof AppProviderError) throw error;
+      throw new AppProviderError('unavailable');
+    }
   }
 }

@@ -1,4 +1,5 @@
 import { jsonParam, toBuffer, type Db } from '@/lib/db/types';
+import type { Locale } from '@/lib/i18n/config';
 
 import type { AppEvent, AppPart, AppProviderId, EventDraft } from './provider';
 
@@ -160,6 +161,52 @@ export async function removeConnection(db: Db, accountId: string, id: string): P
   await db.query(`delete from public.app_connection where ${MINE} and id = $2`, [accountId, id]);
 }
 
+// --- Files ------------------------------------------------------------------------------------------------------------
+
+export async function saveSource(
+  db: Db,
+  args: { accountId: string; documentId: string; connection: ConnectionRow; fileId: string },
+): Promise<void> {
+  await db.query(
+    `insert into public.document_source (document_id, account_id, provider, external_account, file_id)
+     values ($1, $2, $3, $4, $5)
+     on conflict (document_id) do update
+       set provider = excluded.provider, external_account = excluded.external_account, file_id = excluded.file_id`,
+    [args.documentId, args.accountId, args.connection.provider, args.connection.external_id, args.fileId],
+  );
+}
+
+/** Where a copy came from, with the connection of today for the same account at the provider. */
+export async function source(
+  db: Db,
+  accountId: string,
+  documentId: string,
+): Promise<{ file_id: string; connection_id: string | null } | undefined> {
+  const [row] = await db.query<{ file_id: string; connection_id: string | null }>(
+    `select s.file_id, c.id as connection_id from public.document_source s
+     left join public.app_connection c on c.account_id = s.account_id and c.owner_user_id = s.owner_user_id
+       and c.provider = s.provider and c.external_id = s.external_account
+     where s.account_id = $1 and s.owner_user_id = (select app.current_user_id()) and s.document_id = $2`,
+    [accountId, documentId],
+  );
+  return row;
+}
+
+/** EC-348: the copies that go with a connection of Google. */
+export async function googleCopies(
+  db: Db,
+  accountId: string,
+): Promise<{ connection_id: string; storage_key: string; text_key: string | null }[]> {
+  return db.query(
+    `select c.id as connection_id, d.storage_key, d.text_key from public.app_connection c
+     join public.document_source s on s.account_id = c.account_id and s.owner_user_id = c.owner_user_id
+       and s.provider = c.provider and s.external_account = c.external_id
+     join public.document d on d.id = s.document_id
+     where c.account_id = $1 and c.owner_user_id = (select app.current_user_id()) and c.provider = 'google'`,
+    [accountId],
+  );
+}
+
 // --- The way back from the provider ------------------------------------------------------------------------------
 
 export interface PendingLink {
@@ -167,6 +214,9 @@ export interface PendingLink {
   parts: AppPart[];
   agentIds: string[];
   consentVersion: string;
+  locale: Locale;
+  /** Set for the window to choose files: the connection and where the person came from. */
+  pick?: { connectionId: string; place: string };
 }
 
 export async function insertPending(
