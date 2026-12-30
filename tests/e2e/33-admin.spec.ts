@@ -453,7 +453,7 @@ test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge
     await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
   ).toBeLessThanOrEqual(0);
   await dialog.getByRole('button', { name: ar.cloudFiles.openGoogle, exact: true }).click();
-  await expect(page).toHaveURL(/\/ar\/knowledge/);
+  await expect(page).toHaveURL(/\/ar\/knowledge\?/);
   await dialog.getByTestId('cloud-files-add').click();
   await expect(row('Price list.txt')).toContainText(ar.knowledgeFiles.from_google);
 

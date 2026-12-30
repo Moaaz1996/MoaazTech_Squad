@@ -4,6 +4,7 @@ import { openBlob, sealToBlob, type Keyring } from '@/lib/crypto/envelope';
 import { sha256Hex, randomToken } from '@/lib/crypto/hash';
 import { deleteSecret, revealSecret, storeSecret } from '@/lib/crypto/secrets';
 import type { Db } from '@/lib/db/types';
+import type { Locale } from '@/lib/i18n/config';
 import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
 import type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from '@/modules/auth';
@@ -140,7 +141,12 @@ const DAY_WAIT_MS = 5_000;
 
 const LABEL: Record<AppProviderId, string> = { microsoft: 'Microsoft', google: 'Google' };
 /** `picked`: the person comes back from Google's window with files (not read yet). */
-export type LinkAnswer = { result: LinkResult } | { picked: string[]; connectionId: string; place: string };
+export type LinkAnswer = (
+  { result: LinkResult } | { picked: string[]; connectionId: string; place: string }
+) & {
+  /** The language of the page that the person left; missing when the request is unknown. */
+  locale?: Locale;
+};
 export type LinkResult = 'connected' | 'cancelled' | 'administrator' | 'missing' | 'failed';
 
 export interface EventsAnswer {
@@ -236,6 +242,7 @@ export class AppService {
     providerId: AppProviderId,
     input: AppStart,
     redirectUri: string,
+    locale: Locale,
   ): Promise<{ authUrl: string }> {
     const { db, keyring, clock } = this.deps;
     const provider = this.provider(providerId);
@@ -257,6 +264,7 @@ export class AppService {
         parts,
         agentIds: [...new Set(input.agentIds)],
         consentVersion: CONSENT_VERSION,
+        locale,
       },
       expiresAt: new Date(now.getTime() + STATE_TTL_MS),
       now,
@@ -281,15 +289,15 @@ export class AppService {
       now: clock.now(),
     });
     if (!pending || pending.request.provider !== providerId) return { result: 'failed' };
-    const { pick } = pending.request;
+    const { pick, locale } = pending.request;
     // The one-time code of Google's window is not used: the files are read with the key of the connection.
     if (pick) {
       const ids = (answer.picked_file_ids ?? '')
         .split(',')
         .filter((id) => fileIdSchema.safeParse(id).success);
-      return { ...pick, picked: ids.slice(0, MAX_PICKED) };
+      return { ...pick, picked: ids.slice(0, MAX_PICKED), locale };
     }
-    return { result: await this.connected(user, providerId, answer, pending, redirectUri, meta) };
+    return { result: await this.connected(user, providerId, answer, pending, redirectUri, meta), locale };
   }
 
   private async connected(
@@ -559,6 +567,7 @@ export class AppService {
     id: string,
     place: string,
     redirectUri: (provider: AppProviderId) => string,
+    locale: Locale,
   ): Promise<{ url: string }> {
     const { db, keyring, clock } = this.deps;
     const row = await this.fileConnection(user.accountId, id);
@@ -580,6 +589,7 @@ export class AppService {
         parts: ['files'],
         agentIds: [],
         consentVersion: CONSENT_VERSION,
+        locale,
         pick: { connectionId: id, place },
       },
       expiresAt: new Date(now.getTime() + STATE_TTL_MS),

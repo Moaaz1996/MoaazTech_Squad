@@ -17,7 +17,13 @@ export const POST = withApi<Params>(
     const id = parseWith(appIdSchema, (await params).id, ctx.locale);
     const { place } = await parseJsonBody(request, appWindowSchema, { locale: ctx.locale });
     return jsonResponse(
-      await container().apps.window(user, id, place, (provider) => appRedirectUri(request, provider)),
+      await container().apps.window(
+        user,
+        id,
+        place,
+        (provider) => appRedirectUri(request, provider),
+        ctx.locale,
+      ),
     );
   },
 );

@@ -34,7 +34,10 @@ export const GET = withApi<Params>(
       'result' in done
         ? `settings/apps?result=${done.result}&app=${provider}`
         : `${done.place === 'knowledge' ? 'knowledge' : `chat/${done.place}`}?app=${done.connectionId}&files=${done.picked.map(encodeURIComponent).join()}`;
-    const page = new URL(`/${ctx.locale}/${path}`, appOrigin(request, c.env.NEXT_PUBLIC_APP_URL));
+    const page = new URL(
+      `/${done.locale ?? ctx.locale}/${path}`,
+      appOrigin(request, c.env.NEXT_PUBLIC_APP_URL),
+    );
     return new Response(null, {
       status: 303,
       headers: { location: page.toString(), 'cache-control': 'no-store', 'referrer-policy': 'no-referrer' },

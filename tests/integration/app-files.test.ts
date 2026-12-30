@@ -258,11 +258,19 @@ describe('US-148 Google Drive', () => {
   it('TC-527 the window of Google brings the chosen files back once, to the page the person came from', async () => {
     const id = await connect('google');
     const open = async (place: string) =>
-      call(windowRoute, apiRequest('POST', `/apps/${id}/files/window`, { cookie, body: { place } }), { id });
+      call(
+        windowRoute,
+        apiRequest('POST', `/apps/${id}/files/window`, {
+          cookie,
+          body: { place },
+          headers: { 'accept-language': 'ar' }, // the page is in Arabic, the browser in English
+        }),
+        { id },
+      );
     const { url } = await json<{ url: string }>(await open('knowledge'));
     const state = new URL(url).searchParams.get('state')!;
     const page = await back('google', { state, code: 'x', picked_file_ids: 'g1,g2,../bad' });
-    expect(page.pathname).toBe('/en/knowledge');
+    expect(page.pathname).toBe('/ar/knowledge');
     expect(page.searchParams.get('app')).toBe(id);
     expect(page.searchParams.get('files')).toBe('g1,g2');
     expect((await back('google', { state, picked_file_ids: 'g1' })).pathname).toBe('/en/settings/apps');

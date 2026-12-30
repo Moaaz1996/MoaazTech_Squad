@@ -19,6 +19,8 @@ export const POST = withApi<Params>(
     await c.auth.assertRecentReauth(user, request.headers.get('x-reauth-token'));
     const provider = parseWith(appProviderSchema, (await params).id, ctx.locale);
     const body = await parseJsonBody(request, appStartSchema, { locale: ctx.locale });
-    return jsonResponse(await c.apps.start(user, provider, body, appRedirectUri(request, provider)));
+    return jsonResponse(
+      await c.apps.start(user, provider, body, appRedirectUri(request, provider), ctx.locale),
+    );
   },
 );

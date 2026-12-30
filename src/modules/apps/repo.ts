@@ -1,4 +1,5 @@
 import { jsonParam, toBuffer, type Db } from '@/lib/db/types';
+import type { Locale } from '@/lib/i18n/config';
 
 import type { AppEvent, AppPart, AppProviderId, EventDraft } from './provider';
 
@@ -213,6 +214,7 @@ export interface PendingLink {
   parts: AppPart[];
   agentIds: string[];
   consentVersion: string;
+  locale: Locale;
   /** Set for the window to choose files: the connection and where the person came from. */
   pick?: { connectionId: string; place: string };
 }
