@@ -18951,7 +18951,7 @@ components:
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, description: 'CR-031 (RULE-162): the contact address on the landing page; null: none'}
         teamsChannel: {type: boolean, description: 'CR-036 (RULE-173): customers can use Microsoft Teams'}
-        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_calendar, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
+        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_files, microsoft_calendar, google_files, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
     DailySummarySettings:
       type: object
       required: [enabled, time, topics, language]
@@ -18977,7 +18977,7 @@ components:
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, maxLength: 254, description: 'CR-031: null takes the address away'}
         teamsChannel: {type: boolean, description: 'CR-036: customers see Teams only when our app is registered at Microsoft too'}
-        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_calendar, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
+        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_files, microsoft_calendar, google_files, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
         reason: {type: string, minLength: 1, maxLength: 500, description: 'Needed for everything but `contactEmail`, `teamsChannel` and `openApps` (RULE-117)'}
     SubscriptionSummary:
       type: object
