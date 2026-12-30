@@ -18,7 +18,16 @@ const AREAS = {
   meetings: ['meetings', 'meeting'],
   reports: ['daily-reports', 'reports', 'report'],
   tracking: ['scheduled-tasks', 'scheduled_task'],
-  notices: ['notifications', 'notification', 'channels', 'webhooks', 'telegram', 'email'],
+  notices: [
+    'notifications',
+    'notification',
+    'channels',
+    'apps',
+    'app-actions',
+    'webhooks',
+    'telegram',
+    'email',
+  ],
   portal: ['admin', 'staff'],
   system: ['internal', 'health', 'maintenance'],
 } as const;

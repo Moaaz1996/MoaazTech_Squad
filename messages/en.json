@@ -492,6 +492,18 @@
       "dataReceived": "Messages you exchange with the app in Teams",
       "country": "unknown"
     },
+    "microsoftApps": {
+      "name": "Outlook calendar (Microsoft)",
+      "purpose": "Reading your calendar and changing events that you confirm",
+      "dataReceived": "The days your agents look up, and the events you confirm. Only when you connect your account.",
+      "country": "unknown"
+    },
+    "googleApps": {
+      "name": "Google Calendar",
+      "purpose": "Reading your calendar and changing events that you confirm",
+      "dataReceived": "The days your agents look up, and the events you confirm. Only when you connect your account.",
+      "country": "unknown"
+    },
     "tavily": {
       "name": "Tavily",
       "purpose": "Web search",
@@ -1175,7 +1187,6 @@
     "navMeetings": "Meetings",
     "todayTitle": "Today",
     "todayEmpty": "Nothing due today.",
-    "todayCalendarFailed": "Your connected calendar is not available right now. Its events are missing here.",
     "kind_task": "Task",
     "kind_reminder": "Reminder",
     "overdue": "Overdue",
@@ -1549,6 +1560,7 @@
     "taskSaved": "Task added: {title} (Medium, To do).",
     "todayTitle": "Today, {date}",
     "todayEmpty": "Nothing is due today.",
+    "todayCalendarFailed": "Your connected calendar is not available right now. Its events are missing here.",
     "overdue": "overdue",
     "reportQueued": "Preparing today's report. It will arrive here shortly.",
     "reportBusy": "Today's report is already being prepared.",
@@ -1733,6 +1745,8 @@
     "telegram": "Telegram stores bot chats on its own servers; they are not end-to-end encrypted. Telegram's own privacy policy applies to its service.",
     "teamsTitle": "About Microsoft Teams",
     "teams": "When you link Microsoft Teams, Microsoft and your company also store the chats you have with the app there, and your company's administrator can read them. We keep a hashed id of your Teams account, your display name and, encrypted, the address of the chat. Chats in Teams are never used to train AI models.",
+    "appsTitle": "About connected apps",
+    "apps": "You can connect your own calendar at Microsoft or Google. Only the agents you choose read it, when you ask or for your page Today. We do not copy your calendar: events are read when they are needed. What an agent reads goes to the AI provider of your account to answer you, and it is never used to train AI models. Answers and cards that name an event are kept like your chats; the content of a card is emptied 30 days after it ended. An event is made, changed or cancelled only when you press Confirm. The access key is stored encrypted and deleted when you disconnect.",
     "retentionTitle": "How long data is kept",
     "retention": "Conversations: for the retention period you set (30 to 730 days, 365 by default). Items in the Trash: 30 days. Notification history: 90 days. Security activity log: 1 year. Meeting audio: 30 days after transcription unless you keep it. Linking codes: 10 minutes, single use.",
     "rightsTitle": "Your choices",
@@ -1886,8 +1900,8 @@
     "categoryHelp_agents": "Your settings of every agent: model and colour go back to the default, and agents you switched off are on again. Your choice of agents stays.",
     "category_ai_connections": "AI connections and keys",
     "categoryHelp_ai_connections": "Connections, keys, model lists and prices, usage figures and budget alerts.",
-    "category_telegram": "Telegram and Teams link",
-    "categoryHelp_telegram": "Telegram and Teams links, linking codes and pending messages from there.",
+    "category_telegram": "Telegram, Teams and connected apps",
+    "categoryHelp_telegram": "Links with Telegram and Teams, linking codes, pending messages from there, and your connections with Microsoft and Google.",
     "category_exports": "Data exports",
     "categoryHelp_exports": "Ready and pending exports and their files.",
     "category_activity_log": "Activity log",
@@ -2236,7 +2250,7 @@
       "effects": {
         "access": "You cannot use the account any more. A finished data export can still be downloaded.",
         "work": "Reminders, tracking tasks and reports stop. A data export that is not finished is cancelled.",
-        "telegram": "Telegram and Teams are disconnected. You connect them again after restoring.",
+        "telegram": "Telegram, Teams and connected apps are disconnected. You connect them again after restoring.",
         "undo": "For 30 days you can sign in and restore everything with one click. We remind you 7 days and 1 day before the end.",
         "end": "After 30 days everything is deleted for good, files included. Copies in backups are gone 30 days later."
       }
@@ -2250,7 +2264,7 @@
         "members": "All members lose access at once and get an e-mail. Their logins and other accounts stay.",
         "access": "Nobody can use the organization any more. You can still download a finished data export.",
         "work": "Reminders, tracking tasks, reports and open invitations stop. A data export that is not finished is cancelled.",
-        "telegram": "Telegram and Teams are disconnected for everybody.",
+        "telegram": "Telegram, Teams and connected apps are disconnected for everybody.",
         "undo": "For 30 days you can sign in and restore everything with one click; the members then have access again. We remind you 7 days and 1 day before the end.",
         "end": "After 30 days everything is deleted for good, files included. Copies in backups are gone 30 days later."
       }

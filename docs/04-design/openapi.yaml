@@ -60,6 +60,7 @@ tags:
 - {name: speech, description: Voice input}
 - {name: notifications, description: Notification centre}
 - {name: channels, description: Telegram linking and webhooks}
+- {name: apps, description: 'CR-035: connected calendars at Microsoft and Google, and the cards a person confirms'}
 - {name: internal, description: Scheduler/job runner (not public)}
 - {name: accounts, description: 'CR-020: sign-up, account menu and switch, delete login (customer host)'}
 - {name: organization, description: 'CR-020: the active account, members, invitations, ownership, upgrade, AI key policy, agent availability, delete account, web search mode and usage (customer host)'}
@@ -6678,6 +6679,490 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /account/apps:
+    patch:
+      tags: [apps]
+      operationId: setTeamApps
+      summary: Switch the connected apps of a team on or off
+      x-id: API-268
+      x-stories: [US-153]
+      x-requirements: [FR-172]
+      x-rules: [RULE-154]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049). Owner or admin of the account. It counts for this account only; the members keep their connections (EC-306).'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppSwitch'}
+      responses:
+        '200':
+          description: The own overview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppOverview'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /app-actions:
+    get:
+      tags: [apps]
+      operationId: listAppActions
+      summary: The cards of one conversation
+      x-id: API-265
+      x-stories: [US-150]
+      x-requirements: [FR-169]
+      x-rules: [RULE-153]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-035 (ADR-049). Only the cards of the caller, in the order in which they were made.'
+      parameters:
+      - {name: threadId, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The cards
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppActionList'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /app-actions/{actionId}:
+    get:
+      tags: [apps]
+      operationId: getAppAction
+      summary: One card
+      x-id: API-265
+      x-stories: [US-150]
+      x-requirements: [FR-169]
+      x-rules: [RULE-153]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-035 (ADR-049).'
+      parameters:
+      - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppAction'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    patch:
+      tags: [apps]
+      operationId: changeAppAction
+      summary: Correct a card before it is confirmed
+      x-id: API-265
+      x-stories: [US-150]
+      x-requirements: [FR-169]
+      x-rules: [RULE-153]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049). Times are local times of the person. `version` is the card that the person sees; another one is `409 CONFLICT`. A cancellation has only `scope`.'
+      parameters:
+      - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppActionPatch'}
+      responses:
+        '200':
+          description: The card with its next version
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppAction'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      tags: [apps]
+      operationId: discardAppAction
+      summary: Discard a card
+      x-id: API-265
+      x-stories: [US-150]
+      x-requirements: [FR-169]
+      x-rules: [RULE-153]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-035 (ADR-049). Also without a plan. Nothing is sent to the provider.'
+      parameters:
+      - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The card, now `discarded`
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppAction'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /app-actions/{actionId}/confirm:
+    post:
+      tags: [apps]
+      operationId: confirmAppAction
+      summary: Confirm a card; the only call that changes something at Microsoft or Google
+      x-id: API-266
+      x-stories: [US-150]
+      x-requirements: [FR-169]
+      x-rules: [RULE-153]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-035 (ADR-049, SEC-104). The plan, the switches, the connection, the time and the event itself are checked again. The card is done once, also after two presses (EC-297); an answer that never came makes it `unclear` and it is not sent again (EC-298). An event that was changed elsewhere makes it `changed` (EC-299). `503`: it is certain that nothing happened, the card stays open.'
+      parameters:
+      - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppActionConfirm'}
+      responses:
+        '200':
+          description: The card after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppAction'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT, APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps:
+    get:
+      tags: [apps]
+      operationId: getApps
+      summary: The own connected apps, and which apps can be connected
+      x-id: API-257
+      x-stories: [US-147, US-153]
+      x-requirements: [FR-166, FR-172]
+      x-rules: [RULE-149, RULE-154, RULE-155]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-035 (ADR-049). Only the caller sees their connections, also in a team. An app that the platform has not opened is left out.'
+      responses:
+        '200':
+          description: The overview
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppOverview'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps/{id}:
+    patch:
+      tags: [apps]
+      operationId: changeApp
+      summary: Which agents may read it, and whether it is in Today and in the daily report
+      x-id: API-260
+      x-stories: [US-147]
+      x-requirements: [FR-166]
+      x-rules: [RULE-149, RULE-151]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049).'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}, description: The connection}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppConnectionPatch'}
+      responses:
+        '200':
+          description: The overview after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppOverview'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      tags: [apps]
+      operationId: disconnectApp
+      summary: Disconnect
+      x-id: API-261
+      x-stories: [US-147]
+      x-requirements: [FR-166]
+      x-rules: [RULE-149, RULE-154]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049). Works at any time, also without a plan. The key and the cards are deleted; Google is told to withdraw the access.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}, description: The connection}
+      responses:
+        '204':
+          description: Disconnected
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps/{id}/start:
+    post:
+      tags: [apps]
+      operationId: startApp
+      summary: Start to connect an account at Microsoft or Google
+      x-id: API-258
+      x-stories: [US-147]
+      x-requirements: [FR-166]
+      x-rules: [RULE-149, RULE-012]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049, SEC-103). PKCE and a one-time state for this session, 10 minutes. `agreed` is the notice of RULE-149. Now only the part `calendar` is built.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, enum: [microsoft, google]}, description: The provider}
+      - {$ref: '#/components/parameters/ReauthToken'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppStart'}
+      responses:
+        '200':
+          description: The address at the provider
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppStarted'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, REAUTH_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: APP_LINK_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps/{id}/callback:
+    get:
+      tags: [apps]
+      operationId: appCallback
+      summary: Microsoft or Google sends the browser back
+      x-id: API-259
+      x-stories: [US-147]
+      x-requirements: [FR-166]
+      x-rules: [RULE-149]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049; EC-290, EC-291). The answer is always the settings page with `result` = connected, cancelled, administrator, missing or failed. Texts and codes of the provider are not passed on.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, enum: [microsoft, google]}, description: The provider}
+      - {name: state, in: query, schema: {type: string}}
+      - {name: code, in: query, schema: {type: string}}
+      - {name: error, in: query, schema: {type: string}}
+      - {name: error_description, in: query, schema: {type: string}}
+      responses:
+        '303':
+          description: Settings, Connected apps
+          headers:
+            Location: {schema: {type: string}}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /channels/teams/link-codes:
     post:
       tags: [channels]
@@ -7146,7 +7631,7 @@ paths:
         explode: true
         schema:
           type: array
-          maxItems: 20
+          maxItems: 23
           items: {$ref: '#/components/schemas/ActivityEvent'}
       - name: from
         in: query
@@ -16114,12 +16599,150 @@ components:
         status:
           type: string
           enum: [todo, in_progress, done]
+    AppProvider:
+      type: string
+      enum: [microsoft, google]
+    AppPart:
+      type: string
+      enum: [files, calendar, mail]
+    AppSwitch:
+      type: object
+      required: [enabled]
+      additionalProperties: false
+      properties:
+        enabled: {type: boolean}
+    AppOverview:
+      type: object
+      required: [apps, connections, team]
+      description: 'CR-035 (API-257)'
+      properties:
+        apps:
+          type: array
+          items:
+            type: object
+            required: [provider, part, reason]
+            properties:
+              provider: {$ref: '#/components/schemas/AppProvider'}
+              part: {$ref: '#/components/schemas/AppPart'}
+              reason:
+                description: Null when it can be connected now
+                oneOf:
+                - {type: string, enum: [no_plan, not_in_plan, team_off]}
+                - {type: 'null'}
+        connections:
+          type: array
+          items: {$ref: '#/components/schemas/AppConnection'}
+        team:
+          description: The switch of the team; null in a personal account
+          oneOf:
+          - {$ref: '#/components/schemas/AppSwitch'}
+          - {type: 'null'}
+    AppConnection:
+      type: object
+      required: [id, provider, address, parts, agentIds, inToday, inReport, state, lastUsedAt, connectedAt]
+      properties:
+        id: {type: string, format: uuid}
+        provider: {$ref: '#/components/schemas/AppProvider'}
+        address: {type: string, maxLength: 320}
+        parts: {type: array, items: {$ref: '#/components/schemas/AppPart'}}
+        agentIds: {type: array, items: {type: string, format: uuid}}
+        inToday: {type: boolean}
+        inReport: {type: boolean}
+        state: {type: string, enum: [active, reconnect, paused], description: '`paused`: the plan, the team or the platform does not include it now'}
+        lastUsedAt: {type: [string, 'null'], format: date-time}
+        connectedAt: {type: string, format: date-time}
+    AppConnectionPatch:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        agentIds: {type: array, maxItems: 100, items: {type: string, format: uuid}}
+        inToday: {type: boolean}
+        inReport: {type: boolean}
+    AppStart:
+      type: object
+      required: [parts, agentIds, agreed]
+      additionalProperties: false
+      properties:
+        parts: {type: array, minItems: 1, maxItems: 3, items: {$ref: '#/components/schemas/AppPart'}}
+        agentIds: {type: array, maxItems: 100, items: {type: string, format: uuid}}
+        agreed: {type: boolean, const: true}
+    AppStarted:
+      type: object
+      required: [authUrl]
+      properties:
+        authUrl: {type: string, format: uri}
+    AppEvent:
+      type: object
+      required: [title, start, end, allDay, location, description, guests]
+      description: Local times of the person, `YYYY-MM-DDTHH:mm`; for an all-day event dates, the end is the last day
+      properties:
+        title: {type: string}
+        start: {type: string}
+        end: {type: string}
+        allDay: {type: boolean}
+        location: {type: [string, 'null']}
+        description: {type: [string, 'null']}
+        guests: {type: array, items: {type: string}}
+    AppAction:
+      type: object
+      required: [id, messageId, kind, state, version, expiresAt, provider, address, timeZone, scope, repeats, gone, event, before]
+      description: 'CR-035 (RULE-153): a card under an answer'
+      properties:
+        id: {type: string, format: uuid}
+        messageId: {type: string, format: uuid}
+        kind: {type: string, enum: [event_create, event_update, event_cancel]}
+        state: {type: string, enum: [open, sending, done, failed, unclear, changed, discarded, expired]}
+        version: {type: integer, minimum: 1}
+        expiresAt: {type: string, format: date-time}
+        provider: {$ref: '#/components/schemas/AppProvider'}
+        address: {type: string}
+        timeZone: {type: string}
+        scope: {type: string, enum: [one, all]}
+        repeats: {type: boolean}
+        gone: {type: boolean, description: The event is not in the calendar any more}
+        event:
+          description: The event as it will be; null 30 days after the card ended
+          oneOf:
+          - {$ref: '#/components/schemas/AppEvent'}
+          - {type: 'null'}
+        before:
+          description: The event as it is (change and cancellation)
+          oneOf:
+          - {$ref: '#/components/schemas/AppEvent'}
+          - {type: 'null'}
+    AppActionList:
+      type: object
+      required: [items]
+      properties:
+        items: {type: array, items: {$ref: '#/components/schemas/AppAction'}}
+    AppActionPatch:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: {type: integer, minimum: 1}
+        scope: {type: string, enum: [one, all]}
+        title: {type: string, maxLength: 200}
+        start: {type: string, pattern: '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$'}
+        end: {type: string, pattern: '^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$'}
+        allDay: {type: boolean}
+        location: {type: [string, 'null'], maxLength: 300}
+        description: {type: [string, 'null'], maxLength: 4000}
+        guests: {type: array, maxItems: 20, items: {type: string, maxLength: 254}}
+    AppActionConfirm:
+      type: object
+      required: [version]
+      additionalProperties: false
+      properties:
+        version: {type: integer, minimum: 1}
     Agenda:
       type: object
       required: [date, timeZone, items]
       properties:
         date: {type: string, format: date}
         timeZone: {type: string}
+        calendarFailed: {type: boolean, description: 'CR-035: a connected calendar did not answer; its events are missing'}
         items:
           type: array
           items:
@@ -16128,13 +16751,14 @@ components:
             properties:
               kind:
                 type: string
-                enum: [task, reminder]
-              id: {type: string, format: uuid}
+                enum: [task, reminder, event]
+              id: {type: string, description: 'A uuid; for an event of a connected calendar (CR-035) a made-up key'}
               title: {type: string}
               at:
                 type: [string, 'null']
                 format: date-time
               overdue: {type: boolean}
+              allDay: {type: boolean, description: 'CR-035: only for an event'}
               assignee:
                 type: [string, 'null']
                 description: The task's assignee; null for reminders and unassigned tasks (CR-005, DEV-88)
@@ -16483,7 +17107,7 @@ components:
           type: string
           enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
             export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset, mfa_backup_code_used,
-            mfa_backup_codes_created]
+            mfa_backup_codes_created, app_connected, app_disconnected, app_event_changed]
           description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086); `mfa_disabled` added by CR-017 slice B2 (RULE-091: the switch off and the EC-118/EC-119 repair); `password_changed` and `password_reset` added by CR-017 slice B3 (RULE-092, RULE-095); `mfa_backup_code_used` and `mfa_backup_codes_created` added by CR-020 revision 3c (RULE-136)'
         createdAt: {type: string, format: date-time}
         ipHash:
@@ -16501,7 +17125,7 @@ components:
       description: CR-012. The event kinds of `ActivityLogEntry.event`, for the API-105 filter
       enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
         export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset, mfa_backup_code_used,
-        mfa_backup_codes_created]
+        mfa_backup_codes_created, app_connected, app_disconnected, app_event_changed]
     BulkRestoreRequest:
       type: object
       required: [items]
@@ -17494,6 +18118,7 @@ components:
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023'}
         prices: {$ref: '#/components/schemas/PlanPrices'}
+        filesAndCalendars: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected apps for files and calendars'}
         discount:
           oneOf:
           - {$ref: '#/components/schemas/PlanDiscount'}
@@ -17530,6 +18155,7 @@ components:
         isDefaultTrial: {type: boolean, default: false}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents'}
+        filesAndCalendars: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected apps for files and calendars'}
         prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: only for `kind = paid`'}
         discount: {$ref: '#/components/schemas/PlanDiscount', description: 'CR-027: only for `kind = paid`'}
     PlanPatch:
@@ -17543,6 +18169,7 @@ components:
         isDefaultTrial: {type: boolean}
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: replaces the whole list'}
+        filesAndCalendars: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected apps for files and calendars'}
         prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: a period that is left out keeps its price'}
         discount:
           description: 'CR-027: takes the place of the one there is; null ends it'
@@ -18007,7 +18634,7 @@ components:
         reason: {type: string, minLength: 1, maxLength: 500}
     PlatformSettings:
       type: object
-      required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday, dailySummary, contactEmail, teamsChannel]
+      required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday, dailySummary, contactEmail, teamsChannel, openApps]
       description: 'CR-021 (RULE-120, ADR-040 §7). Settings of the whole platform.'
       properties:
         automaticTrialStart: {type: boolean, description: New accounts start their trial by themselves}
@@ -18016,6 +18643,7 @@ components:
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, description: 'CR-031 (RULE-162): the contact address on the landing page; null: none'}
         teamsChannel: {type: boolean, description: 'CR-036 (RULE-173): customers can use Microsoft Teams'}
+        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_calendar, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
     DailySummarySettings:
       type: object
       required: [enabled, time, topics, language]
@@ -18041,7 +18669,8 @@ components:
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, maxLength: 254, description: 'CR-031: null takes the address away'}
         teamsChannel: {type: boolean, description: 'CR-036: customers see Teams only when our app is registered at Microsoft too'}
-        reason: {type: string, minLength: 1, maxLength: 500, description: 'Needed for everything but `contactEmail` and `teamsChannel` (RULE-117)'}
+        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_calendar, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
+        reason: {type: string, minLength: 1, maxLength: 500, description: 'Needed for everything but `contactEmail`, `teamsChannel` and `openApps` (RULE-117)'}
     SubscriptionSummary:
       type: object
       required: [status]

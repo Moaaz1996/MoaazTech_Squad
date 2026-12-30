@@ -181,7 +181,7 @@ export class ActivityLogService {
     }
     const parsed = z
       .strictObject({
-        events: z.array(z.enum(ACTIVITY_EVENTS)).max(20).nullable(),
+        events: z.array(z.enum(ACTIVITY_EVENTS)).max(ACTIVITY_EVENTS.length).nullable(),
         from: z.iso.date().nullable(),
         to: z.iso.date().nullable(),
         order: z.enum(['desc', 'asc']),

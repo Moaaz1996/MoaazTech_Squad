@@ -363,9 +363,23 @@ begin
 end
 $$;
 
-revoke execute on function app.app_part_in_plan(uuid, text), app.app_links_state(), app.set_app_links(boolean),
+-- 6. DEF-045: keys that a connection or a chat link of any person of this account still needs. "Delete everything" with the AI
+-- connections leaves them alone; the row rules hide the rows of the other members, so the check must be here.
+create function app.linked_secrets() returns setof uuid
+language sql stable security definer set search_path = ''
+as $$
+  select c.secret_id from public.app_connection c where c.account_id = (select app.current_account())
+  union all
+  select l.chat_secret_id from public.channel_link l
+  where l.account_id = (select app.current_account()) and l.chat_secret_id is not null
+$$;
+
+-- The view of the accounts of customers has every column of the table.
+create or replace view app.customer_account as select a.* from public.account a where a.type <> 'platform';
+
+revoke execute on function app.app_part_in_plan(uuid, text), app.app_links_state(), app.set_app_links(boolean), app.linked_secrets(),
   app.app_connection_secret_gone(), app.end_app_links(), app.clean_up_app_links(timestamptz),
   staff_view.set_apps_open(uuid, text[], uuid) from public, anon, authenticated;
-grant execute on function app.app_links_state(), app.set_app_links(boolean) to msq_app;
+grant execute on function app.app_links_state(), app.set_app_links(boolean), app.linked_secrets() to msq_app;
 grant execute on function app.clean_up_app_links(timestamptz) to msq_system;
 grant execute on function staff_view.set_apps_open(uuid, text[], uuid) to msq_staff;

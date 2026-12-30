@@ -33,6 +33,7 @@ import { contractErrors } from '../support/openapi';
 import { apiRequest, call, createTestApp, reauth, signInOwner, type TestApp } from './support/app';
 import { json, resetSlice7, tickAt } from './support/slice7';
 import {
+  KNOWN_APP_KEY,
   KNOWN_CHAT_ID,
   KNOWN_KEY,
   KNOWN_TELEGRAM_USER,
@@ -293,7 +294,14 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     const utf8 = Object.values(files)
       .map((bytes) => strFromU8(bytes, true))
       .join('\n');
-    for (const secret of [KNOWN_KEY, 'SECRETKEY', 'sk-valid', KNOWN_CHAT_ID, KNOWN_TELEGRAM_USER]) {
+    for (const secret of [
+      KNOWN_KEY,
+      'SECRETKEY',
+      'sk-valid',
+      KNOWN_APP_KEY,
+      KNOWN_CHAT_ID,
+      KNOWN_TELEGRAM_USER,
+    ]) {
       expect(text.includes(secret), secret).toBe(false);
       expect(utf8.includes(secret), secret).toBe(false);
     }

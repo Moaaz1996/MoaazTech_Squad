@@ -102,10 +102,11 @@ function expectedAfter(category: DeleteCategory, before: Record<string, number>)
       after['public.document'] = before['public.document']! - 1;
       break;
     case 'ai_connections':
-      after['secure.secret'] = 1; // the Telegram chat id stays
+      after['secure.secret'] = 2; // the Telegram chat id and the key of the connected calendar stay
       break;
     case 'telegram':
-      after['secure.secret'] = before['secure.secret']! - 1;
+      after['secure.secret'] = before['secure.secret']! - 2;
+      after['public.app_action'] = 0; // a card goes with its connection (CR-035)
       break;
     case 'preferences':
       after['public.owner_settings'] = 1;
@@ -153,8 +154,8 @@ describe('TC-348 EC-127 guard: every table with account data has exactly one pla
         `document_id in (select id from public.document where purpose <> 'context')`,
       ],
       'secure.secret': [
-        `id in (select chat_secret_id from public.channel_link where chat_secret_id is not null)`,
-        `id not in (select chat_secret_id from public.channel_link where chat_secret_id is not null)`,
+        `id in (select chat_secret_id from public.channel_link where chat_secret_id is not null union all select secret_id from public.app_connection)`,
+        `id not in (select chat_secret_id from public.channel_link where chat_secret_id is not null union all select secret_id from public.app_connection)`,
       ],
     };
     expect(Object.keys(rules).sort()).toEqual(Object.keys(SPLIT_TABLES).sort());
@@ -272,7 +273,7 @@ describe('TC-361 combinations', () => {
     ])
       expect(after[t], t).toBe(0);
     expect(after['public.document']).toBe(1); // the knowledge file
-    expect(after['secure.secret']).toBe(before['secure.secret']! - 1); // only the chat id
+    expect(after['secure.secret']).toBe(before['secure.secret']! - 2); // the chat id and the key of the connected calendar
     // The activity entry names the three, through the API (no content).
     const log = await json<{ items: { event: string; metadata: Record<string, unknown> }[] }>(
       await call(
@@ -350,11 +351,12 @@ describe('TC-362 EC-147 dependencies between categories', () => {
     expect(await app.db.query(`select light_model_connection_id from public.owner_settings`)).toEqual([
       { light_model_connection_id: null },
     ]);
-    // The Telegram link and its chat id stay.
-    const [link] = await app.db.query<{ chat_secret_id: string }>(
-      `select chat_secret_id from public.channel_link`,
+    // The Telegram link with its chat id and the connected calendar with its key stay.
+    const kept = await app.db.query<{ id: string }>(
+      `select chat_secret_id as id from public.channel_link union select secret_id from public.app_connection order by id`,
     );
-    expect(await app.db.query(`select id from secure.secret`)).toEqual([{ id: link!.chat_secret_id }]);
+    expect(kept).toHaveLength(2);
+    expect(await app.db.query(`select id from secure.secret order by id`)).toEqual(kept);
   });
 
   it('US-056 TC-362 EC-147 Chats only: knowledge learned from a chat stays without its source; the Telegram link stays', async () => {

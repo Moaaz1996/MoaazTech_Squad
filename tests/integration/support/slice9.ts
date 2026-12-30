@@ -21,6 +21,7 @@ const keyring = createKeyring(Buffer.alloc(32, 7).toString('base64'), 1);
 // Built from parts so secret scanners don't mistake this fake test value for a real key.
 export const KNOWN_KEY = fakeKey('SECRETKEY', 'a9F2');
 export const KNOWN_CHAT_ID = '987654321777';
+export const KNOWN_APP_KEY = 'refresh-known-app-key';
 export const KNOWN_TELEGRAM_USER = '5551234567';
 
 /** Every table with an `account_id` column (public, ops, secure), read from the catalogue. */
@@ -276,6 +277,17 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
   await db.query(
     `insert into public.document_chunk (account_id, document_id, chunk_no, content) values ($1, $2, 0, 'Extracted')`,
     [a, docId],
+  );
+  // CR-035: a connected calendar with an open card under the last answer.
+  const appSecret = await storeSecret(db, keyring, a, KNOWN_APP_KEY);
+  await db.query(
+    `with c as (
+       insert into public.app_connection (account_id, owner_user_id, provider, external_id, address, parts, secret_id, consent_version, consent_at)
+       values ($1, $2, 'google', 'person-1', 'calendar@example.test', '{calendar}', $3, 'v1', now()) returning id)
+     insert into public.app_action (account_id, owner_user_id, connection_id, message_id, kind, payload, expires_at)
+     select $1, $2, c.id, m.id, 'event_create', '{"event":{"title":"Call with Sara"},"scope":"one"}', now() + interval '1 day'
+     from c, (select id from public.message where account_id = $1 order by created_at desc limit 1) m`,
+    [a, app.owner.userId, appSecret],
   );
   await db.query(
     `insert into public.message_document (account_id, message_id, document_id) values ($1, $2, $3)`,

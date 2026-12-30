@@ -95,6 +95,7 @@ test('US-169 FR-189 TC-566 the pages under Settings and Reports are tabs with th
   await expect(tabs(page)).toHaveText([
     en.settingsTabs.general,
     en.settingsTabs.ai,
+    en.settingsTabs.apps,
     en.settingsTabs.usage,
     en.settingsTabs.security,
     en.settingsTabs.privacy,

@@ -39,6 +39,7 @@ import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
 import { signedHeaders } from '../../../src/lib/crypto/request-signature';
 import { teamsActivity } from '../../support/fake-bot-service';
+import { calendars, type FakeEvent, type FakeProvider } from '../../support/fake-calendars';
 import {
   broadcasts,
   emails,
@@ -438,6 +439,36 @@ async function main() {
         });
         return send(res, 200, { status: answer.status });
       }
+      if (url.pathname === '/__test/calendar' && req.method === 'POST') {
+        const { provider, events } = JSON.parse(await readBody(req)) as {
+          provider: FakeProvider;
+          events?: FakeEvent[];
+        };
+        if (events) calendars[provider].events = events;
+        return send(res, 200, { events: calendars[provider].events });
+      }
+      if (url.pathname === '/__test/app-card' && req.method === 'POST') {
+        // CR-035: what the tool `prepare_event` stores under the last answer of a conversation; the fake model calls no tools.
+        const card = JSON.parse(await readBody(req)) as {
+          threadId: string;
+          kind: string;
+          payload: unknown;
+          before: unknown;
+        };
+        const { rows } = await seed.query(
+          `insert into public.app_action (account_id, owner_user_id, connection_id, message_id, kind, payload, before, expires_at)
+           select c.account_id, c.owner_user_id, c.id, m.id, $2, $3::text::jsonb, $4::text::jsonb, now() + interval '1 day'
+           from public.message m join public.app_connection c on c.account_id = m.account_id
+           where m.thread_id = $1 and m.author_type = 'agent' order by m.created_at desc limit 1 returning id`,
+          [
+            card.threadId,
+            card.kind,
+            JSON.stringify(card.payload),
+            card.before ? JSON.stringify(card.before) : null,
+          ],
+        );
+        return send(res, rows.length ? 201 : 404, {});
+      }
       if (url.pathname === '/__test/emails')
         return send(res, 200, { subjects: emails.map((e) => e.subject) });
       // CR-017: the newest e-mailed one-time code NOT yet handed out (the fake mailbox is the only place a test can
@@ -622,6 +653,14 @@ async function main() {
       // R2 (default) or Supabase Storage's S3 path (CR-008, E2E_STORAGE_PROVIDER=supabase): same fake.
       if (url.pathname.startsWith('/r2/') || url.pathname.startsWith('/storage/v1/s3/')) {
         return await handleStorage(req, res, url);
+      }
+      if (/^\/(ms|google)-apps\/.*(\/authorize|\/v2\/auth)$/u.test(url.pathname)) {
+        // The person allows the access at Microsoft or Google: back with a code and our one-time state.
+        const back = new URL(url.searchParams.get('redirect_uri') ?? '');
+        back.searchParams.set('code', 'good-code');
+        back.searchParams.set('state', url.searchParams.get('state') ?? '');
+        res.writeHead(302, { location: back.toString() });
+        return res.end();
       }
       if (url.pathname === '/openrouter/auth') {
         // Simulates the owner approving on OpenRouter: back to the callback with a code.

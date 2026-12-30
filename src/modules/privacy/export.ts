@@ -54,6 +54,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.ai_connection', omit: ['secret_id', 'key_last4'] },
     // RULE-063: no channel credentials (the encrypted chat id) and no Telegram user id.
     { table: 'public.channel_link', omit: ['external_user_id', 'chat_secret_id'] },
+    // CR-035: which accounts at Microsoft and Google are connected; no key. Calendars are not copied, so there is no more.
+    { table: 'public.app_connection', omit: ['external_id', 'secret_id'] },
   ],
   'agents.json': [
     // RULE-114, RULE-085: the settings of the account; the agents themselves belong to the platform.
@@ -65,6 +67,7 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.message_citation' },
     { table: 'public.message_document' },
     { table: 'public.answer_rating' },
+    { table: 'public.app_action' },
   ],
   'knowledge.json': [
     { table: 'public.kb_item', where: mine('t') },

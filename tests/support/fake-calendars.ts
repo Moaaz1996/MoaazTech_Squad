@@ -1,0 +1,260 @@
+/**
+ * Test double of the calendars of Microsoft (Graph) and Google (its service for AI agents) with their sign-in pages (CR-035,
+ * ADR-049; no network, no real account). Both providers have one person each and share nothing.
+ */
+export const APPS_ENV = {
+  MICROSOFT_APPS_CLIENT_ID: 'ms-apps-client',
+  MICROSOFT_APPS_CLIENT_SECRET: 'ms-apps-secret-test-only',
+  GOOGLE_APPS_CLIENT_ID: 'google-apps-client',
+  GOOGLE_APPS_CLIENT_SECRET: 'google-apps-secret-test-only',
+};
+export type FakeProvider = 'microsoft' | 'google';
+
+export interface FakeEvent {
+  id: string;
+  title: string;
+  /** UTC `YYYY-MM-DDTHH:mm:ss`; a date for an all-day event. */
+  start: string;
+  end: string;
+  guests?: string[];
+  location?: string;
+  description?: string;
+  mine?: boolean;
+  seriesId?: string;
+  version?: number;
+}
+export interface CalendarCall {
+  name: string;
+  args: Record<string, unknown>;
+}
+
+const json = (status: number, body: unknown) =>
+  new Response(body === null ? null : JSON.stringify(body), {
+    status,
+    headers: { 'content-type': 'application/json' },
+  });
+const CALENDAR_SCOPE = {
+  microsoft: 'Calendars.ReadWrite',
+  google: 'https://www.googleapis.com/auth/calendar.events',
+};
+const unsigned = (claims: unknown) => `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
+
+export class FakeCalendar {
+  events: FakeEvent[] = [];
+  /** Changing calls and readings, in order. */
+  readonly calls: CalendarCall[] = [];
+  readonly revoked: string[] = [];
+  readonly tokenRequests: Record<string, string>[] = [];
+  address: string;
+  /** The person took the calendar away on the consent page. */
+  withoutCalendar = false;
+  tokenError: string | null = null;
+  /** Answers of the next calls: a status, or `lost` (it was done but no answer came back). */
+  script: (number | 'lost')[] = [];
+  private keys = 0;
+
+  constructor(private readonly provider: FakeProvider) {
+    this.address = `person@${provider}.test`;
+  }
+
+  reset(): void {
+    this.events = [];
+    this.calls.length = 0;
+    this.revoked.length = 0;
+    this.tokenRequests.length = 0;
+    this.address = `person@${this.provider}.test`;
+    this.withoutCalendar = false;
+    this.tokenError = null;
+    this.script = [];
+  }
+
+  get changes(): CalendarCall[] {
+    return this.calls.filter((c) => !['list', 'get'].includes(c.name));
+  }
+
+  token(body: string): Response {
+    const fields = Object.fromEntries(new URLSearchParams(body));
+    this.tokenRequests.push(fields);
+    if (this.tokenError) return json(400, { error: this.tokenError });
+    if (fields.grant_type === 'authorization_code' && (fields.code !== 'good-code' || !fields.code_verifier))
+      return json(400, { error: 'invalid_grant' });
+    const claims = {
+      sub: `sub-${this.address}`,
+      oid: `oid-${this.address}`,
+      tid: 'tenant',
+      email: this.address,
+    };
+    return json(200, {
+      access_token: `access-${++this.keys}`,
+      refresh_token: `refresh-${this.provider}-${this.keys}`,
+      scope: `openid email ${this.withoutCalendar ? '' : CALENDAR_SCOPE[this.provider]}`,
+      id_token: unsigned(claims),
+    });
+  }
+
+  /** Runs one call, or gives the scripted problem. */
+  private run(name: string, args: Record<string, unknown>, act: () => unknown): Response | { body: unknown } {
+    this.calls.push({ name, args });
+    const next = this.script.shift();
+    if (typeof next === 'number') return json(next, { error: { message: 'scripted' } });
+    const body = act();
+    if (next === 'lost') throw new TypeError('fetch failed');
+    return { body };
+  }
+  private find = (id: unknown) => this.events.find((e) => e.id === id);
+  private between = (from: string, to: string) =>
+    this.events.filter(
+      (e) => e.start.slice(0, 19) < to.slice(0, 19) && e.end.slice(0, 19) > from.slice(0, 19),
+    );
+  private change(event: FakeEvent, next: Partial<FakeEvent>): void {
+    Object.assign(event, next, { version: (event.version ?? 1) + 1 });
+  }
+  private remove(id: unknown): void {
+    this.events = this.events.filter((e) => e.id !== id && e.seriesId !== id);
+  }
+
+  graph(url: URL, method: string, body: string | null): Response {
+    const show = (e: FakeEvent) => {
+      const at = (v: string) => ({
+        dateTime: `${v.length === 10 ? `${v}T00:00:00` : v}.0000000`,
+        timeZone: 'UTC',
+      });
+      return {
+        id: e.id,
+        changeKey: `v${e.version ?? 1}`,
+        subject: e.title,
+        bodyPreview: e.description ?? '',
+        start: at(e.start),
+        end: at(e.end),
+        isAllDay: e.start.length === 10,
+        isOrganizer: e.mine ?? true,
+        seriesMasterId: e.seriesId ?? null,
+        location: { displayName: e.location ?? '' },
+        attendees: (e.guests ?? []).map((address) => ({ emailAddress: { address, name: address } })),
+      };
+    };
+    const args = JSON.parse(body || '{}') as Record<string, unknown>;
+    const fields = () => {
+      const day = args.isAllDay === true ? 10 : 19;
+      const time = (v: unknown) => (v as { dateTime: string } | undefined)?.dateTime.slice(0, day);
+      const people = args.attendees as { emailAddress: { address: string } }[] | undefined;
+      return {
+        ...(args.subject === undefined ? {} : { title: args.subject as string }),
+        ...(args.start ? { start: time(args.start)! } : {}),
+        ...(args.end ? { end: time(args.end)! } : {}),
+        ...(args.location ? { location: (args.location as { displayName: string }).displayName } : {}),
+        ...(people ? { guests: people.map((p) => p.emailAddress.address) } : {}),
+      };
+    };
+    const [, id, verb] = /\/me\/events\/?([^/]*)\/?(.*)$/u.exec(url.pathname) ?? [];
+    const target = this.find(decodeURIComponent(id ?? ''));
+    let out: ReturnType<FakeCalendar['run']>;
+    if (url.pathname.endsWith('/me/calendarView')) {
+      const { searchParams: q } = url;
+      out = this.run('list', {}, () => ({
+        value: this.between(q.get('startDateTime')!, q.get('endDateTime')!).map(show),
+      }));
+    } else if (method === 'POST' && !id) {
+      out = this.run('create', args, () => {
+        const made = { id: `new-${this.events.length + 1}`, ...fields() } as FakeEvent;
+        this.events.push(made);
+        return show(made);
+      });
+    } else if (!target) return json(404, { error: { code: 'ErrorItemNotFound' } });
+    else if (method === 'GET') out = this.run('get', { id }, () => show(target));
+    else if (method === 'PATCH')
+      out = this.run(
+        'update',
+        { id: target.id, ...args },
+        () => (this.change(target, fields()), show(target)),
+      );
+    else
+      out = this.run(verb === 'cancel' ? 'cancel' : 'delete', { id: target.id }, () =>
+        this.remove(target.id),
+      );
+    return out instanceof Response ? out : json(out.body === undefined ? 204 : 200, out.body ?? null);
+  }
+
+  mcp(body: string | null): Response {
+    const { params } = JSON.parse(body ?? '{}') as {
+      params: { name: string; arguments: Record<string, unknown> };
+    };
+    const { name, arguments: args } = params;
+    const show = (e: FakeEvent) => {
+      const at = (v: string) => (v.length === 10 ? { date: v } : { dateTime: `${v}Z` });
+      return {
+        id: e.id,
+        summary: e.title,
+        description: e.description,
+        location: e.location,
+        start: at(e.start),
+        end: at(e.end),
+        updated: `v${e.version ?? 1}`,
+        organizer: { self: e.mine ?? true },
+        recurringEventId: e.seriesId,
+        attendees: (e.guests ?? []).map((email) => ({ email })),
+      };
+    };
+    const target = this.find(args.eventId);
+    const fields = () => {
+      const size = args.allDay ? 10 : 19;
+      const added = ((args.addedAttendees ?? args.attendees) as { email: string }[] | undefined) ?? [];
+      const removed = (args.removedAttendeeEmails as string[] | undefined) ?? [];
+      return {
+        ...(args.summary === undefined ? {} : { title: args.summary as string }),
+        ...(args.startTime ? { start: (args.startTime as string).slice(0, size) } : {}),
+        ...(args.endTime ? { end: (args.endTime as string).slice(0, size) } : {}),
+        ...(args.location === undefined ? {} : { location: args.location as string }),
+        guests: [...(target?.guests ?? []).filter((g) => !removed.includes(g)), ...added.map((a) => a.email)],
+      };
+    };
+    const answer = (value: unknown, isError = false) =>
+      json(200, {
+        jsonrpc: '2.0',
+        id: 1,
+        result: { isError, content: [{ type: 'text', text: JSON.stringify(value ?? {}) }] },
+      });
+    if (name !== 'list_events' && name !== 'create_event' && !target) return answer('Not Found', true);
+    const out =
+      name === 'list_events'
+        ? this.run('list', args, () => ({
+            events: this.between(args.startTime as string, args.endTime as string).map(show),
+          }))
+        : name === 'get_event'
+          ? this.run('get', args, () => show(target!))
+          : name === 'create_event'
+            ? this.run('create', args, () => {
+                const made = { id: `new-${this.events.length + 1}`, ...fields() } as FakeEvent;
+                this.events.push(made);
+                return show(made);
+              })
+            : name === 'update_event'
+              ? this.run('update', args, () => (this.change(target!, fields()), show(target!)))
+              : this.run('delete', args, () => this.remove(target!.id));
+    return out instanceof Response ? out : answer(out.body);
+  }
+}
+
+export const calendars: Record<FakeProvider, FakeCalendar> = {
+  microsoft: new FakeCalendar('microsoft'),
+  google: new FakeCalendar('google'),
+};
+
+/** Null: the address belongs to neither. Real hosts in integration tests, `/ms-apps` and `/google-apps` in browser tests. */
+export function calendarResponse(url: string, method: string, body: string | null): Response | null {
+  const at = new URL(url);
+  const { hostname: host, pathname: path } = at;
+  const { microsoft, google } = calendars;
+  const ms = path.startsWith('/ms-apps/');
+  const gg = path.startsWith('/google-apps/');
+  if ((ms || host === 'login.microsoftonline.com') && path.endsWith('/common/oauth2/v2.0/token'))
+    return microsoft.token(body ?? '');
+  if (ms || host === 'graph.microsoft.com') return microsoft.graph(at, method, body);
+  if (host === 'calendarmcp.googleapis.com' || (gg && path.endsWith('/mcp/v1'))) return google.mcp(body);
+  if (!gg && host !== 'oauth2.googleapis.com') return null;
+  if (path.endsWith('/revoke')) {
+    google.revoked.push(new URLSearchParams(body ?? '').get('token') ?? '');
+    return json(200, {});
+  }
+  return google.token(body ?? '');
+}
