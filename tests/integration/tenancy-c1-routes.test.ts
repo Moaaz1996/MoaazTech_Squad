@@ -54,6 +54,8 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   invitationId: 'public.invitation',
   placeId: 'public.account_place',
   memoryId: 'public.agent_memory',
+  actionId: 'public.app_action',
+  id: 'public.app_connection',
 };
 const PARAM_LITERALS: Record<string, string> = {
   seq: '0',
@@ -75,6 +77,9 @@ const ACCOUNT_PARAM = 'accountId';
 /** Valid bodies, so that a write reaches the ownership check instead of stopping at validation. */
 const BODIES: Record<string, unknown> = {
   'PATCH /agents/[agentId]': { enabled: false },
+  'PATCH /apps/[id]': { inToday: false },
+  'PATCH /app-actions/[actionId]': { version: 1, scope: 'one' },
+  'POST /app-actions/[actionId]/confirm': { version: 1 },
   'PUT /agents/[agentId]/colour': { colour: 'lime' },
   'POST /agents/[agentId]/instruction-versions': { text: 'Hijacked instructions' },
   'PATCH /account/members/[userId]': { role: 'member' },
@@ -291,6 +296,8 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'POST /agents/[agentId]/instruction-versions 403',
       'POST /agents/[agentId]/instruction-versions/[versionId]/restore 403',
       'DELETE /ai/connections/[connectionId] 403',
+      'GET /apps/[id]/callback 400', // `id` is the name of a provider here
+      'POST /apps/[id]/start 403',
       'DELETE /channels/[linkId] 403',
       'GET /staff/accounts/[accountId] 401',
       'GET /staff/accounts/[accountId]/agent-usage 401',

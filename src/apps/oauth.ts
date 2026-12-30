@@ -1,0 +1,94 @@
+import { z } from 'zod';
+
+import { AppProviderError, type ProviderConfig, type Tokens } from '@/modules/apps';
+
+const tokenSchema = z.looseObject({
+  access_token: z.string().min(1),
+  refresh_token: z.string().min(1).optional(),
+  scope: z.string().default(''),
+  id_token: z.string().optional(),
+});
+
+/** Reads the id token that came straight from the provider over TLS (OpenID Connect Core §3.1.3.7 allows this without its signature). */
+function claims(idToken: string | undefined): Record<string, unknown> {
+  try {
+    return JSON.parse(Buffer.from(idToken?.split('.')[1] ?? '', 'base64url').toString('utf8')) as Record<
+      string,
+      unknown
+    >;
+  } catch {
+    return {};
+  }
+}
+const text = (value: unknown) => (typeof value === 'string' && value ? value : null);
+
+/** The token endpoint of both providers. The answer and the keys never reach a log. */
+export async function tokenRequest(
+  config: ProviderConfig,
+  url: string,
+  fields: Record<string, string>,
+  personId: (claims: Record<string, unknown>) => string | null,
+): Promise<Tokens> {
+  let res: Response;
+  let body: unknown;
+  try {
+    res = await config.fetch(url, {
+      method: 'POST',
+      body: new URLSearchParams({
+        client_id: config.clientId,
+        client_secret: config.clientSecret,
+        ...fields,
+      }),
+      signal: AbortSignal.timeout(config.timeoutMs ?? 10_000),
+      cache: 'no-store',
+      redirect: 'error',
+    });
+    body = await res.json();
+  } catch {
+    throw new AppProviderError('unavailable');
+  }
+  if (!res.ok) {
+    // EC-292: the person or their company withdrew the access, or it expired. A wrong setting of ours is not the person's fault.
+    const error = (body as { error?: unknown } | null)?.error;
+    const ended = ['invalid_grant', 'interaction_required', 'consent_required'].includes(String(error));
+    throw new AppProviderError(ended ? 'reconnect' : 'unavailable');
+  }
+  const parsed = tokenSchema.safeParse(body);
+  if (!parsed.success) throw new AppProviderError('unavailable');
+  const who = claims(parsed.data.id_token);
+  const id = personId(who);
+  const address = text(who.email) ?? text(who.preferred_username);
+  return {
+    accessToken: parsed.data.access_token,
+    refreshToken: parsed.data.refresh_token ?? null,
+    scopes: parsed.data.scope.split(/\s+/u).filter(Boolean),
+    person: id && address ? { id: id.slice(0, 300), address: address.slice(0, 320) } : null,
+  };
+}
+
+/** One call with the access key. Only `safe` calls may be repeated by the caller: a changing one without an answer is unclear. */
+export async function apiRequest(
+  config: ProviderConfig,
+  url: string,
+  init: RequestInit & { headers: Record<string, string> },
+  safe: boolean,
+): Promise<{ status: number; body: unknown }> {
+  try {
+    const res = await config.fetch(url, {
+      ...init,
+      signal: AbortSignal.timeout(config.timeoutMs ?? 10_000),
+      cache: 'no-store',
+      redirect: 'error',
+    });
+    const raw = await res.text();
+    if (res.status >= 500 && !safe) throw new AppProviderError('unavailable', false);
+    if (res.status === 401) throw new AppProviderError('reconnect');
+    if (res.status === 404 || res.status === 410) throw new AppProviderError('not_found');
+    if (res.status === 429 || res.status >= 500) throw new AppProviderError('unavailable');
+    if (!res.ok) throw new AppProviderError('refused');
+    return { status: res.status, body: raw ? JSON.parse(raw) : null };
+  } catch (error) {
+    if (error instanceof AppProviderError) throw error;
+    throw new AppProviderError('unavailable', safe);
+  }
+}

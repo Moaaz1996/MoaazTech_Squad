@@ -117,7 +117,10 @@ function importFences() {
   const without = (...allowed) => all.filter((n) => !allowed.includes(n));
   return [
     fence(['src/**/*.{ts,tsx}'], all),
-    fence(['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**'], without('secrets')),
+    fence(
+      ['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**', 'src/modules/apps/**'],
+      without('secrets'),
+    ),
     fence(['src/lib/crypto/**'], without('secrets')),
     fence(['src/lib/db/**'], without('systemDb', 'globalDb', 'staffDb', 'rawSql')),
     fence(['src/app/_server/**'], without('globalDb')),
@@ -207,7 +210,13 @@ export default tseslint.config(
   },
   {
     // Domain and library code: no wall-clock reads outside the injected Clock (project-structure.md §2).
-    files: ['src/modules/**/*.ts', 'src/lib/**/*.ts', 'src/jobs/**/*.ts', 'src/channels/**/*.ts'],
+    files: [
+      'src/modules/**/*.ts',
+      'src/lib/**/*.ts',
+      'src/jobs/**/*.ts',
+      'src/channels/**/*.ts',
+      'src/apps/**/*.ts',
+    ],
     ignores: ['src/lib/time/**', '**/*.test.ts'],
     rules: {
       'no-restricted-syntax': [
@@ -238,6 +247,7 @@ export default tseslint.config(
         { type: 'module', pattern: 'src/modules/*', capture: ['name'] },
         { type: 'jobs', pattern: 'src/jobs/**', partialMatch: false },
         { type: 'channels', pattern: 'src/channels/**', partialMatch: false },
+        { type: 'apps', pattern: 'src/apps/**', partialMatch: false },
         { type: 'component', pattern: 'src/components/**', partialMatch: false },
         { type: 'lib', pattern: 'src/lib/**', partialMatch: false },
       ],
@@ -267,7 +277,7 @@ export default tseslint.config(
               // Composition root: wires module entry points, the job runner and channel adapters.
               from: { element: { type: 'server' } },
               allow: [
-                { to: { element: { type: ['lib', 'server', 'jobs', 'channels'] } } },
+                { to: { element: { type: ['lib', 'server', 'jobs', 'channels', 'apps'] } } },
                 { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
               ],
             },
@@ -284,9 +294,9 @@ export default tseslint.config(
               ],
             },
             {
-              from: { element: { type: ['jobs', 'channels'] } },
+              from: { element: { type: ['jobs', 'channels', 'apps'] } },
               allow: [
-                { to: { element: { type: ['lib', 'jobs', 'channels'] } } },
+                { to: { element: { type: ['lib', 'jobs', 'channels', 'apps'] } } },
                 { to: { element: { type: 'module', fileInternalPath: 'index.ts' } } },
               ],
             },

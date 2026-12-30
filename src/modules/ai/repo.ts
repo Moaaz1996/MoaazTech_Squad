@@ -168,6 +168,7 @@ export async function takePkceState(
     expires_at: Date;
   }>(
     `delete from ops.oauth_pkce_state where state_hash = $1 and account_id = $2 and session_id = $3
+       and app_request is null
      returning verifier_ciphertext, purpose, role, expires_at`,
     [args.stateHash, args.accountId, args.sessionId],
   );

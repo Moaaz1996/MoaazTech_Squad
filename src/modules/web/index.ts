@@ -14,6 +14,8 @@ export {
   type WebSearchDeps,
 } from './search';
 export {
+  AnswerLock,
+  APPS_USED,
   MAX_LOOKUPS_PER_REPLY,
   WEB_EXTRACT_CHARS,
   WEB_TOKEN_BUDGET,

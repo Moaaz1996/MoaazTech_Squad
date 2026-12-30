@@ -12,6 +12,10 @@ import { describe, expect, it } from 'vitest';
  * new one (whatever its variable is called) is reviewed here before it can force a date left-to-right.
  */
 const ALLOWED_LTR = new Set([
+  // CR-035: the address of a connected account and the name of a time zone.
+  'components/app-cards.tsx: {card.address}',
+  'components/app-cards.tsx: {zone}',
+  'components/app-links.tsx: {c.address}',
   'components/ai-connections-manager.tsx: …{c.keyLast4}',
   'components/admin/platform-ai-connections.tsx: …{c.keyLast4}',
   // CR-011 avatar group: the "+n" count of agents not shown (a count, not a date).

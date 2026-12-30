@@ -4,6 +4,7 @@ import { defineConfig, devices } from '@playwright/test';
 
 import { E2E, upstreamOrigin } from './tests/e2e/support/config';
 import { TEAMS_APP } from './tests/support/fake-bot-service';
+import { APPS_ENV } from './tests/support/fake-calendars';
 
 /**
  * E2E tests (project-structure.md §5): Chromium desktop and a 360 px phone viewport against the production
@@ -52,6 +53,8 @@ const appEnv = {
   TELEGRAM_BOT_USERNAME: 'MsqE2eBot',
   // CR-036: our app at the test double of Microsoft's bot service (tests/support/fake-bot-service.ts).
   ...TEAMS_APP,
+  // CR-035: our registrations at the test double of Microsoft's and Google's calendars (tests/support/fake-calendars.ts).
+  ...APPS_ENV,
   // CR-020 C2: the sign-up's bot check. The page's widget script is a fake of the spec; the fake stack verifies.
   TURNSTILE_SITE_KEY: 'e2e-site-key',
   TURNSTILE_SECRET_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,

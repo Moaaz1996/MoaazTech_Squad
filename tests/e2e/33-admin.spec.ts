@@ -269,6 +269,123 @@ test('US-171 TC-572 the platform owner opens Teams; a customer gets the app, lin
   await shared.close();
 });
 
+test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a customer connects, corrects a card and confirms', async ({
+  browser,
+}) => {
+  const shared = await signedInContext(browser);
+  const page = await shared.newPage();
+  await page.goto('/en/settings');
+  await page.getByRole('link', { name: en.settingsTabs.apps, exact: true }).click();
+  await expect(page.getByText(en.apps.noneOpen)).toBeVisible();
+
+  await openItem(en.admin.nav.settings);
+  await staff.getByRole('link', { name: en.admin.settings.tabApps, exact: true }).click();
+  const toggle = staff.getByRole('switch', { name: en.admin.settings.app_google_calendar });
+  await toggle.click();
+  await expect(staff.getByText(en.admin.settings.appOn)).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+
+  await page.reload();
+  await page.getByRole('button', { name: `${en.apps.connect}: ${en.apps.app_google}` }).click();
+  await expect(page.getByTestId('app-notice')).toContainText(en.apps.notice_ai);
+  const goOn = page.getByRole('button', { name: en.apps.goOn, exact: true });
+  await expect(goOn).toBeDisabled();
+  await page.getByLabel(en.apps.agree).check();
+  await expectNoSeriousA11yViolations(page);
+  await goOn.click();
+  const confirm = page.getByTestId('app-reauth');
+  await confirm.locator('input[name=password]').fill(E2E.ownerPassword);
+  await confirmWithApp(confirm, page);
+  await expect(page.getByText(fill(en.apps.result_connected, { provider: 'Google' }))).toBeVisible();
+  const mine = page.getByTestId('app-connections').getByRole('listitem');
+  await expect(mine).toContainText('person@google.test');
+  await expect(mine.getByLabel('Coordinator')).toBeChecked();
+  await expectNoSeriousA11yViolations(page);
+
+  // The event of today is on the page Today.
+  const today = new Date(Date.now() + 3 * 3_600_000).toISOString().slice(0, 10); // Riyadh
+  const event = {
+    id: 'ev-1',
+    title: 'Budget review',
+    start: `${today}T09:00:00`,
+    end: `${today}T10:00:00`,
+    guests: ['sara@example.test'],
+  };
+  const calendar = (events?: unknown[]) =>
+    page.request.post(`${upstreamOrigin}/__test/calendar`, { data: { provider: 'google', events } });
+  await calendar([event]);
+  await page.goto('/en/coordinator');
+  await expect(page.getByText('Budget review')).toBeVisible();
+
+  await page.goto('/en/chat');
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  await page.getByTestId('composer').fill('@Coordinator please move my budget review to 14:00');
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await expect(page.getByTestId('agent-message').last()).toHaveAttribute('data-status', 'complete');
+  const view = { allDay: false, location: null, description: null, guests: event.guests };
+  const before = {
+    ...view,
+    id: event.id,
+    title: event.title,
+    start: `${today}T09:00:00.000Z`,
+    end: `${today}T10:00:00.000Z`,
+    guests: [{ email: 'sara@example.test', name: null }],
+    canChange: true,
+    free: false,
+    seriesId: null,
+    version: 'v1',
+  };
+  const added = await page.request.post(`${upstreamOrigin}/__test/app-card`, {
+    data: {
+      threadId: page.url().split('/').at(-1),
+      kind: 'event_update',
+      payload: {
+        event: {
+          ...view,
+          title: event.title,
+          start: `${today}T11:00:00.000Z`,
+          end: `${today}T12:00:00.000Z`,
+        },
+        scope: 'one',
+      },
+      before,
+    },
+  });
+  expect(added.status()).toBe(201);
+  await page.reload();
+  const card = page.getByTestId('app-card');
+  await expect(card).toHaveAttribute('data-state', 'open');
+  await expect(card).toContainText('sara@example.test');
+  await expect(card.locator('del')).toHaveCount(1); // only the time is different
+  await expectNoSeriousA11yViolations(page);
+  await card.getByRole('button', { name: en.appCards.edit, exact: true }).click();
+  await card.getByLabel(en.appCards.title, { exact: true }).fill('Budget review, short');
+  await card.getByRole('button', { name: en.appCards.save, exact: true }).click();
+  await expect(card.locator('del')).toHaveCount(2);
+  expect(await (await calendar()).text()).toContain('"title":"Budget review"');
+  await card.getByRole('button', { name: en.appCards.confirm, exact: true }).click();
+  await expect(card).toHaveAttribute('data-state', 'done');
+  expect(await (await calendar()).text()).toContain('"title":"Budget review, short"');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const path of [page.url().replace('/en/', '/ar/'), '/ar/settings/apps']) {
+    await page.goto(path);
+    await expect(page.getByTestId('app-card').or(page.getByTestId('app-connections'))).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+    ).toBeLessThanOrEqual(0);
+  }
+  const row = page.getByTestId('app-connections');
+  await row.getByRole('button', { name: ar.apps.disconnect, exact: true }).click();
+  await page.locator('dialog[open]').getByRole('button', { name: ar.apps.disconnect, exact: true }).click();
+  await expect(page.getByText(ar.apps.mineEmpty)).toBeVisible();
+
+  await toggle.click(); // the later specs start without apps
+  await expect(staff.getByText(en.admin.settings.appOff)).toBeVisible();
+  await shared.close();
+});
+
 test('US-113 US-128 TC-421 the platform owner makes an agent: draft, publish with password and code, switch on', async () => {
   await openItem(en.admin.nav.agents);
   await expect(staff.getByTestId('catalogue-agents').getByRole('row')).toHaveCount(9); // the header and the 8 built-in ones

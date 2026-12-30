@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { ACTIVITY_EVENTS } from '@/modules/privacy';
 
 import { GET as listActivity } from '@/app/api/v1/activity-log/route';
 import { GET as getSummary } from '@/app/api/v1/usage/summary/route';
@@ -247,7 +248,7 @@ describe('US-071 FR-105 API-105 filters and order of the security activity (TC-2
       '?from=2026-02-30',
       '?to=7-11-2026',
       '?order=newest',
-      `?${Array.from({ length: 21 }, () => 'event=sign_in').join('&')}`,
+      `?${Array.from({ length: ACTIVITY_EVENTS.length + 1 }, () => 'event=sign_in').join('&')}`,
     ]) {
       const res = await activity(query);
       expect(res.status, query).toBe(400);

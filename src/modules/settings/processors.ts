@@ -12,6 +12,8 @@ export type ProcessorKey =
   | 'sentry'
   | 'telegram'
   | 'teams'
+  | 'microsoftApps'
+  | 'googleApps'
   | 'tavily'
   | 'brave';
 
@@ -30,6 +32,8 @@ export function configuredProcessors(env: {
   SENTRY_DSN?: string;
   TELEGRAM_BOT_TOKEN?: string;
   TEAMS_APP_ID?: string;
+  MICROSOFT_APPS_CLIENT_ID?: string;
+  GOOGLE_APPS_CLIENT_ID?: string;
   TAVILY_API_KEY?: string;
   BRAVE_SEARCH_API_KEY?: string;
 }): ProcessorConfig[] {
@@ -46,6 +50,9 @@ export function configuredProcessors(env: {
     { key: 'sentry', enabled: Boolean(env.SENTRY_DSN) },
     { key: 'telegram', enabled: Boolean(env.TELEGRAM_BOT_TOKEN) },
     { key: 'teams', enabled: Boolean(env.TEAMS_APP_ID) },
+    // CR-035: only the person's own accounts, when they connect them.
+    { key: 'microsoftApps', enabled: Boolean(env.MICROSOFT_APPS_CLIENT_ID) },
+    { key: 'googleApps', enabled: Boolean(env.GOOGLE_APPS_CLIENT_ID) },
     { key: 'tavily', enabled: Boolean(env.TAVILY_API_KEY) },
     { key: 'brave', enabled: Boolean(env.BRAVE_SEARCH_API_KEY) },
   ].filter((p) => p.enabled) as ProcessorConfig[];

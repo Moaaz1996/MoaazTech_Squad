@@ -177,6 +177,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
     expect(await privileged('msq_staff', ['staff_view'])).toEqual([
       'staff_view.account_numbers:select',
       'staff_view.account_summary:select',
+      'staff_view.app_use:select',
       'staff_view.member_list:select',
       'staff_view.plan_list:select',
       'staff_view.platform_setting:select',
@@ -327,6 +328,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.set_account_limits',
       'staff_view.set_account_state',
       'staff_view.set_account_subscription',
+      'staff_view.set_apps_open',
       'staff_view.set_catalogue_agent',
       'staff_view.set_catalogue_agent_accounts',
       'staff_view.set_catalogue_knowledge',

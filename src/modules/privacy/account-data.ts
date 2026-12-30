@@ -48,6 +48,8 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   // Channels: links before the secrets that hold their chat ids
   { category: 'telegram', table: 'public.channel_link' },
   { category: 'telegram', table: 'public.link_code' },
+  // CR-035: the person's connections with Microsoft and Google; their keys go with them (a trigger), open cards too
+  { category: 'telegram', table: 'public.app_connection' },
   // Coordinator, tracking, meetings
   { category: 'reminders', table: 'public.reminder' },
   { category: 'notes_tasks', table: 'public.task' },
@@ -62,6 +64,7 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'chats', table: 'public.message_citation' },
   { category: 'chats', table: 'public.message_document' },
   { category: 'chats', table: 'public.answer_rating' },
+  { category: 'chats', table: 'public.app_action' },
   { category: 'knowledge', table: 'public.kb_item_agent' },
   { category: 'knowledge', table: 'public.kb_item_member' },
   { category: 'knowledge', table: 'public.kb_item' },
@@ -81,7 +84,11 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'ai_connections', table: 'public.budget_alert' },
   { category: 'ai_connections', table: 'public.ai_connection' },
   { category: 'telegram', table: 'secure.secret', where: 'id = any($2::uuid[])' },
-  { category: 'ai_connections', table: 'secure.secret', where: 'id <> all($2::uuid[])' },
+  {
+    category: 'ai_connections',
+    table: 'secure.secret',
+    where: 'id <> all($2::uuid[]) and id not in (select app.linked_secrets())',
+  },
   // Settings and history
   { category: 'preferences', table: 'public.data_transfer_ack' },
   { category: 'preferences', table: 'public.notification_preference' },
@@ -111,7 +118,7 @@ export const SPLIT_TABLES: Readonly<Record<string, Partial<Record<DeleteCategory
   'public.document': { chats: 'chat attachments (purpose context)', knowledge: 'knowledge files' },
   'public.document_chunk': { chats: 'text of chat attachments', knowledge: 'text of knowledge files' },
   'secure.secret': {
-    telegram: 'chat ids of Telegram links',
+    telegram: 'chat ids of Telegram links, keys of connected apps',
     ai_connections: 'every other secret (AI keys)',
   },
 };

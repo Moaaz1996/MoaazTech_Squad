@@ -82,6 +82,7 @@ export interface ReplyAugmenter {
     agentId: string;
     agentName: Record<Language, string>;
     threadId: string;
+    messageId: string;
     question: string;
     preferred: { connectionId: string; modelId: string } | null;
     budget?: ContextBudget;
@@ -91,6 +92,7 @@ export interface ReplyAugmenter {
     tools?: ToolSet;
     providerSearch?: ProviderSearch;
     maxSteps?: number;
+    toolTokens?: number;
     finish(language: Language): { citations: CitationInput[]; notes: string[]; code: string | null };
   }>;
 }
@@ -523,6 +525,7 @@ export class TurnEngine {
             agentId: agent.id,
             agentName: { en: agent.name_en, ar: agent.name_ar },
             threadId: turn.thread_id,
+            messageId: id,
             question: withoutMentionsText(step.question ?? step.prompt),
             preferred,
             budget,
@@ -530,7 +533,7 @@ export class TurnEngine {
               budget.inputTokens - estimateTokens(system) - estimateTokens(step.prompt) - webReserve,
           })
         : null;
-      inputCap = budget.inputTokens - (context?.tools ? webReserve : 0);
+      inputCap = budget.inputTokens - (context?.toolTokens ?? (context?.tools ? webReserve : 0));
       outputCap = Math.min(REPLY_MAX_OUTPUT_TOKENS, budget.maxOutputTokens);
       result = await gateway.stream({
         accountId,

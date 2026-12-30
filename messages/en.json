@@ -108,7 +108,9 @@
     "WEB_SEARCH_MODE_UNSUPPORTED": "This AI model has no web search of its own. Choose another web search, or another model.",
     "PRICE_MISSING": "This plan has no price for this period yet.",
     "PRICE_CHANGED": "The price has changed, so nothing was saved. Close this and look at the new price.",
-    "MEMORY_NOT_ALLOWED": "Agents never keep passwords, codes, keys, card or bank numbers. Write it without them."
+    "MEMORY_NOT_ALLOWED": "Agents never keep passwords, codes, keys, card or bank numbers. Write it without them.",
+    "APP_LINK_UNAVAILABLE": "This app cannot be used now: your plan, your team or the platform does not include it.",
+    "APP_RECONNECT_NEEDED": "The access to this account has ended. Connect it again in Settings, Connected apps."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -488,6 +490,18 @@
       "name": "Microsoft Teams",
       "purpose": "Chat and notifications in Microsoft Teams",
       "dataReceived": "Messages you exchange with the app in Teams",
+      "country": "unknown"
+    },
+    "microsoftApps": {
+      "name": "Outlook calendar (Microsoft)",
+      "purpose": "Reading your calendar and changing events that you confirm",
+      "dataReceived": "The days your agents look up, and the events you confirm. Only when you connect your account.",
+      "country": "unknown"
+    },
+    "googleApps": {
+      "name": "Google Calendar",
+      "purpose": "Reading your calendar and changing events that you confirm",
+      "dataReceived": "The days your agents look up, and the events you confirm. Only when you connect your account.",
       "country": "unknown"
     },
     "tavily": {
@@ -1098,6 +1112,14 @@
     "backupCodeUsedLow": {
       "title": "One of your backup codes was used",
       "body": "One of the backup codes of your account was used instead of the authenticator app. Codes left: {left}. If this was not you, someone knows your codes: change your password and create new backup codes in Settings. Only a few codes are left: create new ones in Settings."
+    },
+    "appConnected": {
+      "title": "{provider} account connected",
+      "body": "The {provider} account {address} is now connected to your account. If this was not you, disconnect it in Settings, Connected apps, and change your password."
+    },
+    "appReconnect": {
+      "title": "Connect your {provider} account again",
+      "body": "Your agents can no longer read {address}. The access has ended, for example after a new password. Connect it again in Settings, Connected apps."
     }
   },
   "notifications": {
@@ -1234,7 +1256,10 @@
     "statTasks": "Tasks today",
     "statReminders": "Reminders",
     "statOverdue": "Overdue",
-    "subtitle": "Your day, reminders, tasks and notes in one place."
+    "subtitle": "Your day, reminders, tasks and notes in one place.",
+    "kind_event": "Event",
+    "allDay": "All day",
+    "calendarFailed": "Your connected calendar is not available right now. Its events are missing here."
   },
   "meetings": {
     "title": "Meetings",
@@ -1535,6 +1560,7 @@
     "taskSaved": "Task added: {title} (Medium, To do).",
     "todayTitle": "Today, {date}",
     "todayEmpty": "Nothing is due today.",
+    "todayCalendarFailed": "Your connected calendar is not available right now. Its events are missing here.",
     "overdue": "overdue",
     "reportQueued": "Preparing today's report. It will arrive here shortly.",
     "reportBusy": "Today's report is already being prepared.",
@@ -1719,6 +1745,8 @@
     "telegram": "Telegram stores bot chats on its own servers; they are not end-to-end encrypted. Telegram's own privacy policy applies to its service.",
     "teamsTitle": "About Microsoft Teams",
     "teams": "When you link Microsoft Teams, Microsoft and your company also store the chats you have with the app there, and your company's administrator can read them. We keep a hashed id of your Teams account, your display name and, encrypted, the address of the chat. Chats in Teams are never used to train AI models.",
+    "appsTitle": "About connected apps",
+    "apps": "You can connect your own calendar at Microsoft or Google. Only the agents you choose read it, when you ask or for your page Today. We do not copy your calendar: events are read when they are needed. What an agent reads goes to the AI provider of your account to answer you, and it is never used to train AI models. Answers and cards that name an event are kept like your chats; the content of a card is emptied 30 days after it ended. An event is made, changed or cancelled only when you press Confirm. The access key is stored encrypted and deleted when you disconnect.",
     "retentionTitle": "How long data is kept",
     "retention": "Conversations: for the retention period you set (30 to 730 days, 365 by default). Items in the Trash: 30 days. Notification history: 90 days. Security activity log: 1 year. Meeting audio: 30 days after transcription unless you keep it. Linking codes: 10 minutes, single use.",
     "rightsTitle": "Your choices",
@@ -1872,8 +1900,8 @@
     "categoryHelp_agents": "Your settings of every agent: model and colour go back to the default, and agents you switched off are on again. Your choice of agents stays.",
     "category_ai_connections": "AI connections and keys",
     "categoryHelp_ai_connections": "Connections, keys, model lists and prices, usage figures and budget alerts.",
-    "category_telegram": "Telegram and Teams link",
-    "categoryHelp_telegram": "Telegram and Teams links, linking codes and pending messages from there.",
+    "category_telegram": "Telegram, Teams and connected apps",
+    "categoryHelp_telegram": "Links with Telegram and Teams, linking codes, pending messages from there, and your connections with Microsoft and Google.",
     "category_exports": "Data exports",
     "categoryHelp_exports": "Ready and pending exports and their files.",
     "category_activity_log": "Activity log",
@@ -1976,7 +2004,10 @@
     "event_account_deleted": "Account deleted",
     "event_account_restored": "Account restored",
     "event_mfa_backup_code_used": "Backup code used",
-    "event_mfa_backup_codes_created": "New backup codes created"
+    "event_mfa_backup_codes_created": "New backup codes created",
+    "event_app_connected": "App connected",
+    "event_app_disconnected": "App disconnected",
+    "event_app_event_changed": "Calendar event changed"
   },
   "knowledge": {
     "title": "Knowledge",
@@ -2219,7 +2250,7 @@
       "effects": {
         "access": "You cannot use the account any more. A finished data export can still be downloaded.",
         "work": "Reminders, tracking tasks and reports stop. A data export that is not finished is cancelled.",
-        "telegram": "Telegram and Teams are disconnected. You connect them again after restoring.",
+        "telegram": "Telegram, Teams and connected apps are disconnected. You connect them again after restoring.",
         "undo": "For 30 days you can sign in and restore everything with one click. We remind you 7 days and 1 day before the end.",
         "end": "After 30 days everything is deleted for good, files included. Copies in backups are gone 30 days later."
       }
@@ -2233,7 +2264,7 @@
         "members": "All members lose access at once and get an e-mail. Their logins and other accounts stay.",
         "access": "Nobody can use the organization any more. You can still download a finished data export.",
         "work": "Reminders, tracking tasks, reports and open invitations stop. A data export that is not finished is cancelled.",
-        "telegram": "Telegram and Teams are disconnected for everybody.",
+        "telegram": "Telegram, Teams and connected apps are disconnected for everybody.",
         "undo": "For 30 days you can sign in and restore everything with one click; the members then have access again. We remind you 7 days and 1 day before the end.",
         "end": "After 30 days everything is deleted for good, files included. Copies in backups are gone 30 days later."
       }
@@ -2757,7 +2788,16 @@
       "teamsOn": "Microsoft Teams is open.",
       "teamsOff": "Microsoft Teams is closed.",
       "whatsappTitle": "WhatsApp",
-      "whatsappHelp": "WhatsApp is not offered. Meta does not allow AI assistants for numbers from Saudi Arabia and most other countries at the moment."
+      "whatsappHelp": "WhatsApp is not offered. Meta does not allow AI assistants for numbers from Saudi Arabia and most other countries at the moment.",
+      "tabApps": "Apps",
+      "appsTitle": "Connected apps",
+      "appsHelp": "Customers with a plan that includes it can connect their own accounts. Open an app only when Microsoft or Google has approved the platform. Closing it stops the use at once; nothing is deleted.",
+      "app_microsoft_calendar": "Microsoft: Outlook calendar",
+      "app_google_calendar": "Google: Google Calendar",
+      "appMissing": "Our registration at this provider is not set up on the server yet.",
+      "appAccounts": "{count, plural, =0 {No account connected it yet} one {# account connected it} other {# accounts connected it}}",
+      "appOn": "The app is open for customers.",
+      "appOff": "The app is closed for customers."
     },
     "roles": {
       "platform_owner": "Platform owner",
@@ -3103,7 +3143,9 @@
       "yearSaves": "A year saves the customer {amount} ({percent}%).",
       "yearSavesNothing": "A year saves the customer nothing: it costs as much as twelve months, or more.",
       "noPrices": "No price yet",
-      "publicNote": "Visitors see every plan on the public price page as soon as you save it."
+      "publicNote": "Visitors see every plan on the public price page as soon as you save it.",
+      "filesAndCalendars": "Connected apps: files and calendars",
+      "filesAndCalendarsHelp": "Customers with this plan can connect their own calendar at Microsoft and Google, when the app is open in Settings, Apps."
     },
     "accountAgents": {
       "title": "Agents of this account",
@@ -3917,7 +3959,8 @@
     "usage": "Usage",
     "security": "Security",
     "privacy": "Privacy and data",
-    "trash": "Trash"
+    "trash": "Trash",
+    "apps": "Connected apps"
   },
   "reportTabs": {
     "label": "Report sections",
@@ -3944,5 +3987,98 @@
     "choose": "Open agents",
     "failed": "The conversation could not be opened. Please try again.",
     "untitled": "New conversation"
+  },
+  "apps": {
+    "microsoft": "Microsoft",
+    "google": "Google",
+    "app_microsoft": "Outlook calendar (Microsoft)",
+    "app_google": "Google Calendar",
+    "addTitle": "Connect a calendar",
+    "addHelp": "Your agents can then read your events, find free times and prepare events. Only you can use your connections, also in a team.",
+    "noneOpen": "No app is open yet. We will open them one after the other.",
+    "connect": "Connect",
+    "reason_no_plan": "Works with an active plan",
+    "reason_not_in_plan": "Included in a bigger plan",
+    "reason_team_off": "Switched off for your team",
+    "mineTitle": "Your connections",
+    "mineEmpty": "Nothing is connected.",
+    "state_active": "Connected",
+    "state_reconnect": "Connect again",
+    "state_paused": "Paused",
+    "lastUsed": "Last used {date}",
+    "neverUsed": "Not used yet",
+    "reconnectHelp": "Microsoft or Google ended the access, for example after a new password. Connect the account again.",
+    "pausedHelp": "Your plan, your team or the platform does not include this app now, so no agent uses it. When a plan has not included it for 30 days, the connection is deleted.",
+    "agents": "Agents that may read this calendar",
+    "inToday": "Show the events of the day in Today",
+    "connectAgain": "Connect again",
+    "disconnect": "Disconnect",
+    "disconnectTitle": "Disconnect this account?",
+    "disconnectHelp": "No agent can read {address} from this moment. The stored access is deleted, and open cards can no longer be confirmed. Chats stay.",
+    "disconnected": "Disconnected",
+    "cancel": "Cancel",
+    "microsoftPage": "Your account page at Microsoft",
+    "teamSwitch": "Connected apps for this team",
+    "teamSwitchHelp": "When it is off, no member of this team can use connected apps here. Personal accounts are not affected.",
+    "connectTitle": "Before you go to {provider}",
+    "notice_read": "The agents you choose can read the events in your main calendar: title, time, place, guests and description.",
+    "notice_ai": "What an agent reads goes to the AI provider of this account, to answer you.",
+    "notice_change": "An agent can only prepare an event. It is made, changed or cancelled only when you press Confirm.",
+    "notice_wider": "{provider} will ask for the right to read and change your calendar, because it has no smaller permission. We never see your password.",
+    "notice_stop": "You can disconnect at any time.",
+    "agree": "I have read this and I agree.",
+    "goOn": "Continue",
+    "reauthTitle": "Confirm that it is you",
+    "reauthHelp": "Then you go to {provider} to allow the access.",
+    "password": "Password",
+    "result_connected": "Your {provider} account is connected.",
+    "result_cancelled": "You cancelled at {provider}. Nothing was connected.",
+    "result_administrator": "Your company must allow this first. Nothing was connected.",
+    "result_missing": "{provider} did not give the access to the calendar. Please connect again and leave the calendar allowed.",
+    "result_failed": "The connection to {provider} did not work. Please try again.",
+    "administratorTitle": "Text for your IT administrator",
+    "administratorHelp": "Copy it into a mail to the person who looks after Microsoft 365 or Google Workspace in your company.",
+    "administratorText": "Hello, I would like to use MoaazTech Squad with my work calendar. The app reads my own calendar and changes an event only after I confirm it. It asks for the delegated permission Calendars.ReadWrite (Microsoft) or calendar.events (Google) for my account only. Please approve the app for me or for our company. Thank you."
+  },
+  "appCards": {
+    "event_create": "New event",
+    "event_update": "Change an event",
+    "event_cancel": "Cancel an event",
+    "state_open": "Waiting for you",
+    "state_sending": "Working on it",
+    "state_done": "Done",
+    "state_failed": "Not done",
+    "state_unclear": "Please check",
+    "state_changed": "Changed elsewhere",
+    "state_discarded": "Discarded",
+    "state_expired": "Expired",
+    "account": "Calendar:",
+    "title": "Title",
+    "when": "When",
+    "location": "Place",
+    "guests": "Guests",
+    "description": "Description",
+    "start": "Start",
+    "end": "End",
+    "allDay": "All day",
+    "empty": "(empty)",
+    "repeats": "This event repeats",
+    "scope_one": "Only this one",
+    "scope_all": "All of them",
+    "guestsTold": "The guests get a message from your calendar.",
+    "confirm": "Confirm",
+    "confirmCancel": "Confirm: cancel the event",
+    "edit": "Edit",
+    "discard": "Discard",
+    "save": "Save",
+    "back": "Back",
+    "guestsHelp": "E-mail addresses, with a comma between them.",
+    "help_sending": "One moment. If this stays, check your calendar.",
+    "help_failed": "Your calendar refused it. Nothing was changed.",
+    "help_unclear": "We could not confirm this. Please check your calendar. It is not sent again by itself.",
+    "help_changed": "The event was changed in your calendar after this card was made. Nothing was changed by us. This is how it is now; ask your agent to prepare it again.",
+    "help_gone": "The event is no longer in your calendar. Nothing was changed.",
+    "help_discarded": "Nothing was changed.",
+    "help_expired": "A card is valid for 24 hours. Ask your agent to prepare it again."
   }
 }

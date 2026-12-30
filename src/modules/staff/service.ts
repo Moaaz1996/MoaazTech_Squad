@@ -159,6 +159,7 @@ function planOf(p: repo.PlanRow) {
       monthlyTokenLimit: p.monthly_token_limit === null ? null : toNumber(p.monthly_token_limit),
     },
     agents: { all: p.all_agents, agentIds: p.agent_ids },
+    filesAndCalendars: p.app_files_calendars,
     prices: p.prices,
     discount: p.discount,
     pricesNow: p.prices_now,
@@ -194,6 +195,7 @@ function planValues(plan: PlanPatch & Partial<Omit<PlanCreate, 'discount'>>): Re
     monthly_token_limit: limits?.monthlyTokenLimit,
     all_agents: agents?.all,
     agent_ids: agents?.agentIds,
+    app_files_calendars: plan.filesAndCalendars,
     prices: plan.prices,
     discount: discount && {
       percent: discount.percent,
@@ -581,6 +583,7 @@ export class StaffService {
       },
       contactEmail: row.contact_email,
       teamsChannel: row.teams_channel,
+      openApps: row.apps_open,
     };
   }
 
@@ -590,7 +593,7 @@ export class StaffService {
    */
   async changeSettings(
     call: StaffCall,
-    { dailySummary, contactEmail, teamsChannel, reason = '', ...trials }: PlatformSettingsPatch,
+    { dailySummary, contactEmail, teamsChannel, openApps, reason = '', ...trials }: PlatformSettingsPatch,
   ) {
     const by = { staffId: call.staffId, requestId: call.requestId, reason };
     await this.db.transaction(async (tx) => {
@@ -599,8 +602,14 @@ export class StaffService {
       if (dailySummary) await repo.setDailySummary(tx, { ...dailySummary, ...by });
       if (contactEmail !== undefined) await repo.setContactEmail(tx, { ...by, email: contactEmail });
       if (teamsChannel !== undefined) await repo.setTeamsChannel(tx, { ...by, open: teamsChannel });
+      if (openApps !== undefined) await repo.setAppsOpen(tx, { ...by, apps: openApps });
     });
     return this.settings();
+  }
+
+  /** CR-035 (RULE-154): how many accounts connected each app. */
+  appUse() {
+    return repo.appUse(this.db);
   }
 
   /** CR-028 (ADR-045): the open workspace of the platform owner; null before API-249. The database checks the person. */

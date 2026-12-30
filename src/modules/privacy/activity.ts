@@ -46,6 +46,9 @@ export const ACTIVITY_EVENTS = [
   'password_reset',
   'mfa_backup_code_used',
   'mfa_backup_codes_created',
+  'app_connected',
+  'app_disconnected',
+  'app_event_changed',
 ] as const;
 export type ActivityEvent = (typeof ACTIVITY_EVENTS)[number];
 
@@ -53,7 +56,7 @@ export type ActivityEvent = (typeof ACTIVITY_EVENTS)[number];
 export const activityQuerySchema = z.strictObject({
   cursor: z.string().optional(),
   limit: z.coerce.number().int().min(1).max(100).default(20),
-  event: z.array(z.enum(ACTIVITY_EVENTS)).min(1).max(20).optional(),
+  event: z.array(z.enum(ACTIVITY_EVENTS)).min(1).max(ACTIVITY_EVENTS.length).optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   order: z.enum(['desc', 'asc']).optional(),
@@ -178,7 +181,7 @@ export class ActivityLogService {
     }
     const parsed = z
       .strictObject({
-        events: z.array(z.enum(ACTIVITY_EVENTS)).max(20).nullable(),
+        events: z.array(z.enum(ACTIVITY_EVENTS)).max(ACTIVITY_EVENTS.length).nullable(),
         from: z.iso.date().nullable(),
         to: z.iso.date().nullable(),
         order: z.enum(['desc', 'asc']),

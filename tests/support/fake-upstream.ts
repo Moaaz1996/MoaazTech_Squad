@@ -14,6 +14,7 @@ import { createHash } from 'node:crypto';
  * The `prompt` and `temperature` fields are recorded; "sk-valid-echo…" answers a silent clip with the prompt (EC-094).
  */
 import { FakeBotService } from './fake-bot-service';
+import { calendarResponse } from './fake-calendars';
 import { FakeBotApi } from './fake-telegram';
 
 export interface UpstreamCall {
@@ -412,6 +413,8 @@ export function upstreamResponse(
   const range = /^\/range\/([0-9A-F]{5})$/u.exec(path);
   if (range && method === 'GET') return pwnedRange(range[1]!);
   if (/^\/bot[^/]+\/\w+$/u.test(path) && method === 'POST') return telegramBot.handle(url, body);
+  const calendar = calendarResponse(url, method, body);
+  if (calendar) return calendar;
   const teams = teamsBot.handle(url, method, headers, body);
   if (teams) return teams;
   if (path.endsWith('/api/v1/auth/keys') && method === 'POST') {
@@ -528,7 +531,9 @@ export function createFakeFetch(calls: UpstreamCall[] = []): typeof fetch {
       url,
       method,
       new Headers(init?.headers),
-      (init?.body as string | undefined) ?? null,
+      init?.body instanceof URLSearchParams
+        ? init.body.toString()
+        : ((init?.body as string | undefined) ?? null),
     );
   }) as typeof fetch;
 }

@@ -144,6 +144,7 @@ test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of t
   await expect(ali.getByTestId('section-tabs').getByRole('link')).toHaveText([
     en.settingsTabs.general,
     en.settingsTabs.members,
+    en.settingsTabs.apps,
     en.settingsTabs.privacy,
     en.settingsTabs.trash,
   ]);

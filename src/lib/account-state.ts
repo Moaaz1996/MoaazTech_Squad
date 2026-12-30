@@ -48,6 +48,8 @@ export const STATE_GUARD_EXEMPT_PREFIXES = [
 /** CR-020 C2b: single requests under a prefix that is otherwise closed (cancelling an invitation takes something back). */
 const STATE_GUARD_EXEMPT_REQUESTS = [
   { method: 'DELETE', path: /^\/api\/v1\/account\/invitations\/[^/]+$/ },
+  // RULE-154: a person can always disconnect an app and discard a card, also without a plan.
+  { method: 'DELETE', path: /^\/api\/v1\/(apps|app-actions)\/[^/]+$/ },
   // The route checks the state itself unless only the member's own language, time zone or appearance changes.
   { method: 'PATCH', path: /^\/api\/v1\/settings$/ },
 ];

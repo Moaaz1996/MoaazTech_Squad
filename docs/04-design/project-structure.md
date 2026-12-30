@@ -82,7 +82,7 @@ Rules:
 | Logging | `logger.info({ event, ...ids })`: IDs and codes only. Banned in logs: message/document/KB text, prompts, answers, emails, keys, file names (lint rule + review) |
 | Time | No `new Date()` / `Date.now()` outside `src/lib/time` (lint rule); use the injected `Clock`; zone math via `src/lib/time` only |
 | Money | Integers (micro-units); no floating-point currency |
-| Secrets | Only `src/lib/crypto`, `src/modules/ai`, `src/modules/channels` and `src/channels` may import `@/lib/crypto/secrets` (enforced by an ESLint `no-restricted-imports` rule, CR-005 / TD-012) |
+| Secrets | Only `src/lib/crypto`, `src/modules/ai`, `src/modules/channels`, `src/modules/apps` and `src/channels` may import `@/lib/crypto/secrets` (enforced by an ESLint `no-restricted-imports` rule, CR-005 / TD-012) |
 | AI calls | Only through `ModelGateway` (speech: `SpeechGateway`), on the AI SDK provider packages with the owner's keys (no hosted gateway); every call has a timeout, a token budget and metering |
 | i18n | No hard-coded UI text; keys in both `ar.json` and `en.json`; Tailwind logical properties only (`ms-`, `me-`, `ps-`, `pe-`, `start-`, `end-`) |
 | Accessibility | Every interactive element keyboard-reachable with a visible focus and an accessible name; axe checks in tests |
@@ -191,6 +191,7 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |
 | `TEAMS_APP_ID`, `TEAMS_APP_SECRET`, `TEAMS_TENANT_ID` | Vercel (secret) | Our app at Microsoft's bot service (CR-036, ADR-050); optional, without them Teams is not shown |
+| `MICROSOFT_APPS_CLIENT_ID`, `MICROSOFT_APPS_CLIENT_SECRET`, `GOOGLE_APPS_CLIENT_ID`, `GOOGLE_APPS_CLIENT_SECRET` | Vercel (secret) | Our registrations for connected calendars (CR-035, ADR-049); optional, without them that provider cannot be opened |
 | `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (an owner key in settings is not built; TD-028) |
 | `SPEECH_VOCABULARY_AR` | Vercel (per environment; not a secret, but kept out of the public repository) | CR-015, RULE-084: the owner's recurring words for the Arabic vocabulary hint, separated by commas or new lines (Arabic, or English terms in English letters). Optional; empty or unset = no owner words. A change takes effect at the next deploy. Never logged |
 | `OPENROUTER_CALLBACK_URL` | Vercel | PKCE callback URL |

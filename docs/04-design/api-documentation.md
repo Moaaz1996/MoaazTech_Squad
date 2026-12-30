@@ -2307,6 +2307,25 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 (EC-355). A group gets one fixed sentence (EC-354). `403` or `404` from Teams marks the link as blocked (`blocked` in API-097) until a message gets through (EC-352).
 The switch is `teamsChannel` in API-226 and API-227.
 
+#### API-257..API-261, API-265..API-268 — Connected calendars (CR-035, ADR-049)
+
+| API | Call | What it does |
+|---|---|---|
+| API-257 | `GET /apps` | Which apps can be connected (or why not), the own connections, the switch of the team |
+| API-258 | `POST /apps/{provider}/start` | Needs `X-Reauth-Token` and `agreed: true`; returns the address at the provider (PKCE, one-time state, 10 minutes) |
+| API-259 | `GET /apps/{provider}/callback` | The browser comes back; always `303` to Settings, Connected apps with `result` |
+| API-260, API-261 | `PATCH`, `DELETE /apps/{id}` | Agents and Today; disconnect (also without a plan) |
+| API-265 | `GET /app-actions?threadId=`, `GET`, `PATCH`, `DELETE /app-actions/{actionId}` | Cards of a conversation; read, correct, discard one |
+| API-266 | `POST /app-actions/{actionId}/confirm` | The only call that changes a calendar. `version` is what the person saw |
+| API-267 | `PATCH /admin/settings` with `openApps` | The platform owner opens and closes apps |
+| API-268 | `PATCH /account/apps` | Owner or admin: connected apps of the team on or off |
+
+In the code and in `openapi.yaml` `{provider}` and `{id}` are the same path parameter `id`.
+
+**States of a card:** `open` → `sending` → `done`, `failed` (refused), `unclear` (no answer; never sent again, EC-298) or `changed` (the event is different now, nothing
+was sent, EC-299); `discarded`; `expired` after 24 hours. **Codes:** `APP_LINK_UNAVAILABLE` (409: plan, team or platform), `APP_RECONNECT_NEEDED` (409),
+`CONFLICT` (another version of the card), `SERVICE_UNAVAILABLE` (nothing happened, press again).
+
 #### API-101 — Email provider event webhook (bounces, complaints) — `POST /webhooks/email`
 
 | Field | Value |
@@ -4606,6 +4625,15 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-269 | POST | `/channels/teams/webhook` | US-171, US-172 |
 | API-270 | GET | `/channels/teams/package` | US-171 |
 | API-271 | POST | `/channels/teams/link-codes` | US-171 |
+| API-257 | GET | `/apps` | US-147, US-153 |
+| API-258 | POST | `/apps/{id}/start` | US-147 |
+| API-259 | GET | `/apps/{id}/callback` | US-147 |
+| API-260 | PATCH | `/apps/{id}` | US-147 |
+| API-261 | DELETE | `/apps/{id}` | US-147 |
+| API-265 | GET | `/app-actions` | US-150 |
+| API-265 | GET, PATCH, DELETE | `/app-actions/{actionId}` | US-150 |
+| API-266 | POST | `/app-actions/{actionId}/confirm` | US-150 |
+| API-268 | PATCH | `/account/apps` | US-153 |
 | API-101 | POST | `/webhooks/email` | US-040 |
 | API-102 | POST | `/privacy/exports` | US-055 |
 | API-103 | GET | `/privacy/exports/{exportId}` | US-055 |

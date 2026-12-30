@@ -23,6 +23,7 @@ describe('side menu destinations (CR-011 FR-101)', () => {
       '/settings',
       '/settings/ai',
       '/settings/members',
+      '/settings/apps',
       '/usage',
       '/settings/activity',
       '/settings/privacy',
@@ -35,6 +36,7 @@ describe('side menu destinations (CR-011 FR-101)', () => {
     expect(shown('/trash', false, true)).toEqual([
       '/settings',
       '/settings/members',
+      '/settings/apps',
       '/settings/privacy',
       '/trash',
     ]);
