@@ -60,6 +60,11 @@ describe('CR-012 D-2 the display name stays in the app', () => {
       .map((s) => s.file)
       .filter((f) => !f.startsWith('src/modules/auth/'))
       .sort();
-    expect(callers).toEqual(['src/app/[locale]/(app)/layout.tsx', 'src/app/_server/profile.ts']);
+    // CR-034 (US-170): Home greets the person by name, on the person's own screen.
+    expect(callers).toEqual([
+      'src/app/[locale]/(app)/layout.tsx',
+      'src/app/[locale]/(app)/page.tsx',
+      'src/app/_server/profile.ts',
+    ]);
   });
 });
