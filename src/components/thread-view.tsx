@@ -121,7 +121,7 @@ export function ThreadViewScreen({
   const [message, setMessage] = useState<{
     kind: 'error' | 'success';
     text: string;
-    aiLink?: boolean;
+    aiLink?: 'aiGuideLink' | 'aiNoticeLink' | null;
   } | null>(null);
   const [busy, setBusy] = useState(false);
   /** DEF-035: bumped on every accepted message so the composer empties its box on every send path. */
@@ -306,7 +306,12 @@ export function ThreadViewScreen({
     setMessage({
       kind: 'error',
       text: p.code === 'MESSAGE_TOO_LONG' ? `${p.title} ${t('tooLongHint')}` : p.title,
-      aiLink: p.code === 'NO_AI_CONNECTION' || p.code === 'TRANSFER_NOTICE_REQUIRED',
+      aiLink:
+        p.code === 'NO_AI_CONNECTION'
+          ? 'aiGuideLink'
+          : p.code === 'TRANSFER_NOTICE_REQUIRED'
+            ? 'aiNoticeLink'
+            : null,
     });
     return false;
   }
@@ -735,8 +740,11 @@ export function ThreadViewScreen({
         <FormMessage kind={message.kind}>
           {message.text}{' '}
           {message.aiLink && isAdmin ? (
-            <Link href={path('/settings/ai#guide')} className="underline">
-              {t('aiGuideLink')}
+            <Link
+              href={path(message.aiLink === 'aiGuideLink' ? '/settings/ai#guide' : '/settings/ai')}
+              className="underline"
+            >
+              {t(message.aiLink)}
             </Link>
           ) : null}
         </FormMessage>

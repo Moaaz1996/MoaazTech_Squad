@@ -60,7 +60,7 @@
 | 1.46 | 2026-12-30 | developer | CR-035, step 1a: connected calendars at Microsoft and Google (US-147, US-149, US-150, US-153; §3bv, DEV-273). DEF-045 fixed. Tested with test doubles, not yet with a real account. Migration `20270122000000_wave_c_app_links.sql` (staging: see staging-status.md) |
 | 1.47 | 2026-12-30 | developer | CR-035, step 1b: files from OneDrive and Google Drive (US-148; §3bw, DEV-274). Tested with test doubles, not yet with a real account. Migration `20270123000000_wave_c_app_files.sql` (staging: see staging-status.md) |
 | 1.48 | 2026-12-30 | developer | CR-035, step 2: Outlook mail (US-151, US-152; §3bx, DEV-275). Tested with a test double, not yet with a real account. Migration `20270124000000_wave_c_app_mail.sql` (staging: see staging-status.md) |
-| 1.49 | 2026-12-31 | developer | Owner's wish of 2026-12-31: a tab "Plan" in the settings of the customer app (US-156; §3by, DEV-276). No migration |
+| 1.49 | 2026-12-31 | developer | Owner's wish of 2026-12-31: a tab "Plan" in the settings of the customer app (US-156; §3by, DEV-276). DEF-046 and DEF-047 fixed. No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3551,3 +3551,11 @@ web searches of the month, active tasks, storage, and members in a team. A line 
 **Parts.** `settings/plan/page.tsx`, `src/components/plan-settings.tsx`; the numbers come from `accounts.get` (API-146) and `usageStats.searches` (API-210). No migration.
 
 Tests: `nav-items.test.ts`, `33-admin.spec.ts` (TC-425). Decision: DEV-276 (§4).
+
+**DEF-046 (Medium, fixed here).** The search mode raised the data-transfer notice (RULE-012) to version 2. It was asked only before an upload or a new connection, so a customer
+with a connected provider could not send a message any more, and the link led to the guide only. Now the notice opens when a message is sent (owner and admins), the text of the message stays,
+and Settings, AI connections shows "Read and accept" at a connection whose notice is due. The dialog's text covers messages, files and provider search. Test: `07-chat.spec.ts` (TC-018).
+
+**DEF-047 (High, fixed here).** With a Groq connection, an answer that used a tool failed ("No answer", `AI_BUSY`): the adapter sends the model's thinking back as `reasoning_content`, while
+Groq's API names it `reasoning`. `groqBody` in `src/modules/ai/language-models.ts` renames it. A failed attempt is now logged as `ai.attempt_failed` (provider, model, class, status; never
+a text). To confirm with the owner's Groq connection on staging. Test: `provider-streams.test.ts`.

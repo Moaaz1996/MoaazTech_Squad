@@ -1,4 +1,6 @@
+import { tool } from 'ai';
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { z } from 'zod';
 
 import { createKeyring } from '@/lib/crypto/envelope';
 import { storeSecret } from '@/lib/crypto/secrets';
@@ -82,6 +84,30 @@ describe('provider streams through the AI SDK adapters', () => {
     expect(result.text).toBe(`Answer from ${model}: hello there. Done.`);
     expect(calls.some((c) => c.method === 'POST' && new URL(c.url).pathname === path)).toBe(true);
   });
+
+  it.each(['groq', 'openrouter'])(
+    'DEF-047 %s: a model that thinks answers after a tool call',
+    async (provider) => {
+      await connect(provider, 'sk-valid-stream');
+      const result = await gateway().stream({
+        accountId: app.owner.accountId,
+        agentId: null,
+        jobKind: 'test',
+        preferred: null,
+        system: 'test',
+        messages: [{ role: 'user', content: 'rules [[web]]' }],
+        tools: {
+          web_search: tool({
+            inputSchema: z.object({ query: z.string() }),
+            execute: async () => 'a page',
+          }),
+        },
+        maxSteps: 3,
+      });
+      expect(result).toMatchObject({ status: 'complete', attempts: 1 });
+      expect(result.text).toContain('Banks must notify SAMA');
+    },
+  );
 
   it('DEF-006 OpenRouter usage.cost in the last stream chunk is metered when the owner has no price', async () => {
     await app.db.query(`delete from public.ai_usage`);

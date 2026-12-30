@@ -407,6 +407,8 @@
     "noticeTitle": "Before you connect: where your data goes",
     "noticeBody": "Your messages and the context agents need are sent to {provider} to produce answers. This provider may process data outside Saudi Arabia (a cross-border transfer under the PDPL). Read the provider's data-use policy and use its no-training option where offered. When provider search is used, your question may be sent to your AI provider's search service.",
     "noticeAccept": "I understand, continue",
+    "noticeDue": "The notice about where your data goes is new. Agents can use {provider} again when you have accepted it.",
+    "noticeRead": "Read and accept",
     "reauthTitle": "Confirm it's you",
     "reauthHelp": "Adding or removing a key needs your password and a fresh code.",
     "reauthSubmit": "Confirm",
@@ -733,6 +735,7 @@
     "skillRemove": "Do not use the skill {name}",
     "skillUsed": "Skill: {name}",
     "aiGuideLink": "Show me how to connect",
+    "aiNoticeLink": "Read and accept the notice",
     "sourceMail": "Mail",
     "noSubject": "(no subject)"
   },
@@ -759,8 +762,8 @@
     "reject_SERVICE_UNAVAILABLE": "The upload did not finish. Please try again."
   },
   "uploadNotice": {
-    "title": "Before your first upload",
-    "body": "Text from your files is sent to {provider} when agents use it, and may be processed outside Saudi Arabia. The files are stored in Cloudflare R2 (EU).",
+    "title": "Where your data goes",
+    "body": "Your messages, and text from your files, are sent to {provider} when agents answer, and may be processed outside Saudi Arabia. When provider search is used, your question may go to the provider's search service. Files are stored in Cloudflare R2 (EU).",
     "policy": "Provider's data policy",
     "accept": "I understand, continue",
     "cancel": "Cancel"

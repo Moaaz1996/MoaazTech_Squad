@@ -81,6 +81,20 @@ const openRouterCost: MetadataExtractor = {
   },
 };
 
+/**
+ * DEF-047: Groq names the thinking of a model `reasoning`, in its answer and in the messages it gets back. The adapter sends
+ * it back as `reasoning_content`, which Groq does not know: the step after a tool call was refused.
+ */
+function groqBody(body: Record<string, unknown>): Record<string, unknown> {
+  if (!Array.isArray(body.messages)) return body;
+  return {
+    ...body,
+    messages: (body.messages as Record<string, unknown>[]).map(({ reasoning_content, ...message }) =>
+      reasoning_content === undefined ? message : { ...message, reasoning: reasoning_content },
+    ),
+  };
+}
+
 export const createLanguageModel: ModelFactory = (target, http) => {
   const baseURL = baseUrlFor(target, http.upstreamOrigin);
   const common = { apiKey: target.apiKey, baseURL, fetch: http.fetch };
@@ -102,6 +116,12 @@ export const createLanguageModel: ModelFactory = (target, http) => {
         metadataExtractor: openRouterCost,
       }).chatModel(target.modelId);
     case 'groq':
+      return createOpenAICompatible({
+        ...common,
+        name: target.provider,
+        includeUsage: true,
+        transformRequestBody: groqBody,
+      }).chatModel(target.modelId);
     case 'openai_compatible':
       return createOpenAICompatible({ ...common, name: target.provider, includeUsage: true }).chatModel(
         target.modelId,

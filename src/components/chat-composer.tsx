@@ -22,6 +22,7 @@ import {
   type ChatAgent,
   type SkillView,
 } from './chat-types';
+import { useIsAdmin } from './account-role';
 import { api } from './api-client';
 import { FileStatus } from './file-status';
 import { useCloudFiles, type CloudFile, type CloudFiles } from './cloud-files';
@@ -140,6 +141,7 @@ export function ChatComposer({
   const [fileError, setFileError] = useState<string | null>(null);
   const fileInput = useRef<HTMLInputElement>(null);
   const notice = useUploadNotice(uploadNotice);
+  const isAdmin = useIsAdmin();
   const tf = useTranslations('files');
   const uploading = files.some((f) => f.status === 'uploading');
   const tc = useTranslations('coordinator');
@@ -308,6 +310,7 @@ export function ChatComposer({
     const documentIds = files.flatMap((f) =>
       f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
     );
+    if (isAdmin && !(await notice.ensure())) return; // RULE-012, DEF-046: a new text of the notice is asked here too
     await onSend(text, discuss, documentIds, skill); // the box is emptied by `sentCount` once the server accepts it
   }
 
