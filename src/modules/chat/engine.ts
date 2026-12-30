@@ -63,7 +63,7 @@ export const TOOL_OVERHEAD_TOKENS = 300;
 
 /** A source shown under an answer (API Citation; RULE-014, FR-021). */
 export interface CitationInput {
-  kind: 'web' | 'kb' | 'document' | 'expertise';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
   title: string;
   url: string | null;
   accessedAt: Date | null;
@@ -83,6 +83,7 @@ export interface ReplyAugmenter {
     agentName: Record<Language, string>;
     threadId: string;
     messageId: string;
+    web: boolean;
     question: string;
     preferred: { connectionId: string; modelId: string } | null;
     budget?: ContextBudget;
@@ -93,7 +94,10 @@ export interface ReplyAugmenter {
     providerSearch?: ProviderSearch;
     maxSteps?: number;
     toolTokens?: number;
-    finish(language: Language): { citations: CitationInput[]; notes: string[]; code: string | null };
+    finish(
+      language: Language,
+      answer: string,
+    ): { citations: CitationInput[]; notes: string[]; code: string | null };
   }>;
 }
 
@@ -526,6 +530,7 @@ export class TurnEngine {
             agentName: { en: agent.name_en, ar: agent.name_ar },
             threadId: turn.thread_id,
             messageId: id,
+            web: step.channel === 'web',
             question: withoutMentionsText(step.question ?? step.prompt),
             preferred,
             budget,
@@ -579,7 +584,9 @@ export class TurnEngine {
 
     // RULE-019 / RULE-014 / RULE-073 notices by code, then the RULE-058 disclaimer last (Legal, Finance, HR).
     const extra =
-      result.text && context ? context.finish(step.language) : { citations: [], notes: [], code: null };
+      result.text && context
+        ? context.finish(step.language, result.text)
+        : { citations: [], notes: [], code: null };
     if (skillGone && result.text) extra.notes.push(SKILL_GONE[step.language]); // EC-328
     const body = extra.notes.length ? `${result.text.trimEnd()}\n\n${extra.notes.join('\n')}` : result.text;
     const finalText = result.text ? withDisclaimer(body, agent.disclaimer, step.language) : '';

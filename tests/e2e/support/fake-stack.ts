@@ -459,6 +459,15 @@ async function main() {
         if (events) calendars[provider].events = events;
         return send(res, 200, { events: calendars[provider].events });
       }
+      if (url.pathname === '/__test/mail-plan' && req.method === 'POST') {
+        const { on } = JSON.parse(await readBody(req)) as { on?: boolean };
+        if (on !== undefined)
+          await seed.query(
+            `update platform.plan set app_mail = $1 where not (kind = 'trial' and account_type = 'organization')`,
+            [on],
+          );
+        return send(res, 200, { sent: calendars.microsoft.changes });
+      }
       if (url.pathname === '/__test/app-card' && req.method === 'POST') {
         // CR-035: what the tool `prepare_event` stores under the last answer of a conversation; the fake model calls no tools.
         const card = JSON.parse(await readBody(req)) as {

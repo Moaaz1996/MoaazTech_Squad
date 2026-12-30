@@ -5,10 +5,12 @@ export {
   type AppConnection,
   type AppOverview,
   type CardEvent,
+  type CardMail,
   type LinkAnswer,
   type LinkResult,
 } from './service';
 export { changeOf, draftFrom, freeTimes, type EventInput } from './draft';
 export * from './provider';
 export * from './schemas';
-export type { AppTools } from './tools';
+export { mailFrom, replyTargets } from './mail';
+export type { AppTools } from './service';

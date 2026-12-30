@@ -41,7 +41,7 @@ export class AnswerLock {
 }
 /** EC-350. */
 export const APPS_USED =
-  "NOT_AVAILABLE: this answer already used the person's calendar, so the web stays closed. Say that you did not search the web and " +
+  "NOT_AVAILABLE: this answer already used the person's calendar or mail, so the web stays closed. Say that you did not search the web and " +
   'offer to do it as a second question.';
 
 /** What happened during one reply's lookups (citations and the EC-018 notice come from this). */

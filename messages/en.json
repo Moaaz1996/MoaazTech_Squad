@@ -111,7 +111,8 @@
     "MEMORY_NOT_ALLOWED": "Agents never keep passwords, codes, keys, card or bank numbers. Write it without them.",
     "APP_LINK_UNAVAILABLE": "This app cannot be used now: your plan, your team or the platform does not include it.",
     "APP_RECONNECT_NEEDED": "The access to this account has ended. Connect it again in Settings, Connected apps.",
-    "APP_FILE_NOT_FOUND": "This file cannot be opened. It was moved or deleted, or it belongs to another account. A copy that you already have stays as it is."
+    "APP_FILE_NOT_FOUND": "This file cannot be opened. It was moved or deleted, or it belongs to another account. A copy that you already have stays as it is.",
+    "MAIL_LIMIT_REACHED": "You have confirmed 20 mails in the last 24 hours. The card stays open; try again later."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -494,8 +495,8 @@
       "country": "unknown"
     },
     "microsoftApps": {
-      "name": "Outlook calendar (Microsoft)",
-      "purpose": "Reading your calendar and changing events that you confirm",
+      "name": "Outlook calendar, mail and OneDrive (Microsoft)",
+      "purpose": "Reading what you connect, and making the changes and sending the mails that you confirm",
       "dataReceived": "The days your agents look up, and the events you confirm. Only when you connect your account.",
       "country": "unknown"
     },
@@ -731,7 +732,9 @@
     "skillsClose": "Close",
     "skillRemove": "Do not use the skill {name}",
     "skillUsed": "Skill: {name}",
-    "aiGuideLink": "Show me how to connect"
+    "aiGuideLink": "Show me how to connect",
+    "sourceMail": "Mail",
+    "noSubject": "(no subject)"
   },
   "files": {
     "attach": "Attach files",
@@ -1747,7 +1750,7 @@
     "teamsTitle": "About Microsoft Teams",
     "teams": "When you link Microsoft Teams, Microsoft and your company also store the chats you have with the app there, and your company's administrator can read them. We keep a hashed id of your Teams account, your display name and, encrypted, the address of the chat. Chats in Teams are never used to train AI models.",
     "appsTitle": "About connected apps",
-    "apps": "You can connect your own calendar at Microsoft or Google. Only the agents you choose read it, when you ask or for your page Today. We do not copy your calendar: events are read when they are needed. What an agent reads goes to the AI provider of your account to answer you, and it is never used to train AI models. Answers and cards that name an event are kept like your chats; the content of a card is emptied 30 days after it ended. An event is made, changed or cancelled only when you press Confirm. The access key is stored encrypted and deleted when you disconnect.",
+    "apps": "You can connect your own calendar, files and mail at Microsoft or Google. Only the agents you choose read your calendar, when you ask or for your page Today, and your mail, only when you ask in a chat in the web app. We do not copy your calendar or your mailbox: events and mails are read when they are needed. Only the files you choose are copied. What an agent reads goes to the AI provider of your account to answer you, and it is never used to train AI models. Answers, cards, and the subjects and links of mails under an answer are kept like your chats; the content of a card is emptied 30 days after it ended. For the mark “New recipient” we keep a protected fingerprint of the addresses you wrote to, not the addresses. An event is made, changed or cancelled, and a mail is sent, only when you press the button on the card. The access key is stored encrypted and deleted when you disconnect.",
     "retentionTitle": "How long data is kept",
     "retention": "Conversations: for the retention period you set (30 to 730 days, 365 by default). Items in the Trash: 30 days. Notification history: 90 days. Security activity log: 1 year. Meeting audio: 30 days after transcription unless you keep it. Linking codes: 10 minutes, single use.",
     "rightsTitle": "Your choices",
@@ -2008,7 +2011,8 @@
     "event_mfa_backup_codes_created": "New backup codes created",
     "event_app_connected": "App connected",
     "event_app_disconnected": "App disconnected",
-    "event_app_event_changed": "Calendar event changed"
+    "event_app_event_changed": "Calendar event changed",
+    "event_app_mail_sent": "Mail sent from a connected mailbox"
   },
   "knowledge": {
     "title": "Knowledge",
@@ -2806,7 +2810,8 @@
       "appOn": "The app is open for customers.",
       "appOff": "The app is closed for customers.",
       "app_microsoft_files": "Microsoft: files in OneDrive",
-      "app_google_files": "Google: files in Google Drive"
+      "app_google_files": "Google: files in Google Drive",
+      "app_microsoft_mail": "Microsoft: Outlook mail"
     },
     "roles": {
       "platform_owner": "Platform owner",
@@ -3154,7 +3159,9 @@
       "noPrices": "No price yet",
       "publicNote": "Visitors see every plan on the public price page as soon as you save it.",
       "filesAndCalendars": "Connected apps: files and calendars",
-      "filesAndCalendarsHelp": "Customers with this plan can connect their own calendar at Microsoft and Google, when the app is open in Settings, Apps."
+      "filesAndCalendarsHelp": "Customers with this plan can connect their own files and calendar at Microsoft and Google, when the app is open in Settings, Apps.",
+      "mail": "Connected apps: mail",
+      "mailHelp": "Customers with this plan can also connect their mail, when the app is open in Settings, Apps. Usually only for bigger plans."
     },
     "accountAgents": {
       "title": "Agents of this account",
@@ -4000,8 +4007,8 @@
   "apps": {
     "microsoft": "Microsoft",
     "google": "Google",
-    "addTitle": "Connect a calendar or files",
-    "addHelp": "With a calendar, your agents can read your events, find free times and prepare events. With files, you can add documents from OneDrive or Google Drive to Knowledge or a chat. Only you can use your connections, also in a team.",
+    "addTitle": "Connect a calendar, files or mail",
+    "addHelp": "With a calendar, your agents can read your events, find free times and prepare events. With files, you can add documents from OneDrive or Google Drive to Knowledge or a chat. With mail, your agents can find and summarise mails and prepare replies. Only you can use your connections, also in a team.",
     "noneOpen": "No app is open yet. We will open them one after the other.",
     "connect": "Connect",
     "reason_no_plan": "Works with an active plan",
@@ -4016,7 +4023,7 @@
     "neverUsed": "Not used yet",
     "reconnectHelp": "Microsoft or Google ended the access, for example after a new password. Connect the account again.",
     "pausedHelp": "Your plan, your team or the platform does not include this app now, so it is not used. When a plan has not included it for 30 days, the connection is deleted.",
-    "agents": "Agents that may read this calendar",
+    "agents": "Agents that may read this account",
     "inToday": "Show the events of the day in Today",
     "connectAgain": "Connect again",
     "disconnect": "Disconnect",
@@ -4045,7 +4052,7 @@
     "result_failed": "The connection to {provider} did not work. Please try again.",
     "administratorTitle": "Text for your IT administrator",
     "administratorHelp": "Copy it into a mail to the person who looks after Microsoft 365 or Google Workspace in your company.",
-    "administratorText": "Hello, I would like to use MoaazTech Squad with my work account. The app reads my own calendar and changes an event only after I confirm it, and it copies only the files I choose. It asks for delegated permissions for my account only: Calendars.ReadWrite and Files.Read (Microsoft), or calendar.events and drive.file (Google). Please approve the app for me or for our company. Thank you.",
+    "administratorText": "Hello, I would like to use MoaazTech Squad with my work account. The app reads my own calendar and mail when I ask, copies only the files I choose, and changes an event or sends a mail only after I confirm it. It asks for delegated permissions for my account only: Calendars.ReadWrite, Files.Read, Mail.Read and Mail.Send (Microsoft), or calendar.events and drive.file (Google). Please approve the app for me or for our company. Thank you.",
     "app_microsoft_files": "Files in OneDrive (Microsoft)",
     "app_google_files": "Files in Google Drive",
     "app_microsoft_calendar": "Outlook calendar (Microsoft)",
@@ -4056,7 +4063,10 @@
     "filesHelp": "Add files from here in Knowledge or in a chat. Only the files you choose are read.",
     "notice_files_microsoft": "We show you the names in your OneDrive so that you can choose. Only the files you choose are copied. Microsoft’s permission covers reading all your files, because it has no smaller one. Nothing in OneDrive is changed.",
     "notice_files_google": "You choose files in Google’s own window, and we can open only those. They are copied; nothing in Google Drive is changed. When you disconnect Google, these copies are deleted here, also for your team.",
-    "disconnectFiles": "{count, plural, one {# file from this Google Drive is deleted here, with the knowledge taken from it, also for your team.} other {# files from this Google Drive are deleted here, with the knowledge taken from them, also for your team.}}"
+    "disconnectFiles": "{count, plural, one {# file from this Google Drive is deleted here, with the knowledge taken from it, also for your team.} other {# files from this Google Drive are deleted here, with the knowledge taken from them, also for your team.}}",
+    "notice_mail": "When you ask in a chat in this web app, the agents you choose can search and read your mail. They never read it by themselves, also not for tasks or the daily report. Attachments are not opened, and nothing is marked, moved or deleted.",
+    "notice_mail_send": "An agent can only prepare a mail. It is sent only when you press Send. Your mails are not copied; an answer keeps what the agent wrote and a link with the subject.",
+    "mailPlan": "Mail is not in your plan now. If that stays so for 30 days, mail is removed from this connection; the rest stays."
   },
   "appCards": {
     "event_create": "New event",
@@ -4097,7 +4107,29 @@
     "help_changed": "The event was changed in your calendar after this card was made. Nothing was changed by us. This is how it is now; ask your agent to prepare it again.",
     "help_gone": "The event is no longer in your calendar. Nothing was changed.",
     "help_discarded": "Nothing was changed.",
-    "help_expired": "A card is valid for 24 hours. Ask your agent to prepare it again."
+    "help_expired": "A card is valid for 24 hours. Ask your agent to prepare it again.",
+    "mail": "New mail",
+    "reply": "Reply to a mail",
+    "mailAccount": "From:",
+    "to": "To",
+    "cc": "Cc",
+    "subject": "Subject",
+    "text": "Text",
+    "answers": "Answers",
+    "answersWhat": "{subject} ({from})",
+    "unknownSender": "unknown sender",
+    "newRecipient": "New recipient",
+    "newRecipientHelp": "You have not sent a mail to a new recipient from here before. Please check the address.",
+    "send": "Send",
+    "state_sent": "Sent",
+    "recipientsHelp": "E-mail addresses, with a comma between them. At most 10 together.",
+    "noAttachments": "It is sent as you see it, without attachments and without the older mails.",
+    "mail_help_sending": "One moment. If this stays, check your Sent folder.",
+    "mail_help_failed": "Your mailbox refused it. Nothing was sent.",
+    "mail_help_unclear": "We could not confirm this. Please check your Sent folder. It is not sent again by itself.",
+    "mail_help_gone": "The mail you wanted to answer is no longer in your mailbox. Nothing was sent.",
+    "mail_help_discarded": "Nothing was sent.",
+    "mail_help_expired": "A card is valid for 24 hours. Ask your agent to prepare it again."
   },
   "cloudFiles": {
     "button": "OneDrive or Google Drive",

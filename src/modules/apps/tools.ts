@@ -6,41 +6,36 @@ import { wrapUntrusted, type AnswerLock } from '@/modules/web';
 
 import { asDraft, changeOf, draftFrom, freeTimes, toInstant, toLocal, type DraftProblem } from './draft';
 import type { AppEvent } from './provider';
-import type { ActionKind, ActionPayload, ConnectionRow } from './repo';
+import type { ConnectionRow, NewCard } from './repo';
 import type { EventsAnswer } from './service';
 
-const CHARS_PER_TOKEN = 3.5;
 const MAX_READS = 4;
-const MAX_CARDS = 5;
+export const MAX_CARDS = 5;
 const MAX_DAYS = 31;
 
-export interface ToolContext {
-  accountId: string;
-  agentId: string;
-  /** The answer that is being written; its cards belong to it. */
-  messageId: string;
+/** What the calendar and the mail tools of one answer share. */
+export interface ToolBase {
   lock: AnswerLock;
-  /** Room for events in this answer. */
-  tokens: number;
+  /** Characters that may still be read, and the cards made, in this answer. */
+  room: { left: number; cards: number };
   zone: string;
   now: Date;
+}
+export interface CalendarContext extends ToolBase {
   rows: ConnectionRow[];
   read(from: Date, to: Date): Promise<EventsAnswer>;
-  prepare(card: {
-    connectionId: string;
-    kind: ActionKind;
-    payload: ActionPayload;
-    before: AppEvent | null;
-  }): Promise<void>;
+  prepare(card: NewCard): Promise<void>;
 }
-export interface AppTools {
+export interface AnswerTools {
   tools: ToolSet;
-  /** What the agent is told about calendars in this answer. */
+  /** What the agent is told about calendars or mail in this answer. */
   block: string;
+  /** RULE-152: the mails that the finished answer used, each with its link. */
+  sources?(answer: string): { title: string; url: string | null }[];
 }
 
-const WEB_USED =
-  'NOT_AVAILABLE: this answer already used the web, so the calendar stays closed. Say so and offer to look at the calendar in a ' +
+export const WEB_USED =
+  'NOT_AVAILABLE: this answer already used the web, so the calendar and the mail stay closed. Say so and offer to look there in a ' +
   'second question.';
 const day = z.string().describe('Date, YYYY-MM-DD');
 const PROBLEMS: Record<DraftProblem, string> = {
@@ -57,8 +52,8 @@ const PROBLEMS: Record<DraftProblem, string> = {
  * The calendar tools of one answer (RULE-151, RULE-153, RULE-156). Two read, one writes a card in our own database; none of
  * them can change something at Microsoft or Google (SEC-101).
  */
-export function appTools(ctx: ToolContext): AppTools {
-  const { zone, now, rows, lock } = ctx;
+export function calendarTools(ctx: CalendarContext): AnswerTools {
+  const { zone, now, rows, lock, room } = ctx;
   const local = localParts(now, zone);
   const today = isoDate(local);
   if (rows.length === 0) {
@@ -70,9 +65,7 @@ export function appTools(ctx: ToolContext): AppTools {
     };
   }
   const known = new Map<string, { event: AppEvent; connection: ConnectionRow }>();
-  let room = Math.floor(ctx.tokens * CHARS_PER_TOKEN);
   let reads = 0;
-  let cards = 0;
 
   const range = (from: string, to: string): { from: Date; to: Date } | null => {
     const start = toInstant(`${from}T00:00`, zone);
@@ -118,8 +111,8 @@ export function appTools(ctx: ToolContext): AppTools {
       ...(event.canChange ? [] : ['another person organises it']),
       ...(rows.length > 1 ? [`calendar: ${connection.address}`] : []),
     ].join(' | ');
-    if (text.length > room) return null;
-    room -= text.length + 1;
+    if (text.length > room.left) return null;
+    room.left -= text.length + 1;
     known.set(name, { event, connection });
     return text;
   };
@@ -194,7 +187,7 @@ export function appTools(ctx: ToolContext): AppTools {
     }),
     execute: async ({ action, event: name, calendar, ...input }) => {
       if (!lock.claim('apps')) return WEB_USED;
-      if (cards >= MAX_CARDS) return `LIMIT: at most ${MAX_CARDS} cards in one answer.`;
+      if (room.cards >= MAX_CARDS) return `LIMIT: at most ${MAX_CARDS} cards in one answer.`;
       const target = name ? known.get(name.trim().toUpperCase()) : undefined;
       if (action !== 'create' && !target)
         return 'UNKNOWN_EVENT: read the calendar first and use the number of the event.';
@@ -217,7 +210,7 @@ export function appTools(ctx: ToolContext): AppTools {
       if (typeof event === 'string') return `INVALID: ${PROBLEMS[event]}.`;
       if (action === 'change' && old && Object.keys(changeOf(old, event)).length === 0)
         return 'INVALID: nothing would change.';
-      cards += 1;
+      room.cards += 1;
       await ctx.prepare({
         connectionId: connection.id,
         kind: action === 'create' ? 'event_create' : action === 'change' ? 'event_update' : 'event_cancel',

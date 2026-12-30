@@ -39,6 +39,7 @@ export interface PlanView {
   };
   agents: { all: boolean; agentIds: string[] };
   filesAndCalendars: boolean;
+  mail: boolean;
   prices: { month: number | null; year: number | null };
   archivedAt: string | null;
 }
@@ -77,6 +78,7 @@ export function PlanForm({
   const [ids, setIds] = useState(plan?.agents.agentIds ?? []);
   /** RULE-154: until somebody changes it, on for a paid plan. */
   const [calendars, setCalendars] = useState<boolean | null>(plan?.filesAndCalendars ?? null);
+  const [mail, setMail] = useState(plan?.mail ?? false);
   const [agentLimit, setAgentLimit] = useState(plan?.limits.enabledAgentLimit ?? 3);
   const [step, setStep] = useState<StaffStep | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -115,6 +117,7 @@ export function PlanForm({
             ? { prices: { month: centsOf(text('priceMonth')), year: centsOf(text('priceYear')) } }
             : {}),
           filesAndCalendars: calendars ?? kind === 'paid',
+          mail,
           ...(discount ? { discount } : {}),
         },
       });
@@ -295,6 +298,14 @@ export function PlanForm({
           hint={t('filesAndCalendarsHelp')}
           checked={calendars ?? kind === 'paid'}
           onChange={(e) => setCalendars(e.target.checked)}
+        />
+        <Toggle
+          id={`${id}-mail`}
+          className="mt-4"
+          label={t('mail')}
+          hint={t('mailHelp')}
+          checked={mail}
+          onChange={(e) => setMail(e.target.checked)}
         />
       </section>
 

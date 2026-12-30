@@ -50,6 +50,7 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'telegram', table: 'public.link_code' },
   // CR-035: the person's connections with Microsoft and Google; their keys go with them (a trigger), open cards too
   { category: 'telegram', table: 'public.app_connection' },
+  { category: 'telegram', table: 'public.app_recipient' },
   // Coordinator, tracking, meetings
   { category: 'reminders', table: 'public.reminder' },
   { category: 'notes_tasks', table: 'public.task' },

@@ -125,6 +125,7 @@ export const ERROR_DEFINITIONS = {
   INVITATION_LIMIT_REACHED: { status: 429, rule: 'RULE-108' },
   AI_RATE_LIMITED: { status: 429, rule: 'RULE-052' },
   /** CR-022 (RULE-143, EC-269): the agent tests of the platform per UTC day. */
+  MAIL_LIMIT_REACHED: { status: 429, rule: 'RULE-153' },
   TEST_LIMIT_REACHED: { status: 429, rule: 'RULE-143' },
   INTERNAL_ERROR: { status: 500 },
   /** CR-020 C1 (ADR-022): a tenant query ran outside `withAccountContext()`; nothing was read (a bug guard). */

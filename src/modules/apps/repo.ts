@@ -1,7 +1,7 @@
 import { jsonParam, toBuffer, type Db } from '@/lib/db/types';
 import type { Locale } from '@/lib/i18n/config';
 
-import type { AppEvent, AppPart, AppProviderId, EventDraft } from './provider';
+import type { AppEvent, AppGuest, AppPart, AppProviderId, EventDraft, MailDraft } from './provider';
 
 /** SQL of `public.app_connection` and `public.app_action`. The row rules allow only the rows of the person (RULE-149). */
 const MINE = `account_id = $1 and owner_user_id = (select app.current_user_id())`;
@@ -263,15 +263,33 @@ export async function takePending(
 
 // --- Cards ----------------------------------------------------------------------------------------------------------
 
-export type ActionKind = 'event_create' | 'event_update' | 'event_cancel';
+export type ActionKind = 'event_create' | 'event_update' | 'event_cancel' | 'mail' | 'reply';
 export type ActionState =
   'open' | 'sending' | 'done' | 'failed' | 'unclear' | 'changed' | 'discarded' | 'expired';
-export interface ActionPayload {
+export interface EventPayload {
   /** The whole event as it will be; for a cancellation as it is. */
   event: EventDraft;
   scope: 'one' | 'all';
   /** EC-299: the event is not there any more. */
   gone?: boolean;
+}
+export interface MailPayload {
+  /** The whole mail as it will be sent. */
+  mail: MailDraft;
+  /** The mail that is answered is not there any more. */
+  gone?: boolean;
+}
+export type ActionPayload = EventPayload | MailPayload;
+/** The mail that a reply answers. */
+export interface MailBefore {
+  mail: { id: string; from: AppGuest | null; subject: string; at: string };
+}
+export type ActionBefore = AppEvent | MailBefore;
+export interface NewCard {
+  connectionId: string;
+  kind: ActionKind;
+  payload: ActionPayload;
+  before: ActionBefore | null;
 }
 export interface ActionRow {
   id: string;
@@ -279,7 +297,7 @@ export interface ActionRow {
   message_id: string;
   kind: ActionKind;
   payload: ActionPayload | Record<string, never>;
-  before: AppEvent | null;
+  before: ActionBefore | null;
   version: number;
   state: ActionState;
   expires_at: Date;
@@ -294,16 +312,7 @@ const ACTION = `select a.id, a.connection_id, a.message_id, a.kind, a.payload, a
 
 export async function insertAction(
   db: Db,
-  args: {
-    accountId: string;
-    connectionId: string;
-    messageId: string;
-    kind: ActionKind;
-    payload: ActionPayload;
-    before: AppEvent | null;
-    expiresAt: Date;
-    now: Date;
-  },
+  args: NewCard & { accountId: string; messageId: string; expiresAt: Date; now: Date },
 ): Promise<string> {
   const [row] = await db.query<{ id: string }>(
     `insert into public.app_action (account_id, connection_id, message_id, kind, payload, before, expires_at, created_at)
@@ -389,4 +398,44 @@ export async function endAction(
     [accountId, id, from, to, change.before ? jsonParam(change.before) : null, change.gone ?? false],
   );
   return rows.length > 0;
+}
+
+// --- Mail -------------------------------------------------------------------------------------------------------------
+
+/**
+ * RULE-153: the mails that this person confirmed since `since`. The lock lasts until the end of the transaction, so two presses
+ * at the same moment are counted one after the other.
+ */
+export async function confirmedMails(tx: Db, accountId: string, since: Date): Promise<number> {
+  await tx.query(
+    `select pg_advisory_xact_lock(hashtext('app-mail'), hashtext((select app.current_user_id())::text))`,
+  );
+  const [row] = await tx.query<{ n: number }>(
+    `select count(*)::int as n from public.app_action
+     where ${MINE} and kind in ('mail', 'reply') and state in ('sending', 'done', 'unclear') and confirmed_at > $2`,
+    [accountId, since],
+  );
+  return row?.n ?? 0;
+}
+
+/** Those of the hashes that this person already confirmed a mail to. */
+export async function knownRecipients(db: Db, accountId: string, hashes: string[]): Promise<Set<string>> {
+  if (hashes.length === 0) return new Set();
+  const rows = await db.query<{ address_hash: string }>(
+    `select address_hash from public.app_recipient where ${MINE} and address_hash = any ($2::text[])`,
+    [accountId, hashes],
+  );
+  return new Set(rows.map((r) => r.address_hash));
+}
+export async function rememberRecipients(
+  db: Db,
+  accountId: string,
+  hashes: string[],
+  now: Date,
+): Promise<void> {
+  await db.query(
+    `insert into public.app_recipient (account_id, address_hash, created_at)
+     select $1, h, $3 from unnest($2::text[]) h on conflict do nothing`,
+    [accountId, hashes, now],
+  );
 }

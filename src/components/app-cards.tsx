@@ -24,11 +24,22 @@ interface EventView {
   description: string | null;
   guests: string[];
 }
+interface Recipient {
+  address: string;
+  isNew: boolean;
+}
+interface MailView {
+  to: Recipient[];
+  cc: Recipient[];
+  subject: string;
+  text: string;
+  answers: { from: string | null; subject: string; at: string } | null;
+}
 /** API `AppAction` (API-265). */
 export interface AppCardView {
   id: string;
   messageId: string;
-  kind: 'event_create' | 'event_update' | 'event_cancel';
+  kind: 'event_create' | 'event_update' | 'event_cancel' | 'mail' | 'reply';
   state: 'open' | 'sending' | 'done' | 'failed' | 'unclear' | 'changed' | 'discarded' | 'expired';
   version: number;
   provider: 'microsoft' | 'google';
@@ -39,6 +50,7 @@ export interface AppCardView {
   gone: boolean;
   event: EventView | null;
   before: EventView | null;
+  mail: MailView | null;
 }
 
 /** The cards of a conversation; read again whenever an answer is finished (`finished` counts them). */
@@ -97,6 +109,8 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
     return res.ok;
   }
 
+  const isMail = card.kind === 'mail' || card.kind === 'reply';
+  const help = `${isMail ? 'mail_' : ''}help_${card.gone ? 'gone' : card.state}`;
   const shown = card.state === 'changed' && !card.gone ? card.before : card.event;
   return (
     <section
@@ -106,16 +120,29 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
       data-state={card.state}
     >
       <div className="flex flex-wrap items-center gap-2">
-        <Icon name="calendar" size={18} className="text-accent" />
+        <Icon name={isMail ? 'send' : 'calendar'} size={18} className="text-accent" />
         <h3 id={`${id}-title`} className="font-semibold">
           {t(card.kind)}
         </h3>
-        <Chip tone={TONES[card.state]}>{t(`state_${card.state}`)}</Chip>
+        <Chip tone={TONES[card.state]}>
+          {t(isMail && card.state === 'done' ? 'state_sent' : `state_${card.state}`)}
+        </Chip>
       </div>
       <p className={HINT}>
-        {t('account')} <bdi dir="ltr">{card.address}</bdi>
+        {t(isMail ? 'mailAccount' : 'account')} <bdi dir="ltr">{card.address}</bdi>
       </p>
-      {editing && open && card.event ? (
+      {editing && open && card.mail ? (
+        <MailForm
+          mail={card.mail}
+          busy={busy}
+          onCancel={() => setEditing(false)}
+          onSave={(patch) =>
+            void call('', 'PATCH', { version: card.version, ...patch }).then((ok) => ok && setEditing(false))
+          }
+        />
+      ) : card.mail ? (
+        <MailDetails mail={card.mail} />
+      ) : editing && open && card.event ? (
         <EditForm
           event={card.event}
           withText={card.kind === 'event_create'}
@@ -132,9 +159,7 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
           zone={card.timeZone}
         />
       ) : null}
-      {card.state !== 'open' && card.state !== 'done' ? (
-        <p className="mt-3 text-mute">{t(card.gone ? 'help_gone' : `help_${card.state}`)}</p>
-      ) : null}
+      {card.state !== 'open' && card.state !== 'done' ? <p className="mt-3 text-mute">{t(help)}</p> : null}
       {open && card.repeats && !editing ? (
         <fieldset className="mt-3">
           <legend className={LABEL}>{t('repeats')}</legend>
@@ -157,6 +182,7 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
       {open && !editing ? (
         <>
+          {card.mail ? <p className={HINT}>{t('noAttachments')}</p> : null}
           {card.event?.guests.length ? <p className={HINT}>{t('guestsTold')}</p> : null}
           <div className="mt-4 flex flex-wrap gap-2">
             <Button
@@ -165,7 +191,7 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
               loading={busy}
               onClick={() => void call('/confirm', 'POST', { version: card.version })}
             >
-              {t(card.kind === 'event_cancel' ? 'confirmCancel' : 'confirm')}
+              {t(isMail ? 'send' : card.kind === 'event_cancel' ? 'confirmCancel' : 'confirm')}
             </Button>
             {card.kind === 'event_cancel' ? null : (
               <Button size="sm" variant="secondary" disabled={busy} onClick={() => setEditing(true)}>
@@ -179,6 +205,140 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
         </>
       ) : null}
     </section>
+  );
+}
+
+/** EC-304: every address in full, and a mark on those that this person has not written to from here. */
+function MailDetails({ mail }: { mail: MailView }) {
+  const t = useTranslations('appCards');
+  const people = (list: Recipient[]) => (
+    <ul className="space-y-1">
+      {list.map((p) => (
+        <li key={p.address} className="flex flex-wrap items-center gap-2">
+          <bdi dir="ltr" className="break-all">
+            {p.address}
+          </bdi>
+          {p.isNew ? <Chip tone="warn">{t('newRecipient')}</Chip> : null}
+        </li>
+      ))}
+    </ul>
+  );
+  const { answers } = mail;
+  const rows: [string, React.ReactNode][] = [
+    ...(answers
+      ? [
+          [
+            'answers',
+            <bdi key="a">
+              {t('answersWhat', {
+                subject: answers.subject || t('empty'),
+                from: answers.from ?? t('unknownSender'),
+              })}
+            </bdi>,
+          ] as [string, React.ReactNode],
+        ]
+      : []),
+    ['to', people(mail.to)],
+    ...(mail.cc.length ? [['cc', people(mail.cc)] as [string, React.ReactNode]] : []),
+    ['subject', <bdi key="s">{mail.subject}</bdi>],
+    [
+      'text',
+      <div key="t" dir="auto" className="whitespace-pre-wrap">
+        {mail.text}
+      </div>,
+    ],
+  ];
+  return (
+    <>
+      <dl className="mt-3 space-y-2">
+        {rows.map(([key, value]) => (
+          <div key={key} className="grid gap-x-3 sm:grid-cols-[6rem_1fr]">
+            <dt className="text-mute">{t(key)}</dt>
+            <dd className="min-w-0 break-words">{value}</dd>
+          </div>
+        ))}
+      </dl>
+      {[...mail.to, ...mail.cc].some((p) => p.isNew) ? <p className={HINT}>{t('newRecipientHelp')}</p> : null}
+    </>
+  );
+}
+
+const addressesOf = (value: string) => value.split(/[\s,;،]+/u).filter(Boolean);
+
+function MailForm({
+  mail,
+  busy,
+  onSave,
+  onCancel,
+}: {
+  mail: MailView;
+  busy: boolean;
+  onSave: (patch: Record<string, unknown>) => void;
+  onCancel: () => void;
+}) {
+  const t = useTranslations('appCards');
+  const id = useId();
+  const isReply = mail.answers !== null;
+
+  function save(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const data = new FormData(e.currentTarget);
+    const text = (name: string) => String(data.get(name) ?? '').trim();
+    onSave({
+      to: addressesOf(text('to')),
+      cc: addressesOf(text('cc')),
+      ...(isReply ? {} : { subject: text('subject') }),
+      text: text('text'),
+    });
+  }
+  const field = (name: string, props: React.InputHTMLAttributes<HTMLInputElement>) => (
+    <div>
+      <label htmlFor={`${id}-${name}`} className={LABEL}>
+        {t(name)}
+      </label>
+      <input
+        {...nonCredentialInputProps}
+        {...props}
+        id={`${id}-${name}`}
+        name={name}
+        className={`mt-1 ${INPUT}`}
+      />
+    </div>
+  );
+  const list = (people: Recipient[]) => people.map((p) => p.address).join(', ');
+  return (
+    <form {...nonCredentialFormProps} onSubmit={save} className="mt-3 space-y-3" data-testid="app-card-edit">
+      {field('to', { required: true, defaultValue: list(mail.to), dir: 'ltr' })}
+      {field('cc', { defaultValue: list(mail.cc), dir: 'ltr' })}
+      <p className={HINT}>{t('recipientsHelp')}</p>
+      {isReply
+        ? null
+        : field('subject', { required: true, maxLength: 200, defaultValue: mail.subject, dir: 'auto' })}
+      <div>
+        <label htmlFor={`${id}-text`} className={LABEL}>
+          {t('text')}
+        </label>
+        <textarea
+          {...nonCredentialInputProps}
+          id={`${id}-text`}
+          name="text"
+          rows={8}
+          required
+          maxLength={5000}
+          dir="auto"
+          defaultValue={mail.text}
+          className={`mt-1 ${INPUT}`}
+        />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" size="sm" loading={busy}>
+          {t('save')}
+        </Button>
+        <Button size="sm" variant="secondary" disabled={busy} onClick={onCancel}>
+          {t('back')}
+        </Button>
+      </div>
+    </form>
   );
 }
 
@@ -267,9 +427,7 @@ function EditForm({
       end: text('end'),
       location: text('location') || null,
       ...(withText ? { description: text('description') || null } : {}),
-      guests: text('guests')
-        .split(/[\s,;،]+/u)
-        .filter(Boolean),
+      guests: addressesOf(text('guests')),
     });
   }
   const at = (value: string, time: string) =>

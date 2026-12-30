@@ -65,6 +65,24 @@ describe('CR-035 adapters of Microsoft and Google', () => {
     expect(await google({ structuredContent: { events: [] } })).toEqual([]);
   });
 
+  it('TC-570 RULE-152 mail of Microsoft is only searched, read and sent: no other call exists', () => {
+    const source = readFileSync(path.join(import.meta.dirname, 'microsoft.ts'), 'utf8');
+    const [, mail = ''] = /readonly mail: MailApi = \{(.*?)\n {2}\};/su.exec(source) ?? [];
+    expect(mail.match(/this\.\w+\(/gu)).toEqual(Array(4).fill('this.mailCall('));
+    expect(source).toMatch(/private mailCall\(.{0,200}method: 'POST'/su);
+    expect(mail).not.toMatch(/PATCH|DELETE|\/move|\/copy|createReply|messageRules/u);
+    const ms = new MicrosoftApps(config(fetch));
+    const args = {
+      parts: ['mail' as const],
+      state: 's',
+      challenge: 'c',
+      redirectUri: 'https://app.test/back',
+    };
+    expect(new URL(ms.authUrl(args)).searchParams.get('scope')).toBe(
+      'openid email profile offline_access Mail.Read Mail.Send',
+    );
+  });
+
   it('SEC-102 our key never goes to the address where Microsoft keeps the file', async () => {
     const seen: { url: string; key: boolean }[] = [];
     const fetcher = (async (url: string, init: RequestInit) => {

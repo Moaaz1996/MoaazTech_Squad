@@ -8,6 +8,7 @@ import type { Keyring } from './envelope';
  */
 export type KeyPurpose =
   | 'mfa_backup_code'
+  | 'mail_recipient'
   | 'staff_password'
   | 'staff_backup_code'
   | 'staff_lockout'

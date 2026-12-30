@@ -1,5 +1,5 @@
 /**
- * ADR-049 §2: one interface for the calendars and files of Microsoft and Google. Nothing else of a connected account exists in our code:
+ * ADR-049 §2: one interface for the calendars, files and mail of Microsoft and Google. Nothing else of a connected account exists in our code:
  * no list of people, no deletion of mails or files, no sharing.
  */
 export const PROVIDERS = ['microsoft', 'google'] as const;
@@ -57,6 +57,54 @@ export interface PickedFile {
   bytes: Uint8Array;
 }
 
+/** One mail of a list (RULE-152: read when it is asked for, never stored). */
+export interface MailHead {
+  id: string;
+  subject: string;
+  from: AppGuest | null;
+  to: AppGuest[];
+  cc: AppGuest[];
+  /** UTC instant. */
+  at: string;
+  unread: boolean;
+  hasAttachments: boolean;
+  /** The first words of the text. */
+  preview: string;
+  /** The mail in the person's own mailbox. */
+  link: string | null;
+}
+export interface MailText extends MailHead {
+  text: string;
+  /** Who gets a reply: the sender, or the address that the sender asked for. */
+  replyTo: AppGuest[];
+  /** Names only; attachments are not opened. */
+  attachments: string[];
+}
+export interface MailSearch {
+  /** Words from the mail or its subject. */
+  text?: string;
+  /** A name or an address of the sender. */
+  from?: string;
+  after?: Date;
+  before?: Date;
+  unread?: boolean;
+  folder: 'inbox' | 'sent' | 'all';
+}
+export interface MailDraft {
+  to: string[];
+  cc: string[];
+  subject: string;
+  text: string;
+}
+/** RULE-152, RULE-153: search, read, send. Nothing here marks, moves or deletes a mail. */
+export interface MailApi {
+  /** Newest first. `more`: there may be other mails that fit. */
+  search(token: string, query: MailSearch, max: number): Promise<{ mails: MailHead[]; more: boolean }>;
+  read(token: string, id: string): Promise<MailText>;
+  /** `replyTo`: the id of the mail that is answered; the subject is then the provider's. */
+  send(token: string, mail: MailDraft, replyTo: string | null): Promise<void>;
+}
+
 /** `none`: it is certain that nothing was done. `unclear`: it may have been done (EC-298). */
 export type AppFailure = 'reconnect' | 'unavailable' | 'not_found' | 'refused' | 'too_large';
 export class AppProviderError extends Error {
@@ -104,6 +152,8 @@ export interface AppProvider {
   windowUrl(args: { state: string; redirectUri: string; address: string }): string | null;
   /** One folder, the top one without an id. `more`: not everything fits. */
   listFolder(token: string, folderId: string | null): Promise<{ entries: FolderEntry[]; more: boolean }>;
+  /** Missing: mail is not built for this provider. */
+  readonly mail?: MailApi;
   /** The newest version of one file that the person chose. */
   downloadFile(token: string, id: string, maxBytes: number): Promise<PickedFile>;
 }
@@ -117,5 +167,7 @@ export interface ProviderConfig {
   upstreamOrigin?: string;
 }
 
+/** RULE-152 (P): mails that one answer may look at. */
+export const MAX_MAILS = 20;
 /** Events read at once; more are left out and the agent is told. */
 export const MAX_EVENTS = 200;
