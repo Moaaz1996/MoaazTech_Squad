@@ -147,6 +147,11 @@ merge (names only, never values in chat or in the repo):
    `AllowedOrigins`, next to the app address. Without it, adding a file in the portal ends with "The upload did not finish"; texts and
    the test chat work. Production needs both addresses from the start.
 
+**Microsoft Teams (CR-036), later and optional.** Without these steps nothing about Teams is shown to customers.
+1. A free app and bot registration at Microsoft (Azure Bot), message address `https://<APP_HOST>/api/v1/channels/teams/webhook`, channel Microsoft Teams on.
+2. Vercel environment variables (Production, as Secret): `TEAMS_APP_ID`, `TEAMS_APP_SECRET`, `TEAMS_TENANT_ID`; then deploy.
+3. Admin portal → Settings → Channels: switch on "Microsoft Teams for customers". Test with one company account before customers use it (R-55).
+
 ## 3. Settings in place (names only)
 | Where | Names |
 |---|---|

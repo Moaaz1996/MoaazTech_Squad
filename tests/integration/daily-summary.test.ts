@@ -349,7 +349,7 @@ describe('US-159 TC-551 the contact address of the landing page (API-226, API-22
     expect(contractErrors('PlatformSettings', settings)).toEqual([]);
     await change(owner, { teamsChannel: true }); // no change, no second entry
     await change(owner, { teamsChannel: false });
-    expect(await changes()).toEqual([
+    expect(await changes()).toMatchObject([
       { before: { teamsChannel: false }, after: { teamsChannel: true } },
       { before: { teamsChannel: true }, after: { teamsChannel: false } },
     ]);

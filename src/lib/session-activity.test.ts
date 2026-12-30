@@ -42,10 +42,10 @@ describe('US-105 RULE-065 SEC-082 which requests keep a session awake', () => {
       )
       .sort();
     expect(polling).toEqual([
+      'channel-settings.tsx',
       'meeting-screens.tsx',
       'password-save-status.tsx', // API-129, public: no session involved
       'privacy-centre.tsx',
-      'telegram-settings.tsx',
       'thread-view.tsx',
     ]);
     expect(BACKGROUND_REQUESTS).toHaveLength(6);

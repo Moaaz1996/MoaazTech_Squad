@@ -96,7 +96,7 @@ describe('US-039 notification preferences (API-011, API-012)', () => {
     expect(res.status).toBe(200);
     const body = (await res.json()) as { items: { type: string; channel: string; enabled: boolean }[] };
     expect(contractErrors('NotificationPreferences', body)).toEqual([]);
-    expect(body.items).toHaveLength(12);
+    expect(body.items).toHaveLength(16);
     expect(body.items.filter((i) => i.channel === 'in_app').every((i) => i.enabled)).toBe(true);
     const saved = await setPrefs([{ type: 'reminder', channel: 'in_app', enabled: false }]);
     expect(saved.status).toBe(200);

@@ -33,7 +33,7 @@ const CREDENTIAL_FIELDS: Record<string, Record<string, string>> = {
   'components/reauth-form.tsx': { password: 'current-password' },
   'components/ai-connections-manager.tsx': { password: 'current-password' },
   'components/privacy-centre.tsx': { password: 'current-password' },
-  'components/telegram-settings.tsx': { password: 'current-password' },
+  'components/channel-settings.tsx': { password: 'current-password' },
   // CR-017 (US-096): the authenticator switch asks for no password (RULE-091).
   // CR-017 B3 (US-099, US-100): change password (Settings and the forced screen) and forgot password.
   'components/change-password-form.tsx': {
@@ -355,9 +355,9 @@ describe('DEF-018 no auto-fill outside credential fields', () => {
     expect(reauth.map((f) => f.where.split(':')[0]).sort()).toEqual([
       'components/admin/staff-reauth-form.tsx',
       'components/ai-connections-manager.tsx',
+      'components/channel-settings.tsx',
       'components/privacy-centre.tsx',
       'components/reauth-form.tsx',
-      'components/telegram-settings.tsx',
     ]);
     for (const f of reauth) expect(f.hasPassword, f.where).toBe(true);
     // CR-017 Settings → authenticator switch: only the first app code, in its own keyed form, no password.

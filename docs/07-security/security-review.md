@@ -2052,3 +2052,13 @@ customer (OQ-31).
 
 Also checked: only the platform owner can give a plan free or for life, by the app and by the database (EC-342, TC-562). The demo has no field, sends no
 request and sets no cookie (TC-561). **Remaining risk (R-52):** a plan is public the moment it is saved; the page "New plan" says so.
+
+## 18. Microsoft Teams (CR-036), 2026-12-30
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-105 | High | Can somebody else call the webhook, or make us send an answer with our key to a foreign address? | **Closed.** Size, signature (RS256 only), issuer, our app, time and the signed address are checked before anything is stored; the same address must be in the message and on our fixed list, which is checked again before each call. Redirects are refused (TC-573) |
+| SEC-106 | Medium | Can a colleague or an administrator of the company read what is not meant for them? | **Reduced, rest accepted.** The app answers in the private chat only; a group gets one fixed sentence (TC-574). The administrator of the company can keep and read chats in Teams: the settings page and the first message say so |
+
+Also checked: text of a person or an agent cannot become a tag or a mention in Teams; the person is stored as a keyed hash and the chat address encrypted (TC-572);
+the app package holds no secret; only the platform owner can open Teams, checked by the app and by the database. **Not proved:** a real Microsoft account (R-55).
