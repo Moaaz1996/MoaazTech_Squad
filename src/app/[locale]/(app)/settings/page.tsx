@@ -6,7 +6,6 @@ import { currentUser } from '@/app/_server/session';
 import { AppearanceSetting } from '@/components/appearance-setting';
 import { NotificationPreferencesForm } from '@/components/notification-preferences';
 import { OrganizationSettings } from '@/components/organization-settings';
-import { PlanSettings } from '@/components/plan-settings';
 import { ProfileSettings } from '@/components/profile-settings';
 import { AuthenticatorSettings } from '@/components/authenticator-settings';
 import { ChangePasswordForm } from '@/components/change-password-form';
@@ -29,7 +28,7 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const t = await getTranslations('settings');
   const tp = await getTranslations('changePassword');
   const c = container();
-  const [me, settings, prefs, channels, links, teamsOffered, mine, plan, backupCodes] = await Promise.all([
+  const [me, settings, prefs, channels, links, teamsOffered, mine, backupCodes] = await Promise.all([
     profile(user),
     c.settings.get(user.accountId),
     c.settings.getPreferences(user.accountId),
@@ -37,7 +36,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
     c.channels.list(user.accountId),
     c.teams.available(),
     c.accounts.mine(user.userId, toLocale(locale)),
-    user.role === 'owner' ? c.accounts.plan(toLocale(locale)) : null,
     c.auth.backupCodeStatus(user.userId),
   ]);
   const account = mine.accounts.find((a) => a.accountId === user.accountId);
@@ -49,14 +47,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
       <ProfileSettings email={me.email} initialName={me.displayName} />
       {account?.type === 'organization' && isAdmin ? (
         <OrganizationSettings initialName={account.name ?? ''} />
-      ) : null}
-      {plan?.planName ? (
-        <PlanSettings
-          name={plan.planName}
-          live={plan.live}
-          price={plan.price ?? null}
-          ends={plan.endsAt && formatDateTime(new Date(plan.endsAt), locale, settings.timeZone)}
-        />
       ) : null}
       <SettingsForm
         initial={settings}

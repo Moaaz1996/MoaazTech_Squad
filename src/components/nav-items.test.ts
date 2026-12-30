@@ -24,6 +24,7 @@ describe('side menu destinations (CR-011 FR-101)', () => {
       '/settings/ai',
       '/settings/members',
       '/settings/apps',
+      '/settings/plan',
       '/usage',
       '/settings/activity',
       '/settings/privacy',
