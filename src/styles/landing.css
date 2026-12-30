@@ -1431,6 +1431,16 @@
 .ld-end .ld-heading {
   font-size: clamp(34px, 4vw, 56px);
 }
+.ld-end-more {
+  display: flex;
+  gap: 24px;
+}
+.ld-end-more a {
+  color: var(--accent-ink);
+  font-size: 16px;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
 .ld-end-orbit {
   --round: clamp(700px, 88vh, 900px);
 

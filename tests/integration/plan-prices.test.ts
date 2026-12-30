@@ -453,3 +453,63 @@ describe('TC-543 who may change prices and discounts (RULE-115, RULE-117)', () =
     expect(await app.db.query(`select 1 from platform.discount`)).toHaveLength(0);
   });
 });
+
+describe('TC-562 free and lifetime plans (US-166, RULE-169)', () => {
+  const inDays = (days: number) => new Date(Date.now() + days * DAY).toISOString();
+  const nothing = { listPriceMinor: 0, discountPercent: 0, priceMinor: 0 };
+
+  it('the platform owner gives them, also for a plan without a price; the customer sees which', async () => {
+    await json(await change({ prices: { month: null, year: null } }));
+    await json(await discount({ percent: 20 })); // changes nothing here
+    const endsAt = inDays(40);
+    const free = await json(await give({ period: 'free', endsAt }));
+    expect(contractErrors('SubscriptionSummary', free)).toEqual([]);
+    expect(free).toMatchObject({ status: 'active', endsAt, price: { period: 'free', ...nothing } });
+
+    const life = await json(await give({ period: 'lifetime' }));
+    expect(contractErrors('SubscriptionSummary', life)).toEqual([]);
+    expect(life).toMatchObject({ endsAt: null, price: { period: 'lifetime', ...nothing } });
+    expect(await seenBy(customer.userId, customer.accountId)).toMatchObject({
+      endsAt: null,
+      price: { period: 'lifetime' },
+    });
+    expect((await auditLog(app)).filter((e) => e.action === 'subscription.change').at(-1)).toMatchObject({
+      after: { period: 'lifetime' },
+    });
+
+    await json(await change({ prices: { month: 5000 } }));
+    expect((await noDiscount()).status).toBe(204);
+    expect(await json(await give({ period: 'month', expectedPriceMinor: 5000 }))).toMatchObject({
+      price: { period: 'month', priceMinor: 5000 },
+    });
+  });
+
+  it('free needs a last day, for life has none, neither has a price, and a trial is neither', async () => {
+    const before = await seenBy(customer.userId, customer.accountId);
+    const trial = (
+      await app.db.query<{ id: string }>(`select id from platform.plan where is_default_trial limit 1`)
+    )[0]!.id;
+    for (const wrong of [
+      { period: 'free' },
+      { period: 'free', endsAt: inDays(-1) },
+      { period: 'lifetime', endsAt: inDays(5) },
+      { period: 'lifetime', expectedPriceMinor: 0 },
+      { period: 'free', endsAt: inDays(5), expectedPriceMinor: 100 },
+      { period: 'lifetime', planId: trial },
+    ])
+      expect(await refusal(await give(wrong)), JSON.stringify(wrong)).toBe('400 VALIDATION_FAILED');
+    expect(await seenBy(customer.userId, customer.accountId)).toEqual(before);
+  });
+
+  it('EC-342 a sub-admin cannot give them; EC-343 after the free time the account can only be read', async () => {
+    for (const body of [{ period: 'lifetime' }, { period: 'free', endsAt: inDays(5) }])
+      expect(await refusal(await give(body, manager))).toBe('403 FORBIDDEN');
+    await json(await give({ period: 'free', endsAt: inDays(5) }));
+    await app.db.query(
+      `update public.account_subscription set starts_at = now() - interval '9 days', ends_at = now() - interval '1 minute'
+       where account_id = $1 and status = 'active'`,
+      [customer.accountId],
+    );
+    expect(await seenBy(customer.userId, customer.accountId)).toMatchObject({ status: 'expired' });
+  });
+});

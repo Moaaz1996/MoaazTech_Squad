@@ -357,9 +357,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014, BR-046 | FR-181 (CR-032) | RULE-164, RULE-114, RULE-085, EC-328, EC-329, EC-330 | — | US-161 | API-250, API-041, API-188, API-190, API-240 | ADR-046 | — | TC-553, TC-554 | Pass (local) | ENH-016 | CR-032 |
 | BR-007, BR-014, BR-048 | FR-182 (CR-032) | RULE-165, RULE-016, RULE-069, EC-331, EC-332, EC-333, EC-334, EC-335, EC-336 | — | US-162 | API-251, API-252, API-253, API-254, API-255 | ADR-046 | — | TC-555, TC-556, TC-557 | Pass (local) | ENH-018 | CR-032 |
 | BR-016, BR-046 | FR-183 (CR-032) | RULE-166, RULE-143, EC-337 | — | US-163 | API-256 | ADR-046 | — | TC-558 | Pass (local) | ENH-017 | CR-032 |
-| BR-030, BR-049 | FR-184 (CR-033) | RULE-167, RULE-159, RULE-160, RULE-162, EC-338, EC-339, EC-340 | — | US-164 | — (server page) | ADR-047 | — | TC-559, TC-560 | Not run | ENH-027 | CR-033 |
-| BR-030 | FR-185 (CR-033) | RULE-168, RULE-113, EC-341 | — | US-165 | — (static page) | ADR-047 | — | TC-561 | Not run | ENH-027 | CR-033 |
-| BR-049 | FR-186 (CR-033) | RULE-169, RULE-120, RULE-117, EC-342, EC-343 | — | US-166 | API-207 | ADR-047 | — | TC-562 | Not run | ENH-039 | CR-033 |
+| BR-030, BR-049 | FR-184 (CR-033) | RULE-167, RULE-159, RULE-160, RULE-162, EC-338, EC-339, EC-340 | — | US-164 | — (server page) | ADR-047 | — | TC-559, TC-560 | Pass (local) | ENH-027 | CR-033 |
+| BR-030 | FR-185 (CR-033) | RULE-168, RULE-113, EC-341 | — | US-165 | — (static page) | ADR-047 | — | TC-561 | Pass (local) | ENH-027 | CR-033 |
+| BR-049 | FR-186 (CR-033) | RULE-169, RULE-120, RULE-117, EC-342, EC-343 | — | US-166 | API-207 | ADR-047 | — | TC-562 | Pass (local) | ENH-039 | CR-033 |
 | BR-016 | FR-187 (CR-034) | RULE-170, EC-344, EC-345 | — | US-167 | API-009, API-010 | ADR-048 | — | TC-563, TC-564 | Not run | ENH-011 | CR-034 |
 | BR-016 | FR-188 (CR-034) | RULE-171, EC-345 | — | US-168 | — (UI) | ADR-048 | — | TC-565 | Not run | ENH-010 | CR-034 |
 | BR-016 | FR-189 (CR-034) | RULE-172, RULE-107, EC-346 | — | US-169 | — (UI) | ADR-048 | — | TC-566 | Not run | ENH-013 | CR-034 |
@@ -1665,6 +1665,7 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-097 | Low | RULE-118, NFR-032 | ADR-022 | — | Fixed (review of 2026-12-26): `20270114000000_wave_c_function_rights.sql`, `tenancy-c1.test.ts` | — |
 | SEC-098 | High | RULE-165, RULE-118 | ADR-046 §2 | API-251..API-255 | Built and tested (security review §16) | TC-556 |
 | SEC-099 | Medium | RULE-164, RULE-085, RULE-069 | ADR-046 §1, §2 | API-041, API-250 | Built and tested (security review §16) | TC-554, TC-556 |
+| SEC-100 | Medium | RULE-167, RULE-116 | ADR-047 | — (server page) | Built and tested (security review §17) | TC-560 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

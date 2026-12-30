@@ -231,3 +231,80 @@ test('EC-325 the way of the logo does not end a session that is alive', async ({
   expect(home.headers()['set-cookie'] ?? '').not.toContain('__Host-msq_session=;');
   await context.close();
 });
+
+/** The page fits the width, asks only this app for things, and no address of the API. */
+async function expectQuietPage(page: Page, path: string) {
+  const asked: string[] = [];
+  const own = new URL(test.info().project.use.baseURL!).host;
+  page.on('request', (request) => {
+    const url = new URL(request.url());
+    if (url.protocol.startsWith('http') && (url.host !== own || url.pathname.startsWith('/api/')))
+      asked.push(url.href);
+  });
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto(path);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width);
+  }
+  return asked;
+}
+
+test('US-164 TC-559 the price page shows the trial and starts the sign-up', async ({ page }) => {
+  await fakeTurnstile(page);
+  const asked = await expectQuietPage(page, '/ar/prices');
+  await expectNoSeriousA11yViolations(page, ['dark']);
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/en');
+  await page.getByRole('navigation').getByRole('link', { name: en.landing.nav.prices }).click();
+  await expect(page).toHaveURL(/\/en\/prices$/);
+  await expect(page).toHaveTitle(en.prices.metaTitle);
+  const trial = page.getByTestId('public-plan').first();
+  await expect(trial).toContainText(en.prices.free);
+  await expect(page.locator('main')).toContainText(en.prices.note_keyText);
+  await expectNoSeriousA11yViolations(page, ['dark']);
+  expect(asked).toEqual([]);
+  await page.getByTestId('language-ar').click();
+  await expect(page).toHaveURL(/\/ar\/prices$/);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(ar.prices.title);
+  await page.locator('main').getByRole('link', { name: ar.landing.cta }).first().click();
+  await expect(page).toHaveURL(/\/ar\/sign-up$/);
+});
+
+test('US-165 TC-561 the demo plays recorded conversations and sends nothing', async ({ page }) => {
+  const asked = await expectQuietPage(page, '/en/demo');
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto('/en/demo');
+  const talk = page.getByTestId('demo-talk');
+  for (const key of ['contract', 'budget', 'team', 'memory', 'remind'] as const) {
+    const texts = en.demo[key];
+    await page.getByTestId(`demo-${key}`).click();
+    await expect(talk).toContainText(en.demo.example);
+    await expect(talk).toContainText(texts.q1);
+    await expect(talk).not.toContainText(texts.a2);
+    await page.getByTestId('demo-next').click();
+    await expect(talk).toContainText(texts.a2.split('\n')[0]!);
+    await expect(page.getByTestId('demo-next')).toHaveCount(0);
+  }
+  await expect(page.locator('main').getByRole('textbox')).toHaveCount(0);
+  expect(asked).toEqual([]);
+  expect(await page.context().cookies()).toEqual([]);
+  await page.getByTestId('demo-cta').click();
+  await expect(page).toHaveURL(/\/en\/sign-up$/);
+});
+
+for (const [lang, texts] of [
+  ['en', en],
+  ['ar', ar as typeof en],
+] as const) {
+  test(`US-165 TC-561 EC-341 less movement: the whole conversation is there (${lang})`, async ({ page }) => {
+    await page.goto(`/${lang}/demo`);
+    for (const key of ['team', 'budget'] as const) {
+      await page.emulateMedia({ reducedMotion: 'reduce' }); // the check below sets it back
+      await page.getByTestId(`demo-${key}`).click();
+      const last = texts.demo[key].a2.split('\n')[0]!;
+      await expect(page.getByTestId('demo-talk')).toContainText(last);
+      await expect(page.getByTestId('demo-next')).toHaveCount(0);
+      await expectNoSeriousA11yViolations(page, ['dark']);
+    }
+  });
+}
