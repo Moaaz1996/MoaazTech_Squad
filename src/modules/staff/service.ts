@@ -160,6 +160,7 @@ function planOf(p: repo.PlanRow) {
     },
     agents: { all: p.all_agents, agentIds: p.agent_ids },
     filesAndCalendars: p.app_files_calendars,
+    mail: p.app_mail,
     prices: p.prices,
     discount: p.discount,
     pricesNow: p.prices_now,
@@ -196,6 +197,7 @@ function planValues(plan: PlanPatch & Partial<Omit<PlanCreate, 'discount'>>): Re
     all_agents: agents?.all,
     agent_ids: agents?.agentIds,
     app_files_calendars: plan.filesAndCalendars,
+    app_mail: plan.mail,
     prices: plan.prices,
     discount: discount && {
       percent: discount.percent,

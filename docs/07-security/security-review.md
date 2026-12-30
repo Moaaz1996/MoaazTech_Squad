@@ -2085,3 +2085,16 @@ account or the login delete the key at once; closing the app, the plan and the t
   person opens it and reads only the files that person picked. The notice says so. No agent has a tool for files. The list of Google's operations now has seven (TC-570).
 - **Content:** a copy goes through the checks of an upload. Reading stops at the size limit, whatever the provider said about the size.
 - **Deletion:** copies from Google Drive go with the connection, by a trigger in the database, so on every way a connection ends (EC-348).
+
+### 19.2 Outlook mail (CR-035 step 2), 2026-12-30
+
+- **SEC-101, orders in a mail (EC-296):** the code has three calls for mail: search, read, send (TC-570). The tools of an agent only read or make a card; sending happens only after the
+  person presses Send. Mails are given to the model as untrusted text. An answer that looked at mail cannot use the web and the other way round (TC-532). **Rest:** a model can still be led to
+  write a wrong text or address on a card. That is why every address is shown in full and an unknown one is marked "New recipient" (EC-304).
+- **SEC-104, what is sent:** Confirm names the version of the card; only the row is sent; a line break in the subject is taken out; at most 10 recipients and 20 mails in 24 hours, counted
+  under a lock. A mail without a clear answer is never sent again (EC-298).
+- **What is stored:** no mail. A source under an answer keeps the subject and the link; a card keeps the text to be sent and is emptied after 30 days; recipients are keyed hashes for each person;
+  the activity log names the provider only.
+- **Where it is closed:** Telegram, Teams, scheduled tasks and the daily report get no mail tool; the plan, the portal's switch, the team's switch and the connection are checked at each use.
+- **Accepted:** Microsoft gives one key for all parts of a connection. When only the mail part ends (plan, EC-302), our code stops using it, but Microsoft's permission stays until the person
+  disconnects or removes it there. **Not proved:** a real mailbox (R-54).

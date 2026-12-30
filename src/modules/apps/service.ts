@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 
 import { openBlob, sealToBlob, type Keyring } from '@/lib/crypto/envelope';
 import { sha256Hex, randomToken } from '@/lib/crypto/hash';
+import { keyedHash, keyedHashes } from '@/lib/crypto/keyed-hash';
 import { deleteSecret, revealSecret, storeSecret } from '@/lib/crypto/secrets';
 import type { Db } from '@/lib/db/types';
 import type { Locale } from '@/lib/i18n/config';
@@ -13,6 +14,7 @@ import type { DocumentApi } from '@/modules/documents';
 import { mimeOf } from '@/modules/documents';
 
 import { asDraft, changeOf, draftFrom, toLocal } from './draft';
+import { mailFrom, mailTools, type MailsAnswer } from './mail';
 import {
   AppProviderError,
   type AppEvent,
@@ -20,6 +22,8 @@ import {
   type AppProviderId,
   type FolderEntry,
   type AppProvider,
+  type MailApi,
+  type MailSearch,
 } from './provider';
 import * as repo from './repo';
 import {
@@ -30,7 +34,7 @@ import {
   type AppFileInput,
   type AppStart,
 } from './schemas';
-import { appTools, type AppTools, type ToolContext } from './tools';
+import { calendarTools, type AnswerTools, type ToolBase } from './tools';
 
 /** RULE-149: the notice the person agrees to. A new text gets a new version. */
 export const CONSENT_VERSION = '2026-12-30';
@@ -48,8 +52,11 @@ const shortName = (name: string) =>
     .slice(0, 255);
 /** A confirmation that never ended (the server stopped in the middle) is unclear, never repeated (EC-298). */
 const SENDING_MS = 2 * 60_000;
-/** The parts that are built; the others are not offered. */
-export const BUILT_PARTS: readonly AppPart[] = ['files', 'calendar'];
+/** RULE-153 (P): mails that one person may confirm in 24 hours. */
+export const MAILS_PER_DAY = 20;
+const CHARS_PER_TOKEN = 3.5;
+/** Room in the request for the descriptions of the calendar tools, and of the mail tools. */
+const TOOL_OVERHEAD = 700;
 
 /** `AppConnection` (API-257). */
 export interface AppConnection {
@@ -74,6 +81,12 @@ export interface AppOverview {
   team: { enabled: boolean } | null;
 }
 
+/** What one answer may use of the connected apps. */
+export interface AppTools extends AnswerTools {
+  /** Room in the request for the descriptions of the tools. */
+  overhead: number;
+}
+
 /** `AppAction` (API-265): a card. Times are local times of the person. */
 export interface AppAction {
   id: string;
@@ -90,6 +103,20 @@ export interface AppAction {
   gone: boolean;
   event: CardEvent | null;
   before: CardEvent | null;
+  mail: CardMail | null;
+}
+export interface CardMail {
+  to: CardRecipient[];
+  cc: CardRecipient[];
+  subject: string;
+  text: string;
+  /** The mail that is answered; null for a new mail. */
+  answers: { from: string | null; subject: string; at: string } | null;
+}
+export interface CardRecipient {
+  address: string;
+  /** RULE-153: this person has not confirmed a mail to this address before. */
+  isNew: boolean;
 }
 export interface CardEvent {
   title: string;
@@ -149,6 +176,12 @@ export type LinkAnswer = (
 };
 export type LinkResult = 'connected' | 'cancelled' | 'administrator' | 'missing' | 'failed';
 
+const isMail = (row: repo.ActionRow) => row.kind === 'mail' || row.kind === 'reply';
+const mailOf = (row: repo.ActionRow): repo.MailPayload | null =>
+  'mail' in row.payload ? (row.payload as repo.MailPayload) : null;
+const eventOf = (row: repo.ActionRow): AppEvent | null =>
+  row.before && !('mail' in row.before) ? row.before : null;
+
 export interface EventsAnswer {
   events: { event: AppEvent; connection: repo.ConnectionRow }[];
   /** Addresses of calendars that could not be read (EC-305). */
@@ -156,9 +189,9 @@ export interface EventsAnswer {
 }
 
 /**
- * CR-035 (US-147, US-149, US-150, US-153; FR-166, FR-168, FR-169, FR-172; RULE-149..RULE-156; ADR-049): the person's own
- * calendars at Microsoft and Google. Reading needs no copy: events are read when they are needed and not stored. Nothing is
- * changed without the person's Confirm on a card.
+ * CR-035 (US-147..US-153; FR-166..FR-172; RULE-149..RULE-156; ADR-049): the person's own
+ * calendars, files and mail at Microsoft and Google. Events and mails are read when they are needed and not stored. Nothing is
+ * changed or sent without the person's Confirm on a card.
  */
 export class AppService {
   constructor(private readonly deps: AppServiceDeps) {}
@@ -174,7 +207,8 @@ export class AppService {
     const rows = await repo.appStates(this.deps.db);
     return rows.flatMap(({ app, reason }) => {
       const [provider, part] = app.split('_') as [AppProviderId, AppPart];
-      return reason === 'not_open' || !this.deps.providers[provider] || !BUILT_PARTS.includes(part)
+      const adapter = this.deps.providers[provider];
+      return reason === 'not_open' || !adapter || (part === 'mail' && !adapter.mail)
         ? []
         : [{ provider, part, reason }];
     });
@@ -404,15 +438,16 @@ export class AppService {
     }
   }
 
-  private async calendars(
+  /** `open`: the platform, the plan and the team allow this part at one provider or more. */
+  private async linked(
     accountId: string,
+    part: AppPart,
     which: (row: repo.ConnectionRow) => boolean,
   ): Promise<{ rows: repo.ConnectionRow[]; open: boolean }> {
-    const states = (await this.states()).filter((s) => s.part === 'calendar' && s.reason === null);
+    const states = (await this.states()).filter((s) => s.part === part && s.reason === null);
     if (states.length === 0) return { rows: [], open: false };
     const rows = (await repo.connections(this.deps.db, accountId)).filter(
-      (row) =>
-        row.parts.includes('calendar') && states.some((s) => s.provider === row.provider) && which(row),
+      (row) => row.parts.includes(part) && states.some((s) => s.provider === row.provider) && which(row),
     );
     return { rows, open: true };
   }
@@ -423,16 +458,15 @@ export class AppService {
     rows: repo.ConnectionRow[],
     from: Date,
     to: Date,
-    keys: Map<string, Promise<string>> = new Map(),
+    keyOf: (row: repo.ConnectionRow) => Promise<string> = (row) =>
+      row.state === 'active' ? this.token(accountId, row) : Promise.reject(new AppProviderError('reconnect')),
   ): Promise<EventsAnswer> {
     const answer: EventsAnswer = { events: [], failed: [] };
     await Promise.all(
       rows.map(async (connection) => {
         try {
-          if (connection.state !== 'active') throw new AppProviderError('reconnect');
-          const key = keys.get(connection.id) ?? this.token(accountId, connection);
-          keys.set(connection.id, key);
-          const events = await this.provider(connection.provider).listEvents(await key, from, to);
+          const key = await keyOf(connection);
+          const events = await this.provider(connection.provider).listEvents(key, from, to);
           answer.events.push(...events.map((event) => ({ event, connection })));
         } catch (error) {
           if (!(error instanceof AppProviderError)) throw error;
@@ -454,7 +488,9 @@ export class AppService {
     events: { id: string; title: string; at: string; end: string; allDay: boolean }[];
     failed: boolean;
   } | null> {
-    const { rows } = await this.calendars(accountId, (r) => (place === 'today' ? r.in_today : r.in_report));
+    const { rows } = await this.linked(accountId, 'calendar', (r) =>
+      place === 'today' ? r.in_today : r.in_report,
+    );
     if (rows.length === 0) return null;
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<EventsAnswer>((resolve) => {
@@ -475,33 +511,101 @@ export class AppService {
     };
   }
 
-  /** Retrieval hook: the tools of one answer, only for the agents that the person chose. */
-  async tools(
-    context: Omit<ToolContext, 'zone' | 'now' | 'rows' | 'read' | 'prepare'>,
-  ): Promise<AppTools | null> {
+  /** Every mailbox for itself, then all together, newest first. */
+  private async mails(
+    accountId: string,
+    rows: repo.ConnectionRow[],
+    query: MailSearch,
+    max: number,
+    keyOf: (row: repo.ConnectionRow) => Promise<string>,
+  ): Promise<MailsAnswer> {
+    const answer: MailsAnswer = { mails: [], more: false, failed: [] };
+    await Promise.all(
+      rows.map(async (connection) => {
+        try {
+          const found = await this.mailApi(connection.provider).search(await keyOf(connection), query, max);
+          answer.mails.push(...found.mails.map((mail) => ({ mail, connection })));
+          answer.more ||= found.more;
+        } catch (error) {
+          if (!(error instanceof AppProviderError)) throw error;
+          answer.failed.push(connection.address);
+        }
+      }),
+    );
+    answer.mails.sort((a, b) => b.mail.at.localeCompare(a.mail.at));
+    if (answer.mails.length > max) answer.more = true;
+    answer.mails.length = Math.min(answer.mails.length, max);
+    return answer;
+  }
+  private mailApi(id: AppProviderId): MailApi {
+    const { mail } = this.provider(id);
+    if (!mail) throw new AppProviderError('unavailable');
+    return mail;
+  }
+
+  /**
+   * Retrieval hook: the tools of one answer, only for the agents that the person chose. `web`: the question was written in the web
+   * app; mail stays closed for every other one (RULE-152).
+   */
+  async tools(context: {
+    accountId: string;
+    agentId: string;
+    /** The answer that is being written; its cards belong to it. */
+    messageId: string;
+    web: boolean;
+    lock: ToolBase['lock'];
+    /** Room for events and mails in this answer. */
+    tokens: number;
+  }): Promise<AppTools | null> {
     const { db, clock } = this.deps;
-    const { accountId, agentId, messageId } = context;
-    const { rows, open } = await this.calendars(accountId, (row) => row.agent_ids.includes(agentId));
-    if (!open) return null;
+    const { accountId, agentId, messageId, lock } = context;
+    const chosen = (row: repo.ConnectionRow) => row.agent_ids.includes(agentId);
+    const calendar = await this.linked(accountId, 'calendar', chosen);
+    const mail = context.web ? await this.linked(accountId, 'mail', chosen) : { rows: [], open: false };
+    if (!calendar.open && !mail.open) return null;
     await repo.clearOpen(db, accountId, messageId);
     const keys = new Map<string, Promise<string>>();
-    return appTools({
-      ...context,
-      rows,
+    const keyOf = async (row: repo.ConnectionRow): Promise<string> => {
+      if (row.state !== 'active') throw new AppProviderError('reconnect');
+      const key = keys.get(row.id) ?? this.token(accountId, row);
+      keys.set(row.id, key);
+      return key;
+    };
+    const base = {
+      lock,
+      room: { left: Math.floor(context.tokens * CHARS_PER_TOKEN), cards: 0 },
       now: clock.now(),
       zone: await repo.timeZone(db),
-      read: (from, to) => this.events(accountId, rows, from, to, keys),
-      prepare: async (card) => {
+      prepare: async (card: repo.NewCard) => {
         const now = clock.now();
-        await repo.insertAction(db, {
-          accountId,
-          messageId,
-          ...card,
-          now,
-          expiresAt: new Date(now.getTime() + CARD_TTL_MS),
-        });
+        const expiresAt = new Date(now.getTime() + CARD_TTL_MS);
+        await repo.insertAction(db, { accountId, messageId, ...card, now, expiresAt });
       },
-    });
+    };
+    const parts: AnswerTools[] = [];
+    if (calendar.open)
+      parts.push(
+        calendarTools({
+          ...base,
+          rows: calendar.rows,
+          read: (from, to) => this.events(accountId, calendar.rows, from, to, keyOf),
+        }),
+      );
+    if (mail.open)
+      parts.push(
+        mailTools({
+          ...base,
+          rows: mail.rows,
+          search: (query, max) => this.mails(accountId, mail.rows, query, max, keyOf),
+          read: async (row, id) => this.mailApi(row.provider).read(await keyOf(row), id),
+        }),
+      );
+    return {
+      tools: Object.assign({}, ...parts.map((p) => p.tools)) as AppTools['tools'],
+      block: parts.map((p) => p.block).join('\n'),
+      sources: (answer) => parts.flatMap((p) => p.sources?.(answer) ?? []),
+      overhead: TOOL_OVERHEAD * parts.filter((p) => Object.keys(p.tools).length > 0).length,
+    };
   }
 
   // --- Files (API-262..API-264) -----------------------------------------------------------------------------------------
@@ -651,9 +755,12 @@ export class AppService {
 
   // --- Cards (API-265, API-266) -----------------------------------------------------------------------------------------
 
-  private card(row: repo.ActionRow, zone: string): AppAction {
+  private card(accountId: string, row: repo.ActionRow, zone: string, known: Set<string>): AppAction {
     const now = this.deps.clock.now().getTime();
-    const payload = 'event' in row.payload ? (row.payload as repo.ActionPayload) : null;
+    const event = 'event' in row.payload ? row.payload : null;
+    const mail = mailOf(row);
+    const before = row.before && 'mail' in row.before ? row.before.mail : null;
+    const old = row.before && !('mail' in row.before) ? row.before : null;
     const show = (e: { start: string; end: string; allDay: boolean } & Omit<CardEvent, 'start' | 'end'>) => ({
       title: e.title,
       start: e.allDay ? e.start : toLocal(e.start, zone),
@@ -664,6 +771,10 @@ export class AppService {
       location: e.location,
       description: e.description,
       guests: e.guests,
+    });
+    const recipient = (address: string): CardRecipient => ({
+      address,
+      isNew: row.state === 'open' && !this.hashes(accountId, address).some((h) => known.has(h)),
     });
     let { state } = row;
     if (state === 'open' && new Date(row.expires_at).getTime() <= now) state = 'expired';
@@ -679,20 +790,49 @@ export class AppService {
       provider: row.provider,
       address: row.address,
       timeZone: zone,
-      scope: payload?.scope ?? 'one',
-      repeats: Boolean(row.before?.seriesId),
-      gone: payload?.gone ?? false,
-      event: payload ? show(payload.event) : null,
-      before: row.before ? show({ ...asDraft(row.before) }) : null,
+      scope: event?.scope ?? 'one',
+      repeats: Boolean(old?.seriesId),
+      gone: event?.gone ?? mail?.gone ?? false,
+      event: event ? show(event.event) : null,
+      before: old ? show({ ...asDraft(old) }) : null,
+      mail: mail
+        ? {
+            to: mail.mail.to.map(recipient),
+            cc: mail.mail.cc.map(recipient),
+            subject: mail.mail.subject,
+            text: mail.mail.text,
+            answers: before && {
+              from:
+                before.from &&
+                (before.from.name ? `${before.from.name} <${before.from.email}>` : before.from.email),
+              subject: before.subject,
+              at: toLocal(before.at, zone),
+            },
+          }
+        : null,
     };
   }
 
   async cards(accountId: string, threadId: string): Promise<{ items: AppAction[] }> {
     const { db } = this.deps;
     const rows = await repo.threadActions(db, accountId, threadId);
-    if (rows.length === 0) return { items: [] };
+    return { items: await this.show(accountId, rows) };
+  }
+  private async show(accountId: string, rows: repo.ActionRow[]): Promise<AppAction[]> {
+    const { db } = this.deps;
+    if (rows.length === 0) return [];
     const zone = await repo.timeZone(db);
-    return { items: rows.map((row) => this.card(row, zone)) };
+    const open = rows.filter((row) => row.state === 'open');
+    const addresses = open.flatMap(({ payload }) =>
+      'mail' in payload ? [...payload.mail.to, ...payload.mail.cc] : [],
+    );
+    const hashes = [...new Set(addresses)].flatMap((address) => this.hashes(accountId, address));
+    const known = await repo.knownRecipients(db, accountId, hashes);
+    return rows.map((row) => this.card(accountId, row, zone, known));
+  }
+  /** ADR-049 §3.4: no address is stored, only a hash that nobody can make without our key. */
+  private hashes(accountId: string, address: string): string[] {
+    return keyedHashes(this.deps.keyring, 'mail_recipient', `${accountId}:${address}`);
   }
 
   private async find(accountId: string, id: string): Promise<repo.ActionRow> {
@@ -701,17 +841,23 @@ export class AppService {
     return row;
   }
   async getCard(accountId: string, id: string): Promise<AppAction> {
-    return this.card(await this.find(accountId, id), await repo.timeZone(this.deps.db));
+    const [card] = await this.show(accountId, [await this.find(accountId, id)]);
+    if (!card) throw new AppError('NOT_FOUND');
+    return card;
   }
 
   /** The person corrects the card before Confirm. A cancellation has only "this one or all". */
   async editCard(accountId: string, id: string, patch: AppActionPatch): Promise<AppAction> {
     const { db, clock } = this.deps;
     const row = await this.find(accountId, id);
-    if (!('event' in row.payload) || row.version !== patch.version) throw new AppError('CONFLICT');
-    const payload = row.payload as repo.ActionPayload;
-    const { version, scope = payload.scope, ...input } = patch;
-    if (scope === 'all' && !row.before?.seriesId) throw new AppError('VALIDATION_FAILED');
+    if (row.version !== patch.version) throw new AppError('CONFLICT');
+    const mail = mailOf(row);
+    if (mail) return this.editMail(accountId, row, mail, patch);
+    if (!('event' in row.payload)) throw new AppError('CONFLICT');
+    const { payload } = row;
+    const { version, scope = payload.scope, to, cc, subject, text, ...input } = patch;
+    if (to ?? cc ?? subject ?? text) throw new AppError('VALIDATION_FAILED');
+    if (scope === 'all' && !eventOf(row)?.seriesId) throw new AppError('VALIDATION_FAILED');
     if (row.kind === 'event_cancel' && Object.keys(input).length > 0) throw new AppError('VALIDATION_FAILED');
     if (row.kind === 'event_update') delete input.description;
     const event =
@@ -724,10 +870,30 @@ export class AppService {
     return this.getCard(accountId, id);
   }
 
+  /** The subject of a reply is the one of the mail that it answers. */
+  private async editMail(
+    accountId: string,
+    row: repo.ActionRow,
+    payload: repo.MailPayload,
+    patch: AppActionPatch,
+  ): Promise<AppAction> {
+    const { version, to, cc, subject, text, ...others } = patch;
+    if (Object.keys(others).length > 0 || (row.kind === 'reply' && subject !== undefined))
+      throw new AppError('VALIDATION_FAILED');
+    const mail = mailFrom({ to, cc, subject, text }, payload.mail);
+    if (typeof mail === 'string')
+      throw new AppError('VALIDATION_FAILED', { fieldErrors: [{ field: mail, message: 'Not valid.' }] });
+    const { db, clock } = this.deps;
+    if (!(await repo.changeAction(db, accountId, row.id, version, { mail }, clock.now())))
+      throw new AppError('CONFLICT');
+    return this.getCard(accountId, row.id);
+  }
+
   /** EC-303: a new time counts for one occurrence only; the days of the others would move with it. */
-  private assertScope(row: repo.ActionRow, event: repo.ActionPayload['event'], scope: 'one' | 'all'): void {
-    if (row.kind !== 'event_update' || scope !== 'all' || !row.before) return;
-    if (changeOf(asDraft(row.before), event).start !== undefined)
+  private assertScope(row: repo.ActionRow, event: repo.EventPayload['event'], scope: 'one' | 'all'): void {
+    const before = eventOf(row);
+    if (row.kind !== 'event_update' || scope !== 'all' || !before) return;
+    if (changeOf(asDraft(before), event).start !== undefined)
       throw new AppError('VALIDATION_FAILED', {
         fieldErrors: [{ field: 'scope', message: 'A new time is possible for one event only.' }],
       });
@@ -744,15 +910,16 @@ export class AppService {
    * a second press finds nothing to do (EC-297); an answer that is not clear is never tried again (EC-298).
    */
   async confirm(user: SessionUser, id: string, version: number, meta: RequestMeta): Promise<AppAction> {
-    const { db, clock } = this.deps;
+    const { db } = this.deps;
     const { accountId } = user;
     const row = await this.find(accountId, id);
     // EC-300: the plan, the switches and the connection are checked again.
     const connection = await repo.connection(db, accountId, row.connection_id);
-    if (!connection || !(await this.usable(row.provider, 'calendar')))
+    const part = isMail(row) ? 'mail' : 'calendar';
+    if (!connection?.parts.includes(part) || !(await this.usable(row.provider, part)))
       throw new AppError('APP_LINK_UNAVAILABLE', { rule: 'RULE-154' });
     if (connection.state !== 'active') throw new AppError('APP_RECONNECT_NEEDED');
-    if (!(await repo.claimAction(db, accountId, id, version, clock.now()))) {
+    if (!(await this.claim(accountId, row, version))) {
       const now = await this.find(accountId, id);
       if (now.state === 'open' && now.version !== version) throw new AppError('CONFLICT');
       return this.getCard(accountId, id);
@@ -761,7 +928,8 @@ export class AppService {
     const claimed = await this.find(accountId, id);
     try {
       const done = await this.send(accountId, claimed, connection);
-      if (done) await this.deps.activity(accountId, 'app_event_changed', meta, { provider: row.provider });
+      const event = part === 'mail' ? 'app_mail_sent' : 'app_event_changed';
+      if (done) await this.deps.activity(accountId, event, meta, { provider: row.provider });
     } catch (error) {
       if (!(error instanceof AppProviderError)) {
         await repo.endAction(db, accountId, id, 'sending', 'unclear');
@@ -780,6 +948,39 @@ export class AppService {
     return this.getCard(accountId, id);
   }
 
+  /** EC-297: only one press gets the card. RULE-153: a mail also needs room in the limit of the day. */
+  private async claim(accountId: string, row: repo.ActionRow, version: number): Promise<boolean> {
+    const { db, clock } = this.deps;
+    const now = clock.now();
+    if (!isMail(row)) return repo.claimAction(db, accountId, row.id, version, now);
+    return db.transaction(async (tx) => {
+      const sent = await repo.confirmedMails(tx, accountId, new Date(now.getTime() - 86_400_000));
+      const mine = await repo.claimAction(tx, accountId, row.id, version, now);
+      // Thrown after the claim, so a second press on a mail that was sent shows the result; the transaction takes the claim back.
+      if (mine && sent >= MAILS_PER_DAY) throw new AppError('MAIL_LIMIT_REACHED');
+      return mine;
+    });
+  }
+
+  private async sendMail(
+    accountId: string,
+    row: repo.ActionRow,
+    payload: repo.MailPayload,
+    connection: repo.ConnectionRow,
+  ): Promise<void> {
+    const { db, keyring, clock } = this.deps;
+    const { mail } = payload;
+    const replyTo = row.before && 'mail' in row.before ? row.before.mail.id : null;
+    if (row.kind === 'reply' && !replyTo) throw new AppProviderError('refused');
+    const key = await this.token(accountId, connection);
+    await this.mailApi(row.provider).send(key, mail, replyTo);
+    await repo.endAction(db, accountId, row.id, 'sending', 'done');
+    const hashes = [...mail.to, ...mail.cc].map((a) =>
+      keyedHash(keyring, 'mail_recipient', `${accountId}:${a}`),
+    );
+    await repo.rememberRecipients(db, accountId, hashes, clock.now());
+  }
+
   /** False: the event was changed elsewhere and nothing was sent (EC-299). */
   private async send(
     accountId: string,
@@ -787,13 +988,19 @@ export class AppService {
     connection: repo.ConnectionRow,
   ): Promise<boolean> {
     const { db } = this.deps;
+    const mail = mailOf(row);
+    if (mail) {
+      await this.sendMail(accountId, row, mail, connection);
+      return true;
+    }
     const provider = this.provider(row.provider);
-    const { event, scope } = row.payload as repo.ActionPayload;
+    const { event, scope } = row.payload as repo.EventPayload;
     const key = await this.token(accountId, connection);
     if (row.kind === 'event_create') {
       await provider.createEvent(key, event, row.id);
     } else {
-      const before = row.before as AppEvent;
+      const before = eventOf(row);
+      if (!before) throw new AppProviderError('refused');
       const current = await provider.getEvent(key, before.id);
       if (current.version !== before.version) {
         await repo.endAction(db, accountId, row.id, 'sending', 'changed', { before: current });

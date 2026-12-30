@@ -66,6 +66,7 @@ const needsReason = (patch: {
 export const APP_NAMES = [
   'microsoft_files',
   'microsoft_calendar',
+  'microsoft_mail',
   'google_files',
   'google_calendar',
 ] as const;
@@ -168,6 +169,7 @@ export const planCreateSchema = z
     agents: planAgentsSchema,
     /** RULE-154; without it on for a paid plan. */
     filesAndCalendars: z.boolean().optional(),
+    mail: z.boolean().optional(),
     prices: planPricesSchema.optional(),
     discount: planDiscountSchema.optional(),
   })
@@ -192,6 +194,7 @@ export const planPatchSchema = z
     limits: planLimitsSchema.optional(),
     agents: planAgentsSchema.optional(),
     filesAndCalendars: z.boolean().optional(),
+    mail: z.boolean().optional(),
     prices: planPricesSchema.optional(),
     /** Null ends the discount. */
     discount: planDiscountSchema.nullable().optional(),

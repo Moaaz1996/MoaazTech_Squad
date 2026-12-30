@@ -49,6 +49,7 @@ export const ACTIVITY_EVENTS = [
   'app_connected',
   'app_disconnected',
   'app_event_changed',
+  'app_mail_sent',
 ] as const;
 export type ActivityEvent = (typeof ACTIVITY_EVENTS)[number];
 

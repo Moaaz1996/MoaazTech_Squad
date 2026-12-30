@@ -57,7 +57,7 @@ export type KnowledgeChoice = 'keep_old' | 'use_new' | 'keep_both';
 
 /** API Citation (RULE-014). */
 export interface CitationView {
-  kind: 'web' | 'kb' | 'document' | 'expertise';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
   title: string;
   url: string | null;
   accessedAt: string | null;

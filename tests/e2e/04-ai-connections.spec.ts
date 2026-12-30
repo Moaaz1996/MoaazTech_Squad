@@ -43,7 +43,7 @@ test('US-111 TC-420 the numbered guide is open while nothing is connected, in En
 
   // The answer without a connection names the guide (NO_AI_CONNECTION).
   await page.goto('/en/chat');
-  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).first().click();
   await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
   await page.getByTestId('composer').fill('@Finance hello');
   await page.getByRole('button', { name: en.chat.send, exact: true }).click();

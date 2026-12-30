@@ -14,6 +14,7 @@ import { describe, expect, it } from 'vitest';
 const ALLOWED_LTR = new Set([
   // CR-035: the address of a connected account and the name of a time zone.
   'components/app-cards.tsx: {card.address}',
+  'components/app-cards.tsx: {p.address}',
   'components/app-cards.tsx: {zone}',
   'components/app-links.tsx: {c.address}',
   'components/cloud-files.tsx: {s.address}',

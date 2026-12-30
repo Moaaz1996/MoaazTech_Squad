@@ -45,6 +45,7 @@ export type ActivityEvent =
   | 'app_connected'
   | 'app_disconnected'
   | 'app_event_changed'
+  | 'app_mail_sent'
   | 'sign_out'
   | 'key_added'
   | 'key_removed'

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { knowledgeAccessSchema } from '@/modules/documents';
 
 import { MAX_DESCRIPTION, MAX_GUESTS, MAX_LOCATION, MAX_TITLE } from './draft';
+import { MAX_MAIL_TEXT, MAX_RECIPIENTS, MAX_SUBJECT } from './mail';
 import { PARTS, PROVIDERS } from './provider';
 
 export const appIdSchema = z.uuid();
@@ -59,7 +60,7 @@ export const appConnectionPatchSchema = z
 export type AppConnectionPatch = z.output<typeof appConnectionPatchSchema>;
 
 const local = z.string().regex(/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/u);
-/** API-265: local times of the person. `version` is the card the person sees. */
+/** API-265: an event has the first fields, a mail the last four. Local times of the person. `version` is the card the person sees. */
 export const appActionPatchSchema = z.strictObject({
   version: z.number().int().min(1),
   scope: z.enum(['one', 'all']).optional(),
@@ -70,6 +71,10 @@ export const appActionPatchSchema = z.strictObject({
   location: z.string().max(MAX_LOCATION).nullable().optional(),
   description: z.string().max(MAX_DESCRIPTION).nullable().optional(),
   guests: z.array(z.string().max(254)).max(MAX_GUESTS).optional(),
+  to: z.array(z.string().max(254)).max(MAX_RECIPIENTS).optional(),
+  cc: z.array(z.string().max(254)).max(MAX_RECIPIENTS).optional(),
+  subject: z.string().max(MAX_SUBJECT).optional(),
+  text: z.string().max(MAX_MAIL_TEXT).optional(),
 });
 export type AppActionPatch = z.output<typeof appActionPatchSchema>;
 /** API-266. */

@@ -35,6 +35,21 @@ export interface FakeFile {
   parent?: string;
   size?: number;
 }
+/** A mail in Outlook. */
+export interface FakeMail {
+  id: string;
+  subject: string;
+  from: string;
+  to?: string[];
+  cc?: string[];
+  replyTo?: string[];
+  /** UTC `YYYY-MM-DDTHH:mm:ssZ`. */
+  at: string;
+  text: string;
+  read?: boolean;
+  folder?: 'inbox' | 'sentitems';
+  attachments?: string[];
+}
 export interface CalendarCall {
   name: string;
   args: Record<string, unknown>;
@@ -50,11 +65,13 @@ const CALENDAR_SCOPE = {
   microsoft: 'Calendars.ReadWrite',
   google: 'https://www.googleapis.com/auth/calendar.events',
 };
+const MAIL_SCOPE = { microsoft: 'Mail.Read Mail.Send', google: '' };
 const unsigned = (claims: unknown) => `e30.${Buffer.from(JSON.stringify(claims)).toString('base64url')}.sig`;
 
 export class FakeCalendar {
   events: FakeEvent[] = [];
   files: FakeFile[] = [];
+  mails: FakeMail[] = [];
   /** Changing calls and readings, in order. */
   readonly calls: CalendarCall[] = [];
   readonly revoked: string[] = [];
@@ -63,6 +80,7 @@ export class FakeCalendar {
   /** The person took the calendar away on the consent page. */
   withoutCalendar = false;
   withoutFiles = false;
+  withoutMail = false;
   tokenError: string | null = null;
   /** Answers of the next calls: a status, or `lost` (it was done but no answer came back). */
   script: (number | 'lost')[] = [];
@@ -75,7 +93,9 @@ export class FakeCalendar {
   reset(): void {
     this.events = [];
     this.files = [];
+    this.mails = [];
     this.withoutFiles = false;
+    this.withoutMail = false;
     this.calls.length = 0;
     this.revoked.length = 0;
     this.tokenRequests.length = 0;
@@ -86,7 +106,9 @@ export class FakeCalendar {
   }
 
   get changes(): CalendarCall[] {
-    return this.calls.filter((c) => !['list', 'get', 'folder', 'file', 'content'].includes(c.name));
+    return this.calls.filter(
+      (c) => !['list', 'get', 'folder', 'file', 'content', 'mails', 'mail', 'attachments'].includes(c.name),
+    );
   }
 
   token(body: string): Response {
@@ -104,7 +126,7 @@ export class FakeCalendar {
     return json(200, {
       access_token: `access-${++this.keys}`,
       refresh_token: `refresh-${this.provider}-${this.keys}`,
-      scope: `openid email ${this.withoutCalendar ? '' : CALENDAR_SCOPE[this.provider]} ${this.withoutFiles ? '' : FILES_SCOPE[this.provider]}`,
+      scope: `openid email ${this.withoutCalendar ? '' : CALENDAR_SCOPE[this.provider]} ${this.withoutFiles ? '' : FILES_SCOPE[this.provider]} ${this.withoutMail ? '' : MAIL_SCOPE[this.provider]}`,
       id_token: unsigned(claims),
     });
   }
@@ -157,6 +179,83 @@ export class FakeCalendar {
     return new Response(null, { status: 302, headers: { location } });
   }
 
+  private outlook(url: URL, method: string, body: string | null): Response {
+    const people = (list: string[] = []) =>
+      list.map((address) => ({ emailAddress: { address, name: address.split('@')[0] } }));
+    const show = (m: FakeMail) => ({
+      id: m.id,
+      subject: m.subject,
+      from: people([m.from])[0],
+      toRecipients: people(m.to ?? [this.address]),
+      ccRecipients: people(m.cc),
+      receivedDateTime: m.at,
+      isRead: m.read ?? false,
+      isDraft: false,
+      hasAttachments: (m.attachments ?? []).length > 0,
+      bodyPreview: m.text.slice(0, 255),
+      webLink: `https://outlook.test/mail/${m.id}`,
+    });
+    const reply = (out: ReturnType<FakeCalendar['run']>, status = 200) =>
+      out instanceof Response ? out : json(status, status === 202 ? null : out.body);
+    if (method === 'POST') {
+      const id = /\/messages\/([^/]+)\/reply$/u.exec(url.pathname)?.[1];
+      if (id && !this.mails.some((m) => m.id === id))
+        return json(404, { error: { code: 'ErrorItemNotFound' } });
+      return reply(
+        this.run(id ? 'reply' : 'send', { id, ...JSON.parse(body ?? '{}') }, () => null),
+        202,
+      );
+    }
+    const one = /\/messages\/([^/]+)(\/attachments)?$/u.exec(url.pathname);
+    if (one) {
+      const mail = this.mails.find((m) => m.id === one[1]);
+      if (!mail) return json(404, { error: { code: 'ErrorItemNotFound' } });
+      if (one[2])
+        return reply(
+          this.run('attachments', { id: mail.id }, () => ({
+            value: (mail.attachments ?? []).map((name) => ({ name })),
+          })),
+        );
+      return reply(
+        this.run('mail', { id: mail.id }, () => ({
+          ...show(mail),
+          replyTo: people(mail.replyTo),
+          body: { contentType: 'text', content: mail.text },
+        })),
+      );
+    }
+    const folder = /\/mailFolders\/([^/]+)\//u.exec(url.pathname)?.[1];
+    const query = Object.fromEntries(url.searchParams);
+    const filter = query.$filter ?? '';
+    // Microsoft refuses words together with a filter or an order.
+    if (query.$search && (filter || query.$orderby))
+      return json(400, { error: { code: 'SearchWithFilter' } });
+    const wanted = (query.$search ?? '').replaceAll('"', '').split(' ').filter(Boolean);
+    const [ge, lt] = ['ge', 'lt'].map(
+      (op) => new RegExp(`receivedDateTime ${op} (\\S+)`, 'u').exec(filter)?.[1],
+    );
+    return reply(
+      this.run('mails', query, () => ({
+        value: this.mails
+          .filter((m) => !folder || (m.folder ?? 'inbox') === folder)
+          .filter(
+            (m) => (!ge || Date.parse(m.at) >= Date.parse(ge)) && (!lt || Date.parse(m.at) < Date.parse(lt)),
+          )
+          .filter((m) => !filter.includes('isRead eq false') || !m.read)
+          .filter((m) =>
+            wanted.every((w) =>
+              w.startsWith('from:')
+                ? m.from.includes(w.slice(5))
+                : `${m.subject} ${m.text}`.toLowerCase().includes(w),
+            ),
+          )
+          .sort((a, b) => b.at.localeCompare(a.at))
+          .slice(0, Number(query.$top))
+          .map(show),
+      })),
+    );
+  }
+
   graph(url: URL, method: string, body: string | null): Response {
     const download = /\/download\/([^/]+)$/u.exec(url.pathname);
     if (download) {
@@ -164,6 +263,7 @@ export class FakeCalendar {
       return new Response(Buffer.from(file?.bytes ?? []));
     }
     if (url.pathname.includes('/me/drive/')) return this.oneDrive(url);
+    if (/\/me\/(sendMail|messages|mailFolders)/u.test(url.pathname)) return this.outlook(url, method, body);
     const show = (e: FakeEvent) => {
       const at = (v: string) => ({
         dateTime: `${v.length === 10 ? `${v}T00:00:00` : v}.0000000`,

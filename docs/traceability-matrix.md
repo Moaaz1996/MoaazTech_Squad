@@ -370,8 +370,8 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-169 (CR-025, App links) | RULE-153, EC-297, EC-298, EC-299, EC-300, EC-303 | UC-049 | US-150 | API-257..API-268 | ADR-049 | — | TC-529 | Not run | | CR-025, CR-035 |
-| BR-054 | FR-170 (CR-025, App links) | RULE-152, RULE-156, EC-296, EC-305 | UC-048 | US-151 | API-257..API-268 | ADR-049 | — | TC-530, TC-532 | Not run | | CR-025, CR-035 |
-| BR-054 | FR-171 (CR-025, App links) | RULE-153, RULE-156, EC-296, EC-297, EC-298, EC-300, EC-304 | UC-049 | US-152 | API-257..API-268 | ADR-049 | — | TC-531, TC-532 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-170 (CR-025, App links) | RULE-152, RULE-156, EC-296, EC-305 | UC-048 | US-151 | API-257..API-268 | ADR-049 | — | TC-530, TC-532 | Pass (local, test double) | | CR-025, CR-035 |
+| BR-054 | FR-171 (CR-025, App links) | RULE-153, RULE-156, EC-296, EC-297, EC-298, EC-300, EC-304 | UC-049 | US-152 | API-257..API-268 | ADR-049 | — | TC-531, TC-532 | Pass (local, test double) | | CR-025, CR-035 |
 | BR-054 | FR-172 (CR-025, App links) | RULE-154, RULE-155, RULE-116, RULE-117, EC-302, EC-306 | UC-048 | US-153 | API-257..API-268 | ADR-049 | — | TC-533, TC-534 | Not run | | CR-025, CR-035 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
@@ -712,11 +712,11 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-149 | Connect an own app (CR-025) | FR-166 | TC-525, TC-526 | Not run |
 | RULE-150 | Files from OneDrive and Google Drive (CR-025) | FR-167 | TC-527 | Not run |
 | RULE-151 | Read calendars (CR-025) | FR-168, FR-169 | TC-528 | Not run |
-| RULE-152 | Read mail only when asked (CR-025) | FR-170 | TC-530 | Not run |
-| RULE-153 | Nothing is sent or changed without Confirm (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Not run |
+| RULE-152 | Read mail only when asked (CR-025) | FR-170 | TC-530 | Pass (local, test double) |
+| RULE-153 | Nothing is sent or changed without Confirm (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Pass (local, test double) |
 | RULE-154 | App links by plan (CR-025) | FR-172 | TC-533, TC-534 | Not run |
 | RULE-155 | Order, and each app opens only when approved (CR-025) | FR-166, FR-172 | TC-525, TC-533 | Not run |
-| RULE-156 | Content of connected apps is protected (CR-025) | FR-166, FR-170, FR-171 | TC-526, TC-532 | Not run |
+| RULE-156 | Content of connected apps is protected (CR-025) | FR-166, FR-170, FR-171 | TC-526, TC-532 | Pass (local, test double) |
 | RULE-157 | The team owner divides the plan's limits (CR-026) | FR-173 | TC-535, TC-536 | Passed (C3, C8, local) |
 | RULE-158 | Everybody has an own knowledge base for each agent (CR-026) | FR-174 | TC-538, TC-539 | Pass (C3, local) |
 | RULE-159 | Prices of a plan for a month and a year, in US dollars (CR-027) | FR-176 | TC-541, TC-543 | Pass (C3, local) |
@@ -861,16 +861,16 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-293 | Picked file cannot be used (CR-025) | FR-167 | TC-527 | Not run |
 | EC-294 | Name taken or storage full (CR-025) | FR-167 | TC-527 | Not run |
 | EC-295 | Original deleted before "Get newest version" (CR-025) | FR-167 | TC-527 | Not run |
-| EC-296 | Hidden instructions in connected content (CR-025) | FR-170, FR-171 | TC-532 | Not run |
-| EC-297 | Confirm pressed twice (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Not run |
-| EC-298 | No clear answer after Confirm (CR-025) | FR-169, FR-171 | TC-531 | Not run |
+| EC-296 | Hidden instructions in connected content (CR-025) | FR-170, FR-171 | TC-532 | Pass (local, test double) |
+| EC-297 | Confirm pressed twice (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Pass (local, test double) |
+| EC-298 | No clear answer after Confirm (CR-025) | FR-169, FR-171 | TC-531 | Pass (local, test double) |
 | EC-299 | Event changed elsewhere (CR-025) | FR-169 | TC-529 | Not run |
-| EC-300 | Card no longer valid (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Not run |
+| EC-300 | Card no longer valid (CR-025) | FR-169, FR-171 | TC-529, TC-531 | Pass (local, test double) |
 | EC-301 | Person leaves or deletes the account (CR-025) | FR-166 | TC-526 | Not run |
 | EC-302 | Plan without mail (CR-025) | FR-172 | TC-533 | Not run |
 | EC-303 | All-day and repeated events, time zones (CR-025) | FR-168, FR-169 | TC-528, TC-529 | Not run |
-| EC-304 | New recipient (CR-025) | FR-171 | TC-531, TC-532 | Not run |
-| EC-305 | Provider not reachable (CR-025) | FR-168, FR-170 | TC-528, TC-530 | Not run |
+| EC-304 | New recipient (CR-025) | FR-171 | TC-531, TC-532 | Pass (local, test double) |
+| EC-305 | Provider not reachable (CR-025) | FR-168, FR-170 | TC-528, TC-530 | Pass (local, test double) |
 | EC-306 | Switched off for the team (CR-025) | FR-172 | TC-534 | Not run |
 | EC-307 | Parts above the team's total (CR-026) | FR-173 | TC-535 | Pass (C3, local) |
 | EC-308 | Equal parts get smaller than the use (CR-026) | FR-173 | TC-535 | Pass (C3, local) |

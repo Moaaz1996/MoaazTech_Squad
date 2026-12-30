@@ -6882,7 +6882,7 @@ paths:
       x-rules: [RULE-153]
       x-rate-limit: 300/min per session (default)
       x-idempotent: false
-      description: 'CR-035 (ADR-049). Times are local times of the person. `version` is the card that the person sees; another one is `409 CONFLICT`. A cancellation has only `scope`.'
+      description: 'CR-035 (ADR-049). Times are local times of the person. `version` is the card that the person sees; another one is `409 CONFLICT`. A cancellation has only `scope`. A mail has `to`, `cc`, `subject` (not for a reply) and `text`.'
       parameters:
       - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -6976,7 +6976,7 @@ paths:
       x-rules: [RULE-153]
       x-rate-limit: 300/min per session (default)
       x-idempotent: true
-      description: 'CR-035 (ADR-049, SEC-104). The plan, the switches, the connection, the time and the event itself are checked again. The card is done once, also after two presses (EC-297); an answer that never came makes it `unclear` and it is not sent again (EC-298). An event that was changed elsewhere makes it `changed` (EC-299). `503`: it is certain that nothing happened, the card stays open.'
+      description: 'CR-035 (ADR-049, SEC-104). The plan, the switches, the connection, the time and the event itself are checked again. The card is done once, also after two presses (EC-297); an answer that never came makes it `unclear` and it is not sent again (EC-298). An event that was changed elsewhere makes it `changed` (EC-299). `503`: it is certain that nothing happened, the card stays open. A mail or a reply (US-152) is sent from the own mailbox; at most 20 in 24 hours, then `429` and the card stays open.'
       parameters:
       - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -7012,6 +7012,11 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
           description: 'Problem details. Codes: CONFLICT, APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: MAIL_LIMIT_REACHED, RATE_LIMITED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -7893,7 +7898,7 @@ paths:
         explode: true
         schema:
           type: array
-          maxItems: 23
+          maxItems: 24
           items: {$ref: '#/components/schemas/ActivityEvent'}
       - name: from
         in: query
@@ -16067,7 +16072,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [web, kb, document, expertise]
+          enum: [web, kb, document, expertise, mail]
         title: {type: string}
         url:
           type: [string, 'null']
@@ -16994,12 +16999,12 @@ components:
         guests: {type: array, items: {type: string}}
     AppAction:
       type: object
-      required: [id, messageId, kind, state, version, expiresAt, provider, address, timeZone, scope, repeats, gone, event, before]
-      description: 'CR-035 (RULE-153): a card under an answer'
+      required: [id, messageId, kind, state, version, expiresAt, provider, address, timeZone, scope, repeats, gone, event, before, mail]
+      description: 'CR-035 (RULE-153): a card under an answer. An event has `event`, a mail or a reply has `mail`'
       properties:
         id: {type: string, format: uuid}
         messageId: {type: string, format: uuid}
-        kind: {type: string, enum: [event_create, event_update, event_cancel]}
+        kind: {type: string, enum: [event_create, event_update, event_cancel, mail, reply]}
         state: {type: string, enum: [open, sending, done, failed, unclear, changed, discarded, expired]}
         version: {type: integer, minimum: 1}
         expiresAt: {type: string, format: date-time}
@@ -17008,7 +17013,7 @@ components:
         timeZone: {type: string}
         scope: {type: string, enum: [one, all]}
         repeats: {type: boolean}
-        gone: {type: boolean, description: The event is not in the calendar any more}
+        gone: {type: boolean, description: 'The event, or the mail that is answered, is not there any more'}
         event:
           description: The event as it will be; null 30 days after the card ended
           oneOf:
@@ -17019,6 +17024,36 @@ components:
           oneOf:
           - {$ref: '#/components/schemas/AppEvent'}
           - {type: 'null'}
+        mail:
+          description: The mail as it will be sent; null 30 days after the card ended
+          oneOf:
+          - {$ref: '#/components/schemas/AppMail'}
+          - {type: 'null'}
+    AppMail:
+      type: object
+      required: [to, cc, subject, text, answers]
+      description: 'CR-035 (US-152, RULE-153): at most 10 recipients together, no attachments'
+      properties:
+        to: {type: array, items: {$ref: '#/components/schemas/AppMailRecipient'}}
+        cc: {type: array, items: {$ref: '#/components/schemas/AppMailRecipient'}}
+        subject: {type: string}
+        text: {type: string}
+        answers:
+          description: The mail that is answered; null for a new mail
+          oneOf:
+          - type: object
+            required: [from, subject, at]
+            properties:
+              from: {type: [string, 'null']}
+              subject: {type: string}
+              at: {type: string, description: Local time of the person}
+          - {type: 'null'}
+    AppMailRecipient:
+      type: object
+      required: [address, isNew]
+      properties:
+        address: {type: string}
+        isNew: {type: boolean, description: 'EC-304: this person has not confirmed a mail to this address before (only on an open card)'}
     AppActionList:
       type: object
       required: [items]
@@ -17038,6 +17073,10 @@ components:
         location: {type: [string, 'null'], maxLength: 300}
         description: {type: [string, 'null'], maxLength: 4000}
         guests: {type: array, maxItems: 20, items: {type: string, maxLength: 254}}
+        to: {type: array, maxItems: 10, items: {type: string, maxLength: 254}}
+        cc: {type: array, maxItems: 10, items: {type: string, maxLength: 254}}
+        subject: {type: string, maxLength: 200}
+        text: {type: string, maxLength: 5000}
     AppActionConfirm:
       type: object
       required: [version]
@@ -17415,7 +17454,7 @@ components:
           type: string
           enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
             export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset, mfa_backup_code_used,
-            mfa_backup_codes_created, app_connected, app_disconnected, app_event_changed]
+            mfa_backup_codes_created, app_connected, app_disconnected, app_event_changed, app_mail_sent]
           description: '`agent_deleted` added by CR-005 (DEV-23, DEV-95); `export_cancelled` added by CR-016 (API-116, RULE-086); `mfa_disabled` added by CR-017 slice B2 (RULE-091: the switch off and the EC-118/EC-119 repair); `password_changed` and `password_reset` added by CR-017 slice B3 (RULE-092, RULE-095); `mfa_backup_code_used` and `mfa_backup_codes_created` added by CR-020 revision 3c (RULE-136)'
         createdAt: {type: string, format: date-time}
         ipHash:
@@ -17433,7 +17472,7 @@ components:
       description: CR-012. The event kinds of `ActivityLogEntry.event`, for the API-105 filter
       enum: [sign_in, sign_in_failed, lockout, mfa_enrolled, mfa_disabled, sign_out, key_added, key_removed, channel_linked, channel_unlinked, export_requested, export_downloaded,
         export_cancelled, delete_everything, settings_changed, agent_deleted, password_changed, password_reset, mfa_backup_code_used,
-        mfa_backup_codes_created, app_connected, app_disconnected, app_event_changed]
+        mfa_backup_codes_created, app_connected, app_disconnected, app_event_changed, app_mail_sent]
     BulkRestoreRequest:
       type: object
       required: [items]
@@ -18427,6 +18466,7 @@ components:
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023'}
         prices: {$ref: '#/components/schemas/PlanPrices'}
         filesAndCalendars: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected apps for files and calendars'}
+        mail: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected mail'}
         discount:
           oneOf:
           - {$ref: '#/components/schemas/PlanDiscount'}
@@ -18464,6 +18504,7 @@ components:
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents'}
         filesAndCalendars: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected apps for files and calendars'}
+        mail: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected mail'}
         prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: only for `kind = paid`'}
         discount: {$ref: '#/components/schemas/PlanDiscount', description: 'CR-027: only for `kind = paid`'}
     PlanPatch:
@@ -18478,6 +18519,7 @@ components:
         limits: {$ref: '#/components/schemas/PlanLimits'}
         agents: {$ref: '#/components/schemas/PlanAgents', description: 'CR-023: replaces the whole list'}
         filesAndCalendars: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected apps for files and calendars'}
+        mail: {type: boolean, description: 'CR-035 (RULE-154): the plan includes connected mail'}
         prices: {$ref: '#/components/schemas/PlanPrices', description: 'CR-027: a period that is left out keeps its price'}
         discount:
           description: 'CR-027: takes the place of the one there is; null ends it'
@@ -18951,7 +18993,7 @@ components:
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, description: 'CR-031 (RULE-162): the contact address on the landing page; null: none'}
         teamsChannel: {type: boolean, description: 'CR-036 (RULE-173): customers can use Microsoft Teams'}
-        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_files, microsoft_calendar, google_files, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
+        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_files, microsoft_calendar, microsoft_mail, google_files, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
     DailySummarySettings:
       type: object
       required: [enabled, time, topics, language]
@@ -18977,7 +19019,7 @@ components:
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, maxLength: 254, description: 'CR-031: null takes the address away'}
         teamsChannel: {type: boolean, description: 'CR-036: customers see Teams only when our app is registered at Microsoft too'}
-        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_files, microsoft_calendar, google_files, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
+        openApps: {type: array, uniqueItems: true, items: {type: string, enum: [microsoft_files, microsoft_calendar, microsoft_mail, google_files, google_calendar]}, description: 'CR-035 (RULE-155, API-267): the apps that customers can connect'}
         reason: {type: string, minLength: 1, maxLength: 500, description: 'Needed for everything but `contactEmail`, `teamsChannel` and `openApps` (RULE-117)'}
     SubscriptionSummary:
       type: object

@@ -71,6 +71,7 @@ Last updated: 2026-12-25 (CR-026 build 1: team limits migration applied)
 - `20270120000000_wave_c_more_themes.sql` (CR-034, PR #155) was applied to staging on 2026-12-30 (12:07 UTC, stored version `20261230120723`) through the Supabase connector with the owner's approval, **before** PR #155 was merged. Verified: all columns and constraints of the schema `public` equal the PostgreSQL 16 rehearsal, both checks are validated.
 - `20270121000000_wave_c_teams_channel.sql` (CR-036, PR #156) was applied to staging on 2026-12-30 (12:49 UTC, stored version `20261230124924`) through the Supabase connector with the owner's approval, **before** PR #156 was merged. Verified: all columns and constraints, the policies, the eight functions with their rights and the view of the settings equal the PostgreSQL 16 rehearsal. The channel is closed.
 - `20270122000000_wave_c_app_links.sql` (CR-035 step 1a, PR #157) was applied to staging on 2026-12-30 (13:25 UTC, stored version `20261230132518`) through the Supabase connector with the owner's approval, **before** PR #157 was merged. Verified: all columns, constraints, policies and triggers, the new indexes, the nine functions and four views equal the PostgreSQL 16 rehearsal (the two new tables also carry Supabase's own default right for `service_role`). Every app is closed; the paid plan and the internal plan include files and calendars.
+- `20270123000000_wave_c_app_files.sql` (CR-035 step 1b, PR #158) was applied to staging on 2026-12-30 (15:40 UTC, stored version `20261230154031`) through the Supabase connector with the owner's approval, **before** PR #158 was merged. Verified: all columns, constraints, policies, triggers and the new function with its rights equal the PostgreSQL 16 rehearsal (the new public table also carries Supabase's own default right for `service_role`). Every app is still closed.
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
 
@@ -157,13 +158,13 @@ merge (names only, never values in chat or in the repo):
 2. Vercel environment variables (Production, as Secret): `TEAMS_APP_ID`, `TEAMS_APP_SECRET`, `TEAMS_TENANT_ID`; then deploy.
 3. Admin portal → Settings → Channels: switch on "Microsoft Teams for customers". Test with one company account before customers use it (R-55).
 
-**Connected calendars and files (CR-035), later and optional.** Until these steps are done no customer sees an app.
+**Connected calendars, files and Outlook mail (CR-035), later and optional.** Until these steps are done no customer sees an app.
 1. Google Cloud: a project with an OAuth client (web), return address `https://<APP_HOST>/api/v1/apps/google/callback`, rights `calendar.events` and `drive.file`; the Calendar and Drive services for AI agents and the Picker on.
    Up to 100 named test persons work before Google's check; for all customers that check is needed.
-2. Microsoft Entra: an app registration (any organization and personal accounts), return address `https://<APP_HOST>/api/v1/apps/microsoft/callback`, rights `Calendars.ReadWrite` and `Files.Read`
-   (delegated). Company users need their administrator's yes (EC-290).
+2. Microsoft Entra: an app registration (any organization and personal accounts), return address `https://<APP_HOST>/api/v1/apps/microsoft/callback`, rights `Calendars.ReadWrite`, `Files.Read`, and for mail
+   `Mail.Read` and `Mail.Send` (delegated). Company users need their administrator's yes (EC-290).
 3. Vercel environment variables (Production, as Secret): `GOOGLE_APPS_CLIENT_ID`, `GOOGLE_APPS_CLIENT_SECRET`, `MICROSOFT_APPS_CLIENT_ID`, `MICROSOFT_APPS_CLIENT_SECRET`; then deploy.
-4. Admin portal → Settings → Apps: switch the app on. Test with the own account before customers use it (R-54).
+4. Admin portal → Settings → Apps: switch the app on. For mail also: Plans → the plan → "Connected apps: mail". Test with the own account before customers use it (R-54).
 
 ## 3. Settings in place (names only)
 | Where | Names |

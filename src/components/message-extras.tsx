@@ -17,6 +17,13 @@ import { Icon } from './ui/icons';
 import { useAppPath } from './use-app-path';
 
 /** "Sources used" under an answer (FR-021, RULE-014): KB items, documents and web pages with access dates. */
+const SOURCE_NAMES = {
+  web: 'sourceWeb',
+  kb: 'sourceKb',
+  document: 'sourceDocument',
+  mail: 'sourceMail',
+} as const;
+
 export function SourcesList({ citations }: { citations: CitationView[] }) {
   const t = useTranslations('chat');
   const format = useFormatter();
@@ -42,15 +49,20 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
               </li>
             );
           }
-          const label = c.kind === 'web' ? `W${++web}` : c.kind === 'kb' ? `KB${++kb}` : `D${++doc}`;
+          const label = {
+            web: () => `W${++web}`,
+            kb: () => `KB${++kb}`,
+            document: () => `D${++doc}`,
+            mail: () => c.title.split(' ', 1).join(''),
+          }[c.kind]();
+          // A mail keeps the number that the answer gave it; it stands before the subject.
+          const title = c.kind === 'mail' ? c.title.slice(label.length + 1) || t('noSubject') : c.title;
           return (
             <li key={i} className="flex flex-wrap items-baseline gap-1 text-mute">
               <bdi dir="ltr" className="font-mono">
                 [{label}]
               </bdi>
-              <span className="rounded-chip bg-surface px-1.5 font-medium">
-                {t(c.kind === 'web' ? 'sourceWeb' : c.kind === 'kb' ? 'sourceKb' : 'sourceDocument')}
-              </span>
+              <span className="rounded-chip bg-surface px-1.5 font-medium">{t(SOURCE_NAMES[c.kind])}</span>
               {c.url ? (
                 <a
                   href={c.url}
@@ -58,10 +70,10 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
                   rel="noreferrer noopener"
                   className="break-all text-accent underline"
                 >
-                  <bdi>{c.title}</bdi>
+                  <bdi>{title}</bdi>
                 </a>
               ) : (
-                <bdi className="break-all">{c.title}</bdi>
+                <bdi className="break-all">{title}</bdi>
               )}
               {c.accessedAt ? (
                 <span>

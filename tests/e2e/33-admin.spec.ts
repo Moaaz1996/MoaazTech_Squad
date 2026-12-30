@@ -386,6 +386,90 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
   await shared.close();
 });
 
+test('US-151 US-152 TC-531 a customer connects Outlook mail, corrects a prepared mail and sends it once', async ({
+  browser,
+}) => {
+  test.setTimeout(60_000);
+  const shared = await signedInContext(browser);
+  const page = await shared.newPage();
+  await openItem(en.admin.nav.settings);
+  await staff.getByRole('link', { name: en.admin.settings.tabApps, exact: true }).click();
+  const toggle = staff.getByRole('switch', { name: en.admin.settings.app_microsoft_mail });
+  await toggle.click();
+  await expect(toggle).toBeChecked();
+  await page.goto('/en/settings/apps');
+  const row = page.getByTestId('apps').getByRole('listitem').filter({ hasText: en.apps.app_microsoft_mail });
+  await expect(row).toContainText(en.apps.reason_not_in_plan); // off in every plan until the owner switches it on
+  await page.request.post(`${upstreamOrigin}/__test/mail-plan`, { data: { on: true } });
+  await page.reload();
+  await page.getByRole('button', { name: `${en.apps.connect}: ${en.apps.app_microsoft_mail}` }).click();
+  await expect(page.getByTestId('app-notice')).toContainText(en.apps.notice_mail_send);
+  await page.getByLabel(en.apps.agree).check();
+  await expectNoSeriousA11yViolations(page);
+  await page.getByRole('button', { name: en.apps.goOn, exact: true }).click();
+  const confirm = page.getByTestId('app-reauth');
+  await confirm.locator('input[name=password]').fill(E2E.ownerPassword);
+  await confirmWithApp(confirm, page);
+  await expect(page.getByText(fill(en.apps.result_connected, { provider: 'Microsoft' }))).toBeVisible();
+
+  await page.goto('/en/chat');
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  await page.getByTestId('composer').fill('@Coordinator please answer Sara that Sunday works');
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await expect(page.getByTestId('agent-message').last()).toHaveAttribute('data-status', 'complete');
+  const added = await page.request.post(`${upstreamOrigin}/__test/app-card`, {
+    data: {
+      threadId: page.url().split('/').at(-1),
+      kind: 'mail',
+      payload: {
+        mail: { to: ['sara@example.test'], cc: [], subject: 'Sunday', text: 'Dear Sara,\n\nSunday works.' },
+      },
+      before: null,
+    },
+  });
+  expect(added.status()).toBe(201);
+  await page.reload();
+  const card = page.getByTestId('app-card');
+  await expect(card).toContainText('sara@example.test');
+  await expect(card).toContainText(en.appCards.newRecipient);
+  await expectNoSeriousA11yViolations(page);
+  await card.getByRole('button', { name: en.appCards.edit, exact: true }).click();
+  await card.getByLabel(en.appCards.text, { exact: true }).fill('Dear Sara,\n\nSunday at ten works.');
+  await expectNoSeriousA11yViolations(page);
+  await card.getByRole('button', { name: en.appCards.save, exact: true }).click();
+  await expect(card).toContainText('Sunday at ten works.');
+  const sent = async () =>
+    (await (await page.request.post(`${upstreamOrigin}/__test/mail-plan`, { data: {} })).json()) as {
+      sent: unknown[];
+    };
+  expect((await sent()).sent).toHaveLength(0);
+  await card.getByRole('button', { name: en.appCards.send, exact: true }).click();
+  await expect(card).toHaveAttribute('data-state', 'done');
+  await expect(card).toContainText(en.appCards.state_sent);
+  const after = await sent();
+  expect(after.sent).toHaveLength(1);
+  expect(JSON.stringify(after.sent)).toContain('Sunday at ten works.');
+
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto(page.url().replace('/en/', '/ar/'));
+  await expect(page.getByTestId('app-card')).toContainText(ar.appCards.state_sent);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await page.goto('/ar/settings/apps');
+  await page
+    .getByTestId('app-connections')
+    .getByRole('button', { name: ar.apps.disconnect, exact: true })
+    .click();
+  await page.locator('dialog[open]').getByRole('button', { name: ar.apps.disconnect, exact: true }).click();
+  await expect(page.getByText(ar.apps.mineEmpty)).toBeVisible();
+  await page.request.post(`${upstreamOrigin}/__test/mail-plan`, { data: { on: false } });
+  await toggle.click(); // the later specs start without apps
+  await expect(toggle).not.toBeChecked();
+  await shared.close();
+});
+
 test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge; ending Google removes its copies', async ({
   browser,
 }) => {

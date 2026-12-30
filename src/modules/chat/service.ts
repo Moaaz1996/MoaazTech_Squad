@@ -43,7 +43,7 @@ export interface Thread {
 
 /** API Citation (RULE-014, FR-021). */
 export interface Citation {
-  kind: 'web' | 'kb' | 'document' | 'expertise';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
   title: string;
   url: string | null;
   accessedAt: string | null;

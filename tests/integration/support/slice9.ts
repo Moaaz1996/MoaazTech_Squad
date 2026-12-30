@@ -295,6 +295,10 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a, app.owner.userId, appSecret],
   );
   await db.query(
+    `insert into public.app_recipient (account_id, owner_user_id, address_hash) values ($1, $2, repeat('a', 64))`,
+    [a, app.owner.userId],
+  );
+  await db.query(
     `insert into public.message_document (account_id, message_id, document_id) values ($1, $2, $3)`,
     [a, owned!.id, docId],
   );

@@ -2307,7 +2307,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 (EC-355). A group gets one fixed sentence (EC-354). `403` or `404` from Teams marks the link as blocked (`blocked` in API-097) until a message gets through (EC-352).
 The switch is `teamsChannel` in API-226 and API-227.
 
-#### API-257..API-261, API-265..API-268 — Connected calendars (CR-035, ADR-049)
+#### API-257..API-261, API-265..API-268 — Connected calendars and mail (CR-035, ADR-049)
 
 | API | Call | What it does |
 |---|---|---|
@@ -2316,7 +2316,7 @@ The switch is `teamsChannel` in API-226 and API-227.
 | API-259 | `GET /apps/{provider}/callback` | The browser comes back; always `303` to Settings, Connected apps with `result` |
 | API-260, API-261 | `PATCH`, `DELETE /apps/{id}` | Agents and Today; disconnect (also without a plan) |
 | API-265 | `GET /app-actions?threadId=`, `GET`, `PATCH`, `DELETE /app-actions/{actionId}` | Cards of a conversation; read, correct, discard one |
-| API-266 | `POST /app-actions/{actionId}/confirm` | The only call that changes a calendar. `version` is what the person saw |
+| API-266 | `POST /app-actions/{actionId}/confirm` | The only call that changes a calendar or sends a mail. `version` is what the person saw |
 | API-267 | `PATCH /admin/settings` with `openApps` | The platform owner opens and closes apps |
 | API-268 | `PATCH /account/apps` | Owner or admin: connected apps of the team on or off |
 
@@ -2329,11 +2329,15 @@ The switch is `teamsChannel` in API-226 and API-227.
 | API-263 | `POST /apps/{id}/files/import` | Copies one file to the knowledge or to a conversation. `202` like an upload, `200` when the same content is there, `409` `DOCUMENT_NAME_EXISTS` or `APP_FILE_NOT_FOUND` |
 | API-264 | `POST /documents/{documentId}/refresh` | Newest version of a copy; `200` when nothing changed |
 
+**Outlook mail (step 2, US-151, US-152):** no new call. `GET /apps` offers `microsoft` with `mail`; a card has the kind `mail` or `reply` and the field `mail` (recipients with
+`isNew`, subject, text, the mail that is answered); `PATCH` takes `to`, `cc`, `subject` (not for a reply), `text`. A source of an answer can have the kind `mail` (title: number and subject).
+The agents reach the mailbox only inside an answer to a message from the web app.
+
 In the code and in `openapi.yaml` `{provider}` and `{id}` are the same path parameter `id`.
 
 **States of a card:** `open` → `sending` → `done`, `failed` (refused), `unclear` (no answer; never sent again, EC-298) or `changed` (the event is different now, nothing
 was sent, EC-299); `discarded`; `expired` after 24 hours. **Codes:** `APP_LINK_UNAVAILABLE` (409: plan, team or platform), `APP_RECONNECT_NEEDED` (409),
-`CONFLICT` (another version of the card), `SERVICE_UNAVAILABLE` (nothing happened, press again).
+`CONFLICT` (another version of the card), `MAIL_LIMIT_REACHED` (429: 20 mails in 24 hours, the card stays open), `SERVICE_UNAVAILABLE` (nothing happened, press again).
 
 #### API-101 — Email provider event webhook (bounces, complaints) — `POST /webhooks/email`
 

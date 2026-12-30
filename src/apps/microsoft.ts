@@ -10,6 +10,8 @@ import {
   type EventChange,
   type EventDraft,
   type FolderEntry,
+  type MailApi,
+  type MailHead,
   type PickedFile,
   type ProviderConfig,
 } from '@/modules/apps';
@@ -55,6 +57,63 @@ const itemSchema = z.looseObject({
 const MAX_ENTRIES = 200;
 const FIELDS =
   'id,changeKey,subject,bodyPreview,start,end,isAllDay,isCancelled,isOrganizer,showAs,responseStatus,seriesMasterId,location,attendees';
+
+const person = z.looseObject({
+  emailAddress: z.looseObject({ address: z.string().nullish(), name: z.string().nullish() }),
+});
+const people = z.array(person).default([]);
+const mailSchema = z.looseObject({
+  id: z.string().min(1).max(1_000),
+  subject: z.string().nullish(),
+  from: person.nullish(),
+  toRecipients: people,
+  ccRecipients: people,
+  replyTo: people,
+  receivedDateTime: z.string(),
+  isRead: z.boolean().default(true),
+  isDraft: z.boolean().default(false),
+  hasAttachments: z.boolean().default(false),
+  bodyPreview: z.string().nullish(),
+  webLink: z.string().nullish(),
+  body: z.looseObject({ content: z.string().nullish() }).nullish(),
+});
+const MAIL_FIELDS =
+  'id,subject,from,toRecipients,ccRecipients,receivedDateTime,isRead,isDraft,hasAttachments,bodyPreview,webLink';
+/** Looked at for one search; the filters that Microsoft cannot combine with words are applied here. */
+const SEARCHED_MAILS = 100;
+
+const toPeople = (list: z.output<typeof people>) =>
+  list.flatMap(({ emailAddress: a }) => (a.address ? [{ email: a.address, name: a.name || null }] : []));
+
+function toMail(raw: unknown): { head: MailHead; raw: z.output<typeof mailSchema> } | null {
+  const { success, data: m } = mailSchema.safeParse(raw);
+  if (!success || m.isDraft || Number.isNaN(Date.parse(m.receivedDateTime))) return null;
+  return {
+    raw: m,
+    head: {
+      id: m.id,
+      subject: m.subject ?? '',
+      from: toPeople(m.from ? [m.from] : [])[0] ?? null,
+      to: toPeople(m.toRecipients),
+      cc: toPeople(m.ccRecipients),
+      at: new Date(m.receivedDateTime).toISOString(),
+      unread: !m.isRead,
+      hasAttachments: m.hasAttachments,
+      preview: m.bodyPreview ?? '',
+      link: m.webLink?.startsWith('https://') ? m.webLink : null,
+    },
+  };
+}
+
+/** Words for the search of Outlook: letters, digits and the signs of an address, so no operator or field name of its language gets in. */
+const words = (value: string) =>
+  value
+    .toLowerCase()
+    .replace(/[^\p{L}\p{M}\p{N}@._ -]+/gu, ' ')
+    .replace(/(^|\s)[-.]+/gu, '$1')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .slice(0, 200);
 
 /** Asked for in UTC, without a "Z". An all-day event is at midnight of its own date. */
 const instant = (value: string, allDay: boolean) =>
@@ -163,8 +222,8 @@ export class MicrosoftApps implements AppProvider {
   /** Microsoft has no way to withdraw one app from here; the page links to the person's own page. */
   async revoke(): Promise<void> {}
 
-  private call(token: string, path: string, init: { method?: string; body?: unknown } = {}) {
-    const { method = 'GET', body } = init;
+  private call(token: string, path: string, init: { method?: string; body?: unknown; prefer?: string } = {}) {
+    const { method = 'GET', body, prefer = 'outlook.timezone="UTC"' } = init;
     return apiRequest(
       this.config,
       `${this.graph}${path}`,
@@ -173,7 +232,7 @@ export class MicrosoftApps implements AppProvider {
         headers: {
           authorization: `Bearer ${token}`,
           accept: 'application/json',
-          prefer: 'outlook.timezone="UTC"',
+          prefer,
           ...(body === undefined ? {} : { 'content-type': 'application/json' }),
         },
         ...(body === undefined ? {} : { body: JSON.stringify(body) }),
@@ -223,6 +282,85 @@ export class MicrosoftApps implements AppProvider {
     if (event.guests.length > 0) await this.call(token, `${path}/cancel`, { method: 'POST', body: {} });
     else await this.call(token, path, { method: 'DELETE' });
   }
+
+  /** Ids that stay the same when the person moves a mail; the text without HTML. Reading does not mark a mail as read. */
+  private mailCall(token: string, path: string, body?: unknown) {
+    return this.call(token, path, {
+      ...(body === undefined ? {} : { method: 'POST', body }),
+      prefer: 'IdType="ImmutableId", outlook.body-content-type="text"',
+    });
+  }
+
+  /** RULE-152, RULE-153: three calls. There is none that marks, moves or deletes a mail, and none for a rule or a draft. */
+  readonly mail: MailApi = {
+    search: async (token, query, max) => {
+      const folder = { inbox: 'mailFolders/inbox/', sent: 'mailFolders/sentitems/', all: '' }[query.folder];
+      const params = new URLSearchParams({ $select: MAIL_FIELDS, $top: String(SEARCHED_MAILS) });
+      const text = words(query.text ?? '');
+      const from = words(query.from ?? '');
+      const search = [...(from ? from.split(' ').map((w) => `from:${w}`) : []), ...(text ? [text] : [])].join(
+        ' ',
+      );
+      if (search) params.set('$search', `"${search}"`);
+      else {
+        // The field of the order must come first in the filter.
+        const after = (query.after ?? new Date(0)).toISOString();
+        const filter = [
+          `receivedDateTime ge ${after}`,
+          ...(query.before ? [`receivedDateTime lt ${query.before.toISOString()}`] : []),
+          ...(query.unread ? ['isRead eq false'] : []),
+        ];
+        params.set('$filter', filter.join(' and '));
+        params.set('$orderby', 'receivedDateTime desc');
+      }
+      const { body } = await this.mailCall(token, `/me/${folder}messages?${params.toString()}`);
+      const list = listSchema.safeParse(body);
+      if (!list.success) throw new AppProviderError('unavailable');
+      const mails = list.data.value.flatMap((raw) => {
+        const mail = toMail(raw)?.head;
+        if (!mail || (query.unread && !mail.unread)) return [];
+        const at = new Date(mail.at);
+        return (query.after && at < query.after) || (query.before && at >= query.before) ? [] : [mail];
+      });
+      mails.sort((a, b) => b.at.localeCompare(a.at));
+      return { mails: mails.slice(0, max), more: mails.length > max || '@odata.nextLink' in list.data };
+    },
+    read: async (token, id) => {
+      const path = `/me/messages/${encodeURIComponent(id)}`;
+      const { body } = await this.mailCall(token, `${path}?$select=${MAIL_FIELDS},replyTo,body`);
+      const mail = toMail(body);
+      if (!mail) throw new AppProviderError('not_found');
+      const { head, raw } = mail;
+      const files = head.hasAttachments
+        ? listSchema.safeParse((await this.mailCall(token, `${path}/attachments?$select=name`)).body).data
+        : null;
+      const replyTo = toPeople(raw.replyTo);
+      return {
+        ...head,
+        text: raw.body?.content ?? '',
+        replyTo: replyTo.length > 0 ? replyTo : head.from ? [head.from] : [],
+        attachments: (files?.value ?? []).flatMap((f) => {
+          const name = (f as { name?: unknown } | null)?.name;
+          return typeof name === 'string' ? [name] : [];
+        }),
+      };
+    },
+    send: async (token, mail, replyTo) => {
+      const to = (list: string[]) => list.map((address) => ({ emailAddress: { address } }));
+      // A reply gets a body of its own instead of a comment: the older mails below it would not be on the card.
+      const message = {
+        ...(replyTo === null ? { subject: mail.subject } : {}),
+        body: { contentType: 'text', content: mail.text },
+        toRecipients: to(mail.to),
+        ccRecipients: to(mail.cc),
+      };
+      await this.mailCall(
+        token,
+        replyTo === null ? '/me/sendMail' : `/me/messages/${encodeURIComponent(replyTo)}/reply`,
+        { message },
+      );
+    },
+  };
 
   windowUrl(): null {
     return null;

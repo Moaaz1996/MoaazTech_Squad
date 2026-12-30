@@ -47,11 +47,13 @@ export interface AppAgent {
   name: string;
   coordinator: boolean;
 }
+/** Files are chosen one by one by the person; agents read the rest. */
+const readByAgents = (part: Part) => part !== 'files';
 export type LinkOutcome = 'connected' | 'cancelled' | 'administrator' | 'missing' | 'failed';
 
 const TONE = { active: 'ok', reconnect: 'warn', paused: 'neutral' } as const;
 
-/** CR-035 (US-147, US-153; RULE-149, RULE-154): the person's own calendars, the agents that may read them, disconnect. */
+/** CR-035 (US-147, US-151, US-153; RULE-149, RULE-154): the person's own calendars, files and mail, the agents that may read them, disconnect. */
 export function AppLinks({
   initial,
   agents,
@@ -206,7 +208,14 @@ export function AppLinks({
                   <p className="mt-2 text-sm text-warn">{t('reconnectHelp')}</p>
                 ) : null}
                 {c.state === 'paused' ? <p className="mt-2 text-sm text-mute">{t('pausedHelp')}</p> : null}
-                {c.parts.includes('calendar') ? (
+                {c.state !== 'paused' &&
+                c.parts.includes('mail') &&
+                data.apps.some(
+                  (a) => a.provider === c.provider && a.part === 'mail' && a.reason === 'not_in_plan',
+                ) ? (
+                  <p className="mt-2 text-sm text-mute">{t('mailPlan')}</p>
+                ) : null}
+                {c.parts.some(readByAgents) ? (
                   <AgentChoice
                     agents={agents}
                     chosen={c.agentIds}
@@ -325,6 +334,8 @@ function ConnectForm({
   const [chosen, setChosen] = useState(agents.filter((a) => a.coordinator).map((a) => a.id));
   const [parts, setParts] = useState(initialParts.filter((p) => offered.includes(p)));
   const calendar = parts.includes('calendar');
+  const mail = parts.includes('mail');
+  const needsAgents = parts.some(readByAgents);
   const [agreed, setAgreed] = useState(false);
   const [asking, setAsking] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -334,7 +345,7 @@ function ConnectForm({
     const res = await api<{ authUrl: string }>(locale, `/apps/${provider}/start`, {
       method: 'POST',
       headers: { 'X-Reauth-Token': grant.token },
-      body: { parts, agentIds: calendar ? chosen : [], agreed: true },
+      body: { parts, agentIds: needsAgents ? chosen : [], agreed: true },
     });
     if (!res.ok) return setError(res.problem.title);
     window.location.assign(res.data.authUrl);
@@ -363,12 +374,14 @@ function ConnectForm({
       <ul className="mt-2 list-disc space-y-1 ps-5 text-sm" data-testid="app-notice">
         {parts.includes('files') ? <li>{t(`notice_files_${provider}`)}</li> : null}
         {calendar ? <li>{t('notice_read')}</li> : null}
+        {mail ? <li>{t('notice_mail')}</li> : null}
         <li>{t('notice_ai')}</li>
         {calendar ? <li>{t('notice_change')}</li> : null}
+        {mail ? <li>{t('notice_mail_send')}</li> : null}
         {calendar ? <li>{t('notice_wider', { provider: t(provider) })}</li> : null}
         <li>{t('notice_stop')}</li>
       </ul>
-      {calendar ? <AgentChoice agents={agents} chosen={chosen} onChange={setChosen} /> : null}
+      {needsAgents ? <AgentChoice agents={agents} chosen={chosen} onChange={setChosen} /> : null}
       <label htmlFor={`${id}-agree`} className="mt-4 flex items-start gap-2 text-sm">
         <input
           {...nonCredentialInputProps}
@@ -396,7 +409,7 @@ function ConnectForm({
       ) : (
         <div className="mt-4 flex flex-wrap gap-2">
           <Button
-            disabled={!agreed || parts.length === 0 || (calendar && chosen.length === 0)}
+            disabled={!agreed || parts.length === 0 || (needsAgents && chosen.length === 0)}
             onClick={() => setAsking(true)}
           >
             {t('goOn')}

@@ -36,7 +36,6 @@ export const EXPERTISE_TOKEN_BUDGET = 1_500;
 export const EXPERTISE_TOP_K = 8;
 /** ADR-049 §2.3: calendar entries in one answer. */
 export const APP_TOKEN_BUDGET = 3_000;
-const APP_TOOL_OVERHEAD = 700;
 const MAX_STEPS_WITH_APPS = 8;
 /** Tool calls plus the final answer (RULE-015 allows 5 lookups). */
 export const MAX_STEPS_WITH_WEB = 6;
@@ -44,7 +43,7 @@ export const MAX_STEPS_WITH_WEB = 6;
 export type Language = 'ar' | 'en';
 
 export interface CitationInput {
-  kind: 'web' | 'kb' | 'document' | 'expertise';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
   title: string;
   url: string | null;
   accessedAt: Date | null;
@@ -62,7 +61,11 @@ export interface ReplyContext {
   toolTokens?: number;
   /** After the reply: citations to store and notices appended by code (before the disclaimer). */
   /** `code`: the notice of a complete reply (RULE-131); its text is one of the notes. */
-  finish(language: Language): { citations: CitationInput[]; notes: string[]; code: string | null };
+  finish(
+    language: Language,
+    /** The text of the finished answer: only mails that it names are listed. */
+    answer: string,
+  ): { citations: CitationInput[]; notes: string[]; code: string | null };
 }
 
 export interface PrepareArgs {
@@ -73,6 +76,8 @@ export interface PrepareArgs {
   threadId: string;
   /** The answer that is being written. Without it (for example a tracking task) the connected apps stay closed. */
   messageId?: string;
+  /** The question was written in the web app: only then the connected mail is open (RULE-152). */
+  web?: boolean;
   question: string;
   preferred: PreferredModel | null;
   /**
@@ -371,6 +376,7 @@ export class RetrievalService {
           accountId,
           agentId,
           messageId: args.messageId,
+          web: args.web ?? false,
           lock,
           tokens: appTokens,
         })) ?? null)
@@ -443,7 +449,7 @@ export class RetrievalService {
     if (apps && !(hasApps && !appsWork)) lines.push(apps.block);
     if (hasApps && !appsWork)
       lines.push(
-        "The person's calendar cannot be read with this AI model. If they ask about it, say so; never guess events.",
+        "The person's connected calendar and mail cannot be read with this AI model. If they ask about them, say so; never guess events or mails.",
       );
     lines.push(
       tools?.web_search || search
@@ -460,8 +466,8 @@ export class RetrievalService {
         : tools
           ? Math.min(MAX_STEPS_WITH_WEB, maxLookups + 1)
           : undefined,
-      toolTokens: appsWork ? appTokens + APP_TOOL_OVERHEAD : undefined,
-      finish: (language) => {
+      toolTokens: appsWork ? appTokens + apps.overhead : undefined,
+      finish: (language, answer) => {
         const accessedAt = this.deps.clock.now();
         // One of the two answered: the platform's search only runs where the provider's did not.
         const webSources = log?.sources.length
@@ -499,6 +505,15 @@ export class RetrievalService {
                 },
               ]
             : []),
+          ...(appsWork ? (apps.sources?.(answer) ?? []) : []).map((s) => ({
+            kind: 'mail' as const,
+            title: s.title,
+            url: s.url,
+            accessedAt: null,
+            kbItemId: null,
+            documentId: null,
+            stale: false,
+          })),
           ...webSources.map((s) => ({
             kind: 'web' as const,
             title: s.title,
