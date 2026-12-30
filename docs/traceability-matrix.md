@@ -357,6 +357,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-014, BR-046 | FR-181 (CR-032) | RULE-164, RULE-114, RULE-085, EC-328, EC-329, EC-330 | — | US-161 | API-250, API-041, API-188, API-190, API-240 | ADR-046 | — | TC-553, TC-554 | Pass (local) | ENH-016 | CR-032 |
 | BR-007, BR-014, BR-048 | FR-182 (CR-032) | RULE-165, RULE-016, RULE-069, EC-331, EC-332, EC-333, EC-334, EC-335, EC-336 | — | US-162 | API-251, API-252, API-253, API-254, API-255 | ADR-046 | — | TC-555, TC-556, TC-557 | Pass (local) | ENH-018 | CR-032 |
 | BR-016, BR-046 | FR-183 (CR-032) | RULE-166, RULE-143, EC-337 | — | US-163 | API-256 | ADR-046 | — | TC-558 | Pass (local) | ENH-017 | CR-032 |
+| BR-030, BR-049 | FR-184 (CR-033) | RULE-167, RULE-159, RULE-160, RULE-162, EC-338, EC-339, EC-340 | — | US-164 | — (server page) | ADR-047 | — | TC-559, TC-560 | Not run | ENH-027 | CR-033 |
+| BR-030 | FR-185 (CR-033) | RULE-168, RULE-113, EC-341 | — | US-165 | — (static page) | ADR-047 | — | TC-561 | Not run | ENH-027 | CR-033 |
+| BR-049 | FR-186 (CR-033) | RULE-169, RULE-120, RULE-117, EC-342, EC-343 | — | US-166 | API-207 | ADR-047 | — | TC-562 | Not run | ENH-039 | CR-033 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
@@ -718,6 +721,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-164 | Skills of an agent (CR-032) | FR-181 | TC-553, TC-554 | Pass (local) |
 | RULE-165 | What an agent remembers (CR-032) | FR-182 | TC-555, TC-556, TC-557 | Pass (local) |
 | RULE-166 | Every agent answers in Arabic and English (CR-032) | FR-183 | TC-558 | Pass (local) |
+| RULE-167 | Public price page (CR-033) | FR-184 | TC-559, TC-560 | Not run |
+| RULE-168 | Demo with sample conversations (CR-033) | FR-185 | TC-561 | Not run |
+| RULE-169 | Free and lifetime plans (CR-033) | FR-186 | TC-562 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -886,6 +892,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-335 | The light model does not answer (CR-032) | FR-182 | TC-555 | Pass (local) |
 | EC-336 | Member leaves, agent gone (CR-032) | FR-182 | TC-556 | Pass (local) |
 | EC-337 | No AI connection or no tests left for the check (CR-032) | FR-183 | TC-558 | Pass (local) |
+| EC-338 | No plan or no database on the price page (CR-033) | FR-184 | TC-559 | Not run |
+| EC-339 | A plan without a price or with one price (CR-033) | FR-184 | TC-559 | Not run |
+| EC-340 | A discount ends while the page is open (CR-033) | FR-184 | TC-559 | Not run |
+| EC-341 | Less motion, screen readers and search engines in the demo (CR-033) | FR-185 | TC-561 | Not run |
+| EC-342 | A sub-admin tries a free or lifetime plan (CR-033) | FR-186 | TC-562 | Not run |
+| EC-343 | A free period ends (CR-033) | FR-186 | TC-562 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1204,6 +1216,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-044 | Agents per plan, customer's choice, expertise knowledge of catalogue agents; amends ADR-029, ADR-040, ADR-043 | Proposed (CR-023, 2026-12-24); accepted when CR-023 is merged | [ADR-044-agents-per-plan-and-expertise.md](04-design/adr/ADR-044-agents-per-plan-and-expertise.md) |
 | ADR-045 | Platform workspace: an account of its own type behind the staff session; amends ADR-043 §5 | Proposed (CR-028, 2026-12-26); accepted when CR-028 is merged | [ADR-045-platform-workspace.md](04-design/adr/ADR-045-platform-workspace.md) |
 | ADR-046 | Skills in the version of an agent; memory as an own private table filled by a job; check in two languages | Proposed (CR-032, 2026-12-30); accepted when CR-032 is merged | [ADR-046-agent-skills-and-memory.md](04-design/adr/ADR-046-agent-skills-and-memory.md) |
+| ADR-047 | Price page from the plans of the portal through one public function; recorded demo in the app; free and lifetime as a kind of period | Proposed (CR-033, 2026-12-30); accepted when CR-033 is merged | [ADR-047-prices-demo-special-plans.md](04-design/adr/ADR-047-prices-demo-special-plans.md) |
 
 ## 6. Phase 04 coverage check
 
