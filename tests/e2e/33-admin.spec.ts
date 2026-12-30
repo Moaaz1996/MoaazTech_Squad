@@ -435,6 +435,10 @@ test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge
   await expectNoSeriousA11yViolations(page);
   await dialog.getByTestId('cloud-files-add').click();
   const row = (name: string) => page.getByTestId('documents').getByRole('listitem').filter({ hasText: name });
+  // Asked once for each AI provider; an earlier test may have answered it.
+  const accept = page.getByRole('button', { name: en.uploadNotice.accept, exact: true });
+  await expect(accept.or(row('Holiday rules.txt'))).toBeVisible();
+  if (await accept.isVisible()) await accept.click();
   await expect(row('Holiday rules.txt')).toContainText(en.knowledgeFiles.from_microsoft);
   await expect(
     row('Holiday rules.txt').getByRole('button', { name: en.knowledgeFiles.getNewest }),
