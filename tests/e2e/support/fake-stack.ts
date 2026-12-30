@@ -707,6 +707,7 @@ async function main() {
       const upstream = upstreamResponse(url.toString(), req.method ?? 'GET', headers, body);
       res.writeHead(upstream.status, {
         'content-type': upstream.headers.get('content-type') ?? 'application/json',
+        ...(upstream.headers.has('location') ? { location: upstream.headers.get('location')! } : {}),
       });
       if (!upstream.body) return res.end();
       // Stream the body as it is produced (server-sent events for replies); a broken stream drops the socket.
