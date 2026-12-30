@@ -2062,3 +2062,16 @@ request and sets no cookie (TC-561). **Remaining risk (R-52):** a plan is public
 
 Also checked: text of a person or an agent cannot become a tag or a mention in Teams; the person is stored as a keyed hash and the chat address encrypted (TC-572);
 the app package holds no secret; only the platform owner can open Teams, checked by the app and by the database. **Not proved:** a real Microsoft account (R-55).
+
+## 19. Connected calendars (CR-035 step 1a), 2026-12-30
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-101 | High | Can a text in a calendar make an agent change something or send data out? | **Closed for changes, reduced for the rest.** No tool of an agent can change a calendar; the code knows a fixed list of five operations of Google (TC-570) and none shares a calendar or answers an invitation. A tool only makes a card, and the person sees every guest and every old and new value before Confirm. Events are given to the model as untrusted text. An answer that read the calendar cannot use the web, so nothing can leave in a search (both kinds of search; EC-350) |
+| SEC-102 | High | Can an access key leak (database, log, browser)? | **Closed.** The long-lived key is encrypted in `secure.secret`; short-lived keys live in memory for one request. Neither is in an answer, an export or a log |
+| SEC-103 | High | Can somebody connect a calendar to a stranger's account, or steal the key on the way back? | **Closed.** Fresh confirmation of the own login, PKCE, one-time state for this account and session (10 minutes), one fixed return address, a notice with the connected address. |
+| SEC-104 | High | Can what is sent differ from what the person saw, or be sent twice? | **Closed.** Confirm names the version; the row changes from `open` to `sending` in one statement and is read again; the event is compared with its state at the provider; no second try after an unclear answer |
+
+Also checked: row rules give a connection and a card to the person alone, also against the owner of the team (`app-links.test.ts`, TC-444); disconnecting, leaving a team and deleting the
+account or the login delete the key at once; closing the app, the plan and the team's switch are checked at every use by the database. DEF-045 (deletion in a team failed) is fixed.
+**Rest:** a connection that ends by itself is not withdrawn at Google; the key is gone here. **Not proved:** real accounts at Microsoft and Google (R-54).

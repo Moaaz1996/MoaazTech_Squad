@@ -143,6 +143,7 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 |---|---|---|---|---|---|---|
 | DEF-043 | Medium | Conformance | API-219, API-220; `modules/auth` | RULE-136, FR-150 and US-133 give backup codes to **every** user of the authenticator app. They are built for staff only. A customer who loses the phone can still sign in with the e-mailed code and switch the app off, but cannot reset a forgotten password without the app | Build the codes for customers as for staff (one table, two routes, one page part) | **Fixed** 2026-12-26 (progress.md §3bq, DEV-268) |
 | DEF-044 | Low | Conformance | API-160 | US-110 (FR-126, RULE-112): a switch that lets the members of a team use their own AI key. Today a team uses the AI connection of the team only | Build it, or drop it by a change request if teams do not need it | Open, accepted for later by the owner (2026-12-26) |
+| DEF-045 | Medium | Correctness | "Delete everything" (API-104) | In a team, deleting the AI connections failed as a whole when another member had linked Telegram: that member's key was still in use. Found 2026-12-30 while building CR-035. **Fixed** (`app.linked_secrets()`, migration 20270122000000; progress §3bv) |
 
 Also corrected: a comment at the wrong function in `src/modules/staff/service.ts`.
 

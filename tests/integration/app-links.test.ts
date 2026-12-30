@@ -366,7 +366,7 @@ describe('US-153 plan, team and platform switches', () => {
 });
 
 describe('US-149 reading', () => {
-  it('TC-527 the chosen agent reads local times as untrusted text; another agent gets no tool', async () => {
+  it('TC-528 the chosen agent reads local times as untrusted text; another agent gets no tool', async () => {
     await connect();
     microsoft.events = [
       event(),

@@ -152,6 +152,14 @@ merge (names only, never values in chat or in the repo):
 2. Vercel environment variables (Production, as Secret): `TEAMS_APP_ID`, `TEAMS_APP_SECRET`, `TEAMS_TENANT_ID`; then deploy.
 3. Admin portal → Settings → Channels: switch on "Microsoft Teams for customers". Test with one company account before customers use it (R-55).
 
+**Connected calendars (CR-035), later and optional.** Until these steps are done no customer sees an app.
+1. Google Cloud: a project with an OAuth client (web), return address `https://<APP_HOST>/api/v1/apps/google/callback`, right `calendar.events`, Calendar service for AI agents on.
+   Up to 100 named test persons work before Google's check; for all customers that check is needed.
+2. Microsoft Entra: an app registration (any organization and personal accounts), return address `https://<APP_HOST>/api/v1/apps/microsoft/callback`, right `Calendars.ReadWrite`
+   (delegated). Company users need their administrator's yes (EC-290).
+3. Vercel environment variables (Production, as Secret): `GOOGLE_APPS_CLIENT_ID`, `GOOGLE_APPS_CLIENT_SECRET`, `MICROSOFT_APPS_CLIENT_ID`, `MICROSOFT_APPS_CLIENT_SECRET`; then deploy.
+4. Admin portal → Settings → Apps: switch the app on. Test with the own account before customers use it (R-54).
+
 ## 3. Settings in place (names only)
 | Where | Names |
 |---|---|
