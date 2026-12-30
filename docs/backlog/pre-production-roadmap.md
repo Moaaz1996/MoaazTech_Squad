@@ -77,7 +77,7 @@ Plan: [wave-c-plan.md](wave-c-plan.md). Wave A is change request CR-016 (`docs/c
 |---|---|
 | ENH-040 | **Files and calendars:** OneDrive, Google Drive, Outlook calendar, Google Calendar. In every paid plan |
 | ENH-041 | **Outlook mail:** find, summarise, prepare replies; the customer confirms each mail. In bigger plans |
-| ENH-042 | **Gmail:** as ENH-041. Needs Google's yearly security assessment (CR-025, OQ-36) |
+| ENH-042 | **Gmail:** as ENH-041. Needs Google's yearly security assessment (CR-025, OQ-36). **Waits: owner, 2026-12-30** (Outlook mail, both calendars and both file services are built) |
 
 ### Wave F: close the gaps, then production
 Conditions C-2 to C-4 from the phase 08 sign-off (four sample types, English voice re-run, TC-302, UAT-29, performance, restore drill), full CI on `main` by hand, then phase 09.
