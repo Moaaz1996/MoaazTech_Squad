@@ -9081,6 +9081,343 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /skills:
+    get:
+      tags: [agents]
+      operationId: listSkills
+      summary: Skills of the agents this person may use now (CR-032)
+      x-id: API-250
+      x-stories: [US-161]
+      x-requirements: [FR-181]
+      x-rules: [RULE-164, RULE-085]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'The prepared tasks of the agents that are on and that this person may use. The method is never sent.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {$ref: '#/components/parameters/AccountId'}
+      responses:
+        '200':
+          description: Skills
+          content:
+            application/json:
+              schema: {type: object, required: [items], properties: {items: {type: array, items: {$ref: '#/components/schemas/AgentSkill'}}}}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /memories:
+    get:
+      tags: [agents]
+      operationId: listMemories
+      summary: What the agents remember about me (CR-032)
+      x-id: API-251
+      x-stories: [US-162]
+      x-requirements: [FR-182]
+      x-rules: [RULE-165, RULE-069]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'Only the entries of the signed-in person in the open account, by agent, newest first.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {$ref: '#/components/parameters/AccountId'}
+      responses:
+        '200':
+          description: Memories
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentMemories'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    put:
+      tags: [agents]
+      operationId: setMemoryEnabled
+      summary: Switch the memory of my agents on or off (CR-032)
+      x-id: API-255
+      x-stories: [US-162]
+      x-requirements: [FR-182]
+      x-rules: [RULE-165]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'Off: nothing new is kept and nothing is used. The entries stay.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {$ref: '#/components/parameters/AccountId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [enabled], additionalProperties: false, properties: {enabled: {type: boolean}}}
+      responses:
+        '200':
+          description: The switch
+          content:
+            application/json:
+              schema: {type: object, required: [enabled], properties: {enabled: {type: boolean}}}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      tags: [agents]
+      operationId: deleteAgentMemories
+      summary: Delete everything one agent remembers about me (CR-032)
+      x-id: API-254
+      x-stories: [US-162]
+      x-requirements: [FR-182]
+      x-rules: [RULE-165]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'Final; no Trash.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {name: agentId, in: query, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/AccountId'}
+      responses:
+        '204': {description: Done}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /memories/{memoryId}:
+    patch:
+      tags: [agents]
+      operationId: updateMemory
+      summary: Correct one entry (CR-032)
+      x-id: API-252
+      x-stories: [US-162]
+      x-requirements: [FR-182]
+      x-rules: [RULE-165]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'EC-331: a text with a password, code, key, card or bank number is refused. An entry the person changed is never replaced by the agent.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {name: memoryId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/AccountId'}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {type: object, required: [content], additionalProperties: false, properties: {content: {type: string, minLength: 1, maxLength: 300}}}
+      responses:
+        '200':
+          description: The entry
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AgentMemory'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED, CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: MEMORY_NOT_ALLOWED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+    delete:
+      tags: [agents]
+      operationId: deleteMemory
+      summary: Delete one entry (CR-032)
+      x-id: API-253
+      x-stories: [US-162]
+      x-requirements: [FR-182]
+      x-rules: [RULE-165]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      x-host: app
+      description: 'Final; no Trash.'
+      security:
+      - cookieAuth: []
+      parameters:
+      - {name: memoryId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {$ref: '#/components/parameters/AccountId'}
+      responses:
+        '204': {description: Done}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED, ACCOUNT_DEACTIVATED, ACCOUNT_DELETING, ACCOUNT_READ_ONLY'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR, TENANT_CONTEXT_MISSING'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /documents/{documentId}/sharing:
     put:
       tags: [documents]
@@ -12773,6 +13110,78 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/language-check:
+    post:
+      tags: [admin]
+      operationId: checkCatalogueAgentLanguages
+      summary: 'Catalogue: check a version in Arabic and English (CR-032)'
+      x-id: API-256
+      x-stories: [US-163]
+      x-requirements: [FR-183]
+      x-rules: [RULE-166, RULE-143, RULE-142, RULE-113]
+      x-rate-limit: 20/min per staff session
+      x-idempotent: false
+      x-host: admin
+      x-permission: catalogue.manage
+      security:
+      - staffCookieAuth: []
+      description: 'CR-032. Two fixed questions in each language to this version, on the connection of the platform. Counts as four test messages of the day. The answers are not stored; the result of the version is. It never blocks publishing. ADR-046 §3.'
+      parameters:
+      - {name: catalogueAgentId, in: path, required: true, schema: {type: string, format: uuid}}
+      - {name: version, in: path, required: true, schema: {type: integer, minimum: 1}}
+      responses:
+        '200':
+          description: Answer of the agent
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LanguageCheckResult'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: FORBIDDEN, CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: NO_AI_CONNECTION'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: AI_KEY_REJECTED, AI_OUT_OF_CREDIT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED, TEST_LIMIT_REACHED, AI_RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/knowledge:
     post:
       tags: [admin]
@@ -14840,13 +15249,21 @@ components:
           - {type: 'null'}
         systemCode:
           type: [string, 'null']
-          description: 'Why a reply failed or is incomplete: AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED (provider rate limit after retries, CR-008), AI_REQUEST_TOO_LARGE (request larger than the provider allows; not resent, CR-008), AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION. Set on the agent''s own reply (status failed or incomplete), not on a separate system message (CR-005, DEV-28). One notice comes with status complete: PLATFORM_SEARCH_LIMIT_REACHED, no web searches left this month (RULE-131, DEV-258)'
+          description: 'Why a reply failed or is incomplete: AI_KEY_INVALID, AI_OUT_OF_CREDIT, AI_RATE_LIMITED (provider rate limit after retries, CR-008), AI_REQUEST_TOO_LARGE (request larger than the provider allows; not resent, CR-008), AI_BUSY, AI_REPLY_INCOMPLETE, NO_AI_CONNECTION. Set on the agent''s own reply (status failed or incomplete), not on a separate system message (CR-005, DEV-28). One notice comes with status complete: PLATFORM_SEARCH_LIMIT_REACHED, no web searches left this month (RULE-131, DEV-258). SKILL_GONE (status complete): the chosen skill is not available any more, the answer was written without it (EC-328)'
         citations:
           type: array
           items: {$ref: '#/components/schemas/Citation'}
         documentIds:
           type: array
           items: {type: string, format: uuid}
+        skill:
+          type: object
+          required: [agentId, name]
+          additionalProperties: false
+          description: 'CR-032 (RULE-164). The skill the person chose for this message; `name` is null when it is gone'
+          properties:
+            agentId: {type: string, format: uuid}
+            name: {type: [string, 'null']}
         rating:
           type: [string, 'null']
           enum: [good, needs_correction, null]
@@ -14876,6 +15293,14 @@ components:
           items: {type: string, format: uuid}
         discuss: {type: boolean, default: false}
         confirmToken: {type: string}
+        skill:
+          type: object
+          required: [agentId, key]
+          additionalProperties: false
+          description: 'CR-032 (RULE-164). One skill for this message; its agent is called too'
+          properties:
+            agentId: {type: string, format: uuid}
+            key: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$'}
     RoutingNotice:
       type: object
       required: [code, mention]
@@ -16636,6 +17061,90 @@ components:
         items:
           type: array
           items: {$ref: '#/components/schemas/CatalogueAgent'}
+    AgentSkill:
+      type: object
+      required: [agentId, key, nameEn, nameAr, descriptionEn, descriptionAr, hintEn, hintAr]
+      additionalProperties: false
+      description: 'CR-032 (RULE-164, API-250). A prepared task of an agent, without its method.'
+      properties:
+        agentId: {type: string, format: uuid}
+        key: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$'}
+        nameEn: {type: string, maxLength: 60}
+        nameAr: {type: string, maxLength: 60}
+        descriptionEn: {type: string, maxLength: 200}
+        descriptionAr: {type: string, maxLength: 200}
+        hintEn: {type: string, maxLength: 300}
+        hintAr: {type: string, maxLength: 300}
+    AgentMemory:
+      type: object
+      required: [id, agentId, kind, content, edited, date]
+      additionalProperties: false
+      description: 'CR-032 (RULE-165). One fact or preference that an agent remembers about the signed-in person.'
+      properties:
+        id: {type: string, format: uuid}
+        agentId: {type: string, format: uuid}
+        kind: {type: string, enum: [fact, preference]}
+        content: {type: string, minLength: 1, maxLength: 300}
+        edited: {type: boolean, description: 'The person changed it'}
+        date: {type: string, format: date-time, description: 'When the person said it last'}
+    AgentMemories:
+      type: object
+      required: [enabled, agents]
+      additionalProperties: false
+      properties:
+        enabled: {type: boolean}
+        agents:
+          type: array
+          items:
+            type: object
+            required: [agentId, nameEn, nameAr, memories]
+            additionalProperties: false
+            properties:
+              agentId: {type: string, format: uuid}
+              nameEn: {type: string}
+              nameAr: {type: string}
+              memories: {type: array, items: {$ref: '#/components/schemas/AgentMemory'}}
+    CatalogueSkill:
+      type: object
+      required: [key, nameEn, nameAr, descriptionEn, descriptionAr, hintEn, hintAr, method]
+      additionalProperties: false
+      description: 'CR-032 (RULE-164). Admin host only: with the method, which customers never see.'
+      properties:
+        key: {type: string, pattern: '^[a-z0-9][a-z0-9-]{0,39}$'}
+        nameEn: {type: string, minLength: 1, maxLength: 60}
+        nameAr: {type: string, minLength: 1, maxLength: 60}
+        descriptionEn: {type: string, minLength: 1, maxLength: 200}
+        descriptionAr: {type: string, minLength: 1, maxLength: 200}
+        hintEn: {type: string, minLength: 1, maxLength: 300}
+        hintAr: {type: string, minLength: 1, maxLength: 300}
+        method: {type: string, minLength: 1, maxLength: 4000}
+    LanguageResult:
+      type: object
+      required: [passed, answers]
+      additionalProperties: false
+      properties:
+        passed: {type: boolean}
+        answers:
+          type: array
+          items:
+            type: object
+            required: [question, text, problems]
+            additionalProperties: false
+            properties:
+              question: {type: string}
+              text: {type: string}
+              problems: {type: array, items: {type: string, enum: [language, incomplete, declined, disclaimer]}}
+    LanguageCheckResult:
+      type: object
+      required: [version, checkedAt, ar, en, testsLeftToday]
+      additionalProperties: false
+      description: 'CR-032 (RULE-166). The answers are shown once and not stored.'
+      properties:
+        version: {type: integer, minimum: 1}
+        checkedAt: {type: string, format: date-time}
+        ar: {$ref: '#/components/schemas/LanguageResult'}
+        en: {$ref: '#/components/schemas/LanguageResult'}
+        testsLeftToday: {type: integer, minimum: 0}
     CatalogueAgentCreate:
       type: object
       required: [nameEn, nameAr, roleEn, roleAr, aliases, instructions, reason]
@@ -16652,6 +17161,7 @@ components:
           items: {type: string, pattern: '^[\p{L}\p{N}_]{1,40}$'}
         disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null], default: null}
         instructions: {type: string, minLength: 1, maxLength: 8000}
+        skills: {type: array, maxItems: 6, description: 'CR-032 (RULE-164). Missing: the draft keeps its skills', items: {$ref: '#/components/schemas/CatalogueSkill'}}
         submit: {type: boolean, default: true, description: 'True: asks the platform owner to publish it'}
         visibility: {type: string, enum: [all, restricted], default: all}
         reason: {type: string, minLength: 1, maxLength: 500}
@@ -16680,6 +17190,7 @@ components:
           items: {type: string, pattern: '^[\p{L}\p{N}_]{1,40}$'}
         disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null], default: null}
         instructions: {type: string, minLength: 1, maxLength: 8000}
+        skills: {type: array, maxItems: 6, description: 'CR-032 (RULE-164). Missing: the draft keeps its skills', items: {$ref: '#/components/schemas/CatalogueSkill'}}
         submit: {type: boolean, default: true, description: 'True: asks the platform owner to publish it'}
         reason: {type: string, minLength: 1, maxLength: 500}
     CatalogueAgentAccounts:
@@ -17198,6 +17709,7 @@ components:
               from: {type: string, enum: [staff, agent]}
               text: {type: string, minLength: 1, maxLength: 20000}
         modelId: {type: string, maxLength: 200, description: Default is the default model of the platform connection}
+        skill: {type: string, maxLength: 40, description: 'CR-032: the key of a skill of this version'}
     AgentTestResult:
       type: object
       required: [text, version, modelId, tokensIn, tokensOut, testsLeftToday]
@@ -17268,7 +17780,7 @@ components:
               decisionReason: {type: [string, 'null'], maxLength: 500}
         selected:
           type: object
-          required: [version, revision, state, nameEn, nameAr, roleEn, roleAr, aliases, disclaimer, instructions, knowledge]
+          required: [version, revision, state, nameEn, nameAr, roleEn, roleAr, aliases, disclaimer, instructions, skills, languageCheck, knowledge]
           properties:
             version: {type: integer, minimum: 1}
             revision: {type: integer, minimum: 1, description: 'Grows with every save of the draft'}
@@ -17280,6 +17792,19 @@ components:
             aliases: {type: array, maxItems: 10, items: {type: string, maxLength: 40}}
             disclaimer: {type: [string, 'null'], enum: [legal, finance, hr, null]}
             instructions: {type: string, maxLength: 8000}
+            skills: {type: array, maxItems: 6, items: {$ref: '#/components/schemas/CatalogueSkill'}}
+            languageCheck:
+              oneOf:
+              - {type: 'null'}
+              - type: object
+                required: [checkedAt, ar, en, current]
+                additionalProperties: false
+                description: 'CR-032 (RULE-166). `current` is false when the text changed after the check'
+                properties:
+                  checkedAt: {type: string, format: date-time}
+                  ar: {type: boolean}
+                  en: {type: boolean}
+                  current: {type: boolean}
             knowledge: {type: array, maxItems: 100, items: {$ref: '#/components/schemas/CatalogueKnowledge'}}
         plans:
           type: array

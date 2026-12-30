@@ -40,7 +40,7 @@ async function addKbItem(body: string) {
   await page.getByRole('button', { name: en.kb.add, exact: true }).click();
 }
 
-test('US-058 TC-213 one Knowledge menu item, three tabs, one upload action; old links redirect', async () => {
+test('US-058 TC-213 one Knowledge menu item, its tabs, one upload action; old links redirect', async () => {
   await page.goto('/en');
   const nav = page.getByRole('navigation', { name: en.nav.label });
   await expect(nav.getByRole('link', { name: en.nav.knowledge, exact: true })).toHaveCount(1);
@@ -49,7 +49,12 @@ test('US-058 TC-213 one Knowledge menu item, three tabs, one upload action; old 
   await expect(page).toHaveURL(/\/en\/knowledge$/);
   await expect(page.getByRole('heading', { name: en.knowledge.title, level: 1 })).toBeVisible();
   const tabs = page.getByRole('navigation', { name: en.knowledge.tabsLabel });
-  for (const name of [en.knowledge.tabFiles, en.knowledge.tabItems, en.knowledge.tabSuggestions]) {
+  for (const name of [
+    en.knowledge.tabFiles,
+    en.knowledge.tabItems,
+    en.knowledge.tabSuggestions,
+    en.knowledge.tabMemory,
+  ]) {
     await expect(tabs.getByRole('link', { name, exact: true })).toBeVisible();
   }
   await expect(tabs.getByRole('link', { name: en.knowledge.tabFiles })).toHaveAttribute(

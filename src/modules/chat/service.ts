@@ -68,6 +68,8 @@ export interface Message {
   citations: Citation[];
   documentIds: string[];
   rating: 'good' | 'needs_correction' | null;
+  /** RULE-164: the skill this message asked for; `name` is null when it is gone (EC-328). */
+  skill?: { agentId: string; name: string | null };
   /** CR-009 (RULE-078, D-8): the knowledge card under an agent reply, up to 5 lines. */
   knowledgeQuestions?: KnowledgeQuestion[];
   /** CR-009: further questions of this reply waiting on the Suggestions tab. */
@@ -117,6 +119,8 @@ export interface ChatDeps {
   clock: Clock;
   gateway: ModelGateway;
   notices: TransferNoticeService;
+  /** RULE-164: the skills of the agents that the person of the request may use now. */
+  skills: () => Promise<(repo.MessageSkill & { nameEn: string; nameAr: string })[]>;
   /** Key for confirmation tokens (derived from the server key). */
   confirmKey: Buffer;
   /** Supabase JWT secret for Realtime tokens; API-044 answers 503 without it. */
@@ -214,6 +218,14 @@ export class ChatService {
       })),
       documentIds: row.document_ids ?? [],
       rating: row.rating,
+      ...(row.skill
+        ? {
+            skill: {
+              agentId: row.skill.agentId,
+              name: locale === 'ar' ? row.skill.nameAr : row.skill.nameEn,
+            },
+          }
+        : {}),
       createdAt: new Date(row.created_at).toISOString(),
     };
   }
@@ -487,11 +499,16 @@ export class ChatService {
       }),
     }));
 
-    let addressees = routing.addresseeIds;
+    const skill = await this.skillOf(input.skill, byId);
+    // RULE-164: the agent of the skill is called too.
+    let addressees = skill ? [...new Set([...routing.addresseeIds, skill.agentId])] : routing.addresseeIds;
     if (routing.mentions.length === 0) {
       // RULE-002: no mention → the picker's agents, else the previous addressees of this thread.
       const thread = await repo.findThread(db, accountId, threadId);
-      const chosen = input.agentIds?.length ? input.agentIds : (thread?.last_addressees ?? []);
+      const chosen = [
+        ...(input.agentIds?.length ? input.agentIds : skill ? [] : (thread?.last_addressees ?? [])),
+        ...(skill ? [skill.agentId] : []),
+      ];
       if (input.agentIds?.some((id) => !byId.has(id))) throw new AppError('NOT_FOUND');
       addressees = [...new Set(chosen)].filter((id) => byId.get(id)?.enabled);
       if (addressees.length === 0) {
@@ -546,6 +563,7 @@ export class ChatService {
         mode: null,
         round: null,
         channel: options.channel,
+        skill,
       });
       // CR-009 (RULE-074): only this conversation's chat attachments; knowledge files are never attached.
       if (
@@ -580,6 +598,21 @@ export class ChatService {
       queued: result.queued,
       realtimeChannel: `thread:${threadId}`,
     };
+  }
+
+  /** EC-328: a skill that is gone does not stop the message; an agent that this person may not use does. */
+  private async skillOf(
+    wanted: SendMessageInput['skill'],
+    agents: Map<string, repo.AgentLite>,
+  ): Promise<repo.MessageSkill | null> {
+    if (!wanted) return null;
+    const agent = agents.get(wanted.agentId);
+    if (!agent) throw new AppError('NOT_FOUND');
+    if (!agent.enabled) throw new AppError('AGENT_DISABLED');
+    const found = (await this.deps.skills()).find(
+      (s) => s.agentId === wanted.agentId && s.key === wanted.key,
+    );
+    return { ...wanted, nameEn: found?.nameEn ?? null, nameAr: found?.nameAr ?? null };
   }
 
   private async startRunner(accountId: string, threadId: string): Promise<void> {

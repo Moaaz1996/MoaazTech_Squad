@@ -200,6 +200,33 @@ export async function currentInstructions(db: Db, id: string): Promise<string | 
   return row?.text ?? null;
 }
 
+/** API `AgentSkill`: what a customer sees of a skill. */
+export interface AgentSkill {
+  agentId: string;
+  key: string;
+  nameEn: string;
+  nameAr: string;
+  descriptionEn: string;
+  descriptionAr: string;
+  hintEn: string;
+  hintAr: string;
+}
+
+export async function skills(db: Db): Promise<AgentSkill[]> {
+  return db.query<AgentSkill>(
+    `select agent_id as "agentId", key, name_en as "nameEn", name_ar as "nameAr", description_en as "descriptionEn",
+            description_ar as "descriptionAr", hint_en as "hintEn", hint_ar as "hintAr" from app.agent_skills()`,
+  );
+}
+
+export async function skillMethod(db: Db, agentId: string, key: string): Promise<string | null> {
+  const [row] = await db.query<{ method: string | null }>(`select app.agent_skill_method($1, $2) as method`, [
+    agentId,
+    key,
+  ]);
+  return row?.method ?? null;
+}
+
 export async function chatConnectionExists(
   db: Db,
   accountId: string,

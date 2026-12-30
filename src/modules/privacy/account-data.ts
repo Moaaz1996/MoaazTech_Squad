@@ -65,6 +65,8 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   { category: 'knowledge', table: 'public.kb_item_agent' },
   { category: 'knowledge', table: 'public.kb_item_member' },
   { category: 'knowledge', table: 'public.kb_item' },
+  // CR-032 (RULE-165): what the agents remember about this person (Row Level Security: never another member's row)
+  { category: 'knowledge', table: 'public.agent_memory' },
   { category: 'chats', table: 'public.document_chunk', where: CONTEXT_DOCUMENT },
   { category: 'knowledge', table: 'public.document_chunk', where: KNOWLEDGE_DOCUMENT },
   { category: 'knowledge', table: 'public.document_agent' },
@@ -212,6 +214,7 @@ export const JOB_CANCEL_RULES: Readonly<
   },
   'kb.from_document': { knowledge: true, chats: { key: 'documentId', table: 'public.document' } },
   'kb.chat_check': { chats: true, knowledge: true },
+  'memory.learn': { chats: true, knowledge: true },
   'maintenance.nightly': 'never',
   'maintenance.hourly': 'never',
   'reminder.fire': { reminders: true },

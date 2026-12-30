@@ -18,7 +18,7 @@ export {
 } from './service';
 export { contentHash, excerpt, normaliseText, numbersConflict } from './normalize';
 export { orQuery, markOwnerAction, PROPOSAL_TTL_MS, type Choice } from './repo';
-export { isQuestion, MAX_STATEMENTS, parseStatements, sentences } from './chat-statements';
+export { fromMessage, isQuestion, MAX_STATEMENTS, parseStatements, sentences } from './chat-statements';
 export {
   KB_TOP_K,
   MAX_KB_BODY,

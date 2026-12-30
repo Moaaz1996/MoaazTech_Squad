@@ -37,7 +37,7 @@
     "KB_DUPLICATE_OR_CONFLICT": "This looks like a duplicate or conflicts with existing knowledge. Choose what to do.",
     "PROPOSAL_ALREADY_DECIDED": "A decision was already recorded for this proposal.",
     "EXPORT_IN_PROGRESS": "An export is already being prepared.",
-    "NO_AI_CONNECTION": "Connect an AI provider first.",
+    "NO_AI_CONNECTION": "This account has no working AI connection.",
     "NO_SPEECH_CONNECTION": "Connect a speech-to-text provider first.",
     "GONE": "This item was permanently deleted.",
     "PROPOSAL_EXPIRED": "This proposal expired after 7 days.",
@@ -110,7 +110,8 @@
     "TEST_LIMIT_REACHED": "The test messages for today are used up. Try again tomorrow.",
     "WEB_SEARCH_MODE_UNSUPPORTED": "This AI model has no web search of its own. Choose another web search, or another model.",
     "PRICE_MISSING": "This plan has no price for this period yet.",
-    "PRICE_CHANGED": "The price has changed, so nothing was saved. Close this and look at the new price."
+    "PRICE_CHANGED": "The price has changed, so nothing was saved. Close this and look at the new price.",
+    "MEMORY_NOT_ALLOWED": "Agents never keep passwords, codes, keys, card or bank numbers. Write it without them."
   },
   "problemDetails": {
     "fileTooLarge": "The file is too large. The limit is {maxMb} MB per file.",
@@ -418,6 +419,28 @@
     "openRouterConnectedBody": "The key was tested and saved.",
     "openRouterFailedTitle": "OpenRouter was not connected"
   },
+  "aiGuide": {
+    "title": "How to connect your AI, step by step",
+    "intro": "Your agents work with your own account at an AI company. You need about ten minutes and a payment card.",
+    "way": "How to connect",
+    "wayKey": "API key",
+    "provider": "AI company",
+    "key1": "Open <link>the billing page of {provider}</link> and sign in, or create an account. A paid chat plan, such as ChatGPT Plus or Claude Pro, does not include this: the API is paid separately.",
+    "credit_anthropic": "Press \"Purchase credits\" and add a small amount to start, for example $5.",
+    "credit_openai": "Add your card and buy credit, for example $5. New credit can take a while until it works.",
+    "credit_google": "Press \"Set up billing\" next to your project and follow the steps. Google may ask you to pay $5 in advance. Use a project with billing: Google may use the content of the free plan to improve its products.",
+    "credit_groq": "Groq has a free plan with small limits, so a card is not needed to begin. Groq also turns speech into text.",
+    "key3": "Open <link>the page of the keys</link>, press <b>{button}</b> and give the key a name, for example \"My agents\".",
+    "key4": "Copy the key at once. It is shown only one time.",
+    "key5": "Come back here. In the form \"API key\" below, choose {provider}, paste the key and press <b>Test and save</b>.",
+    "confirm": "Read the notice about your data and accept it, then confirm with your password and a code.",
+    "done": "Wait until the connection shows \"Active\". Then open a chat and ask an agent.",
+    "router1": "Open <link>the credits page of OpenRouter</link>, create an account and add a small amount, for example $5. One account gives you the models of many companies.",
+    "router2": "On <link>its privacy page</link>, turn off the providers that may train on your inputs.",
+    "router3": "Come back here and press <b>Connect OpenRouter</b> below.",
+    "router5": "OpenRouter opens. Press <b>Authorize</b>. You return here and the key is saved by itself.",
+    "safety": "Keep the key secret, like a password: never send it to anybody and never write it in a chat. The pages of the companies can change, so a button may have another name."
+  },
   "processors": {
     "supabase": {
       "name": "Supabase",
@@ -632,7 +655,7 @@
     "system_AI_REQUEST_TOO_LARGE": "This request is too large for this model's limit on your plan. Try a smaller model or a shorter context (fewer attached files or a new conversation).",
     "system_AI_BUSY": "The agent could not answer right now (the AI provider did not answer or returned an error). Try again later.",
     "system_AI_REPLY_INCOMPLETE": "The reply stopped part-way. The text so far is kept.",
-    "system_NO_AI_CONNECTION": "Connect an AI provider first.",
+    "system_NO_AI_CONNECTION": "This account has no working AI connection.",
     "aiSettingsLink": "Open AI connections",
     "filesAttached": "{count, plural, one {# file attached} other {# files attached}}",
     "sourcesUsed": "Sources used",
@@ -680,7 +703,14 @@
     "pinnedTitle": "Pinned ({count} of {max})",
     "pinnedHint": "Pinned conversations stay at the top (up to {max}) and are never deleted automatically after the retention period.",
     "otherTitle": "Other conversations",
-    "notAvailable": "“@{mention}”: this agent is not available to you. Ask the owner or an admin of your team."
+    "notAvailable": "“@{mention}”: this agent is not available to you. Ask the owner or an admin of your team.",
+    "skills": "Skills",
+    "skillsTitle": "Choose a skill",
+    "skillsHelp": "A skill is a prepared task. Choose one, then write the details. It is used for your next message only.",
+    "skillsClose": "Close",
+    "skillRemove": "Do not use the skill {name}",
+    "skillUsed": "Skill: {name}",
+    "aiGuideLink": "Show me how to connect"
   },
   "files": {
     "attach": "Attach files",
@@ -1882,7 +1912,8 @@
     "tabFiles": "Files",
     "tabItems": "Knowledge items",
     "tabSuggestions": "Suggestions",
-    "subtitle": "The files and facts your agents use, and the suggestions waiting for you."
+    "subtitle": "The files and facts your agents use, and the suggestions waiting for you.",
+    "tabMemory": "Agent memory"
   },
   "knowledgeFiles": {
     "title": "Knowledge files",
@@ -2885,7 +2916,38 @@
       "testYou": "You",
       "testLeft": "{count, plural, =0 {No test messages left today.} one {One test message left today.} other {# test messages left today.}}",
       "testFull": "This test chat is full. Start a new one.",
-      "testWaiting": "The agent is writing."
+      "testWaiting": "The agent is writing.",
+      "skills": "Skills",
+      "skillsHelp": "Prepared tasks that customers choose in the chat, at most {max}.",
+      "skillNew": "New skill",
+      "skillAdd": "Add a skill",
+      "skillRemove": "Remove skill",
+      "skill_nameEn": "Title (English)",
+      "skill_nameAr": "Title (Arabic)",
+      "skill_descriptionEn": "What it does (English)",
+      "skill_descriptionAr": "What it does (Arabic)",
+      "skill_hintEn": "What the customer should write (English)",
+      "skill_hintAr": "What the customer should write (Arabic)",
+      "skill_method": "How the agent does it",
+      "skillMethodHelp": "Up to 4,000 characters. Customers never see this text.",
+      "testSkill": "Skill",
+      "testNoSkill": "Without a skill",
+      "checkTitle": "Check in Arabic and English",
+      "checkHelp": "Two questions in each language. It counts as 4 test messages and uses the AI connection of the platform. Read the answers yourself too: the check sees the language and the notice, not whether the advice is good.",
+      "checkNever": "This version was not checked yet.",
+      "checkOld": "The text changed after this check. Check it again.",
+      "checkRun": "Check now",
+      "checkWaiting": "The agent is answering four questions. This can take up to two minutes.",
+      "checkPassed": "passed",
+      "checkFailed": "not passed",
+      "language_ar": "Arabic",
+      "language_en": "English",
+      "problem_language": "The answer is not in the language of the question.",
+      "problem_incomplete": "The answer is missing or not complete.",
+      "problem_declined": "The agent refused to answer.",
+      "problem_disclaimer": "The notice at the end is missing.",
+      "publish_unchecked": "This version was not checked in Arabic and English.",
+      "publish_failed": "The check in Arabic and English was not passed."
     },
     "plans": {
       "title": "Plans",
@@ -3640,5 +3702,29 @@
     "confirmHelp": "Enter your password and a code. Your old backup codes stop working when the new ones are created.",
     "password": "Password",
     "cancel": "Cancel"
+  },
+  "memory": {
+    "switch": "Agents remember what I tell them",
+    "onHelp": "Each agent keeps facts about your work and how you like your answers, from your own messages.",
+    "offHelp": "Nothing new is kept and nothing is used. What is below stays until you delete it.",
+    "intro": "Only you can see this, not your team. Agents never keep passwords, codes, card or bank numbers, and this is not your knowledge: what you add there always wins.",
+    "empty": "Your agents remember nothing yet. Tell one of them about your work in a chat, and it appears here a little later.",
+    "emptyOff": "Your agents remember nothing, and the memory is off.",
+    "kind_fact": "Fact",
+    "kind_preference": "Preference",
+    "edited": "Changed by you",
+    "edit": "Edit",
+    "editLabel": "What the agent remembers",
+    "save": "Save",
+    "cancel": "Cancel",
+    "saved": "Saved.",
+    "delete": "Delete",
+    "deleted": "Deleted.",
+    "deleteTitle": "Delete this memory?",
+    "deleteAll": "Delete all",
+    "deleteAllTitle": "Delete everything that {name} remembers?",
+    "deleteAllHelp": "This cannot be undone. Your chats and your knowledge stay.",
+    "turnedOn": "The memory is on.",
+    "turnedOff": "The memory is off."
   }
 }

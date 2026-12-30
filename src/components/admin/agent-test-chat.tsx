@@ -11,7 +11,7 @@ import { FormMessage } from '../form-message';
 import { MessageText } from '../message-text';
 import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
-import { HINT, INPUT, LABEL } from '../ui/field';
+import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
 import { useSingleRun } from './use-single-run';
 
 interface TestMessage {
@@ -28,16 +28,19 @@ export function AgentTestChat({
   agentId,
   version,
   name,
+  skills,
 }: {
   agentId: string;
   version: number;
   name: string;
+  skills: { key: string; name: string }[];
 }) {
   const t = useTranslations('admin.agents');
   const locale = useLocale() as Locale;
   const id = useId();
   const [messages, setMessages] = useState<TestMessage[]>([]);
   const [draft, setDraft] = useState('');
+  const [skill, setSkill] = useState('');
   const [left, setLeft] = useState<number | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, run] = useSingleRun();
@@ -55,7 +58,7 @@ export function AgentTestChat({
       const res = await api<{ text: string; testsLeftToday: number }>(
         locale,
         `/admin/catalogue/agents/${agentId}/versions/${version}/test`,
-        { method: 'POST', body: { messages: asked } },
+        { method: 'POST', body: { messages: asked, ...(skill ? { skill } : {}) } },
       );
       if (!res.ok) {
         setMessages(messages);
@@ -94,6 +97,24 @@ export function AgentTestChat({
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
       {full ? <p className="mt-3 text-sm">{t('testFull')}</p> : null}
       <form {...nonCredentialFormProps} onSubmit={onSubmit} className="mt-3">
+        {skills.length > 0 ? (
+          <label className={`${LABEL} mb-3`}>
+            {t('testSkill')}
+            <select
+              {...nonCredentialInputProps}
+              value={skill}
+              onChange={(e) => setSkill(e.target.value)}
+              className={`mt-1 ${SELECT}`}
+            >
+              <option value="">{t('testNoSkill')}</option>
+              {skills.map((s) => (
+                <option key={s.key} value={s.key}>
+                  {s.name}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : null}
         <label className={LABEL}>
           {t('testMessage')}
           <textarea

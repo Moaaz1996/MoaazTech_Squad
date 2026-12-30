@@ -135,9 +135,21 @@ export function fakeStatementsJson(message: string): string {
   return JSON.stringify({ statements });
 }
 
+/** CR-032: what the light model would remember; only sentences about "Our company" are lasting facts here. */
+export function fakeMemoriesJson(message: string): string {
+  const memories = message
+    .replace(/@\S+/gu, '')
+    .split(/(?<=[.!?])\s+/u)
+    .map((s) => s.trim())
+    .filter((s) => s.startsWith('Our company'))
+    .map((text) => ({ kind: 'fact', text }));
+  return JSON.stringify({ memories });
+}
+
 /** Marker for prompts that need a fixed JSON answer (MoM, daily report, tracking plan, CR-009 statements). */
 function jsonMarker(body: string | null): string | null {
   if (body?.includes('You read one message the owner wrote')) return `[[statements]]${lastUserText(body)}`;
+  if (body?.includes('what is worth remembering for later talks')) return `[[memories]]${lastUserText(body)}`;
   if (body?.includes('Minutes of Meeting')) return '[[mom]]';
   if (body?.includes("owner's daily report")) return '[[report]]';
   if (body?.includes('You plan web searches')) return '[[plan]]';
@@ -160,6 +172,9 @@ export function fakeReply(
     .slice(0, 60);
   if (question.startsWith('[[statements]]')) {
     return { pieces: [fakeStatementsJson(question.slice('[[statements]]'.length))], delayMs: 10, cut: false };
+  }
+  if (question.startsWith('[[memories]]')) {
+    return { pieces: [fakeMemoriesJson(question.slice('[[memories]]'.length))], delayMs: 10, cut: false };
   }
   if (question.includes('[[mom]]')) return { pieces: [FAKE_MOM_JSON], delayMs: 10, cut: false };
   if (question.includes('[[report]]')) return { pieces: [FAKE_REPORT_JSON], delayMs: 10, cut: false };

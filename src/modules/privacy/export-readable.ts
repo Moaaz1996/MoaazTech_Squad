@@ -111,6 +111,8 @@ export const TEXT = {
     reminders: 'Reminders',
     tasks: 'Tasks',
     usage: 'Usage',
+    memory: 'Agent memory',
+    memoryCols: ['Agent', 'What it remembers', 'Date'],
     reminderCols: [
       'Reminder',
       'Due',
@@ -144,6 +146,8 @@ export const TEXT = {
     reminders: 'التذكيرات',
     tasks: 'المهام',
     usage: 'الاستخدام',
+    memory: 'ذاكرة الوكلاء',
+    memoryCols: ['الوكيل', 'ما يتذكره', 'التاريخ'],
     reminderCols: [
       'التذكير',
       'الموعد',

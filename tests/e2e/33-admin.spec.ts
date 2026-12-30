@@ -598,6 +598,39 @@ test('US-144 US-140 TC-518 TC-512 the platform owner trains a draft with a file 
   await expect(chat.getByRole('listitem')).toHaveCount(0); // RULE-143: nothing is kept
 });
 
+test('US-161 US-163 TC-554 TC-558 a skill in the draft, and the check in Arabic and English', async () => {
+  const agents = en.admin.agents;
+  await openItem(en.admin.nav.agents);
+  await staff.getByRole('link', { name: 'Procurement' }).click();
+  const form = staff.getByTestId('catalogue-agent-form');
+  const editor = staff.getByTestId('skills-editor');
+  await editor.getByRole('button', { name: agents.skillAdd }).click();
+  for (const [name, value] of [
+    [agents.skill_nameEn, 'Compare offers'],
+    [agents.skill_nameAr, 'قارن العروض'],
+    [agents.skill_descriptionEn, 'Compares the offers of suppliers.'],
+    [agents.skill_descriptionAr, 'يقارن عروض الموردين.'],
+    [agents.skill_hintEn, 'Attach the offers.'],
+    [agents.skill_hintAr, 'أرفق العروض.'],
+    [agents.skill_method, 'Make a table of the offers and name the best one.'],
+  ] as const) {
+    await editor.getByLabel(name).fill(value);
+  }
+  await expectNoSeriousA11yViolations(staff);
+  await form.locator('textarea[name=reason]').fill('A first skill');
+  await form.getByRole('button', { name: agents.saveDraft }).click();
+  await expect(staff.getByTestId('version-changes')).toContainText('Compare offers');
+
+  const check = staff.getByTestId('language-check');
+  await expect(check).toContainText(agents.checkNever);
+  await check.getByRole('button', { name: agents.checkRun }).click();
+  // Two questions in each language, and their answers to read; what fails is tested in language-check.test.ts.
+  await expect(check.getByTestId('check-answers').getByText('Answer from')).toHaveCount(4);
+  await expect(check.getByTestId('check-en')).toContainText(agents.checkPassed);
+  await expect(check.getByTestId('check-ar')).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+});
+
 test('US-158 TC-544 my workspace: empty at first, chat with the key of the platform, knowledge and Coordinator', async () => {
   const menu = staff.getByRole('navigation', { name: en.admin.nav.label });
   await expect(menu).toContainText(en.admin.nav.workspace);

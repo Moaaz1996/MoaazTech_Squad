@@ -11,6 +11,7 @@ import {
 } from '@/components/admin/catalogue-agent-actions';
 import { CatalogueAgentForm, type CatalogueText } from '@/components/admin/catalogue-agent-form';
 import { CatalogueTraining } from '@/components/admin/catalogue-training';
+import { LanguageCheck } from '@/components/admin/language-check';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { VersionChanges } from '@/components/admin/version-changes';
 import { FormMessage } from '@/components/form-message';
@@ -96,6 +97,7 @@ export default async function StaffAgentPage({
               revision={selected.revision}
               waiting={selected.state === 'pending_approval'}
               again={selected.state === 'published'}
+              languages={checkOf(selected)}
             />
           ) : null}
           {live ? (
@@ -133,6 +135,7 @@ export default async function StaffAgentPage({
             agentId={agent.id}
             version={selected.version}
             name={name}
+            skills={selected.skills.map((s) => ({ key: s.key, name: locale === 'ar' ? s.nameAr : s.nameEn }))}
           />
         </div>
         <div className="grid content-start gap-6">
@@ -167,6 +170,17 @@ export default async function StaffAgentPage({
               </ul>
             )}
           </section>
+          <LanguageCheck
+            key={`check-${selected.version}`}
+            agentId={agent.id}
+            version={selected.version}
+            last={
+              selected.languageCheck && {
+                ...selected.languageCheck,
+                when: formatDateTime(new Date(selected.languageCheck.checkedAt), locale, DEFAULT_TIME_ZONE),
+              }
+            }
+          />
           {detail.accounts && agent.visibility === 'restricted' ? (
             <CatalogueAgentAccounts agentId={agent.id} accounts={detail.accounts} />
           ) : null}
@@ -175,6 +189,12 @@ export default async function StaffAgentPage({
       </div>
     </>
   );
+}
+
+/** RULE-166: shown before the owner publishes. */
+function checkOf({ languageCheck: check }: CatalogueAgentDetail['selected']) {
+  if (!check?.current) return 'unchecked';
+  return check.ar && check.en ? 'passed' : 'failed';
 }
 
 /** What a new draft with the same text sends (API-190). */
@@ -186,6 +206,7 @@ const draftText = (v: CatalogueAgentDetail['selected']): CatalogueText => ({
   aliases: v.aliases,
   disclaimer: v.disclaimer,
   instructions: v.instructions,
+  skills: v.skills,
 });
 
 /** Every text of a version, in the order of the page; then the names of its training (RULE-147). */
@@ -199,6 +220,14 @@ async function versionFacts(v: CatalogueAgentDetail['selected']) {
     ['aliases', v.aliases.join(' ')],
     ['disclaimer', t(`disclaimer_${v.disclaimer ?? 'none'}`)],
     ['instructions', v.instructions],
+    [
+      'skills',
+      v.skills
+        .map((s) =>
+          [s.nameEn, s.nameAr, s.descriptionEn, s.descriptionAr, s.hintEn, s.hintAr, s.method].join('\n'),
+        )
+        .join('\n\n'),
+    ],
     // EC-281: files that are refused are not part of the version.
     [
       'knowledge',
@@ -211,7 +240,7 @@ async function versionFacts(v: CatalogueAgentDetail['selected']) {
   return facts.map(([key, value]) => ({ key, label: t(key), value }));
 }
 
-const isLong = (key: string) => key === 'instructions' || key === 'knowledge';
+const isLong = (key: string) => key === 'instructions' || key === 'skills' || key === 'knowledge';
 
 async function VersionText({ selected }: { selected: CatalogueAgentDetail['selected'] }) {
   const t = await getTranslations('admin.agents');

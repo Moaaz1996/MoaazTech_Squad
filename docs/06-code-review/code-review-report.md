@@ -121,7 +121,7 @@ bump from 3 to 4 is done in the separate change request **CR-006**. The workflow
 |---|---|---|---|
 | Critical, High | 0 | 0 | 0 |
 | Medium | 1 | 1 (DEF-043, built on the owner's yes of 2026-12-26) | 0 |
-| Low | 2 | 1 (SEC-097, security review §15) | 1 (DEF-044, owner decides when) |
+| Low | 2 | 1 (SEC-097, security review §15) | 1 (DEF-044, for later, owner 2026-12-26) |
 
 Verdict: **Ready**, with the missing feature DEF-044 as an open point. This section does not change gate 06.
 
@@ -142,7 +142,7 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 | ID | Severity | Category | Location | Description | Proposed fix | Status |
 |---|---|---|---|---|---|---|
 | DEF-043 | Medium | Conformance | API-219, API-220; `modules/auth` | RULE-136, FR-150 and US-133 give backup codes to **every** user of the authenticator app. They are built for staff only. A customer who loses the phone can still sign in with the e-mailed code and switch the app off, but cannot reset a forgotten password without the app | Build the codes for customers as for staff (one table, two routes, one page part) | **Fixed** 2026-12-26 (progress.md §3bq, DEV-268) |
-| DEF-044 | Low | Conformance | API-160 | US-110 (FR-126, RULE-112): a switch that lets the members of a team use their own AI key. Today a team uses the AI connection of the team only | Build it, or drop it by a change request if teams do not need it | Open, owner decides |
+| DEF-044 | Low | Conformance | API-160 | US-110 (FR-126, RULE-112): a switch that lets the members of a team use their own AI key. Today a team uses the AI connection of the team only | Build it, or drop it by a change request if teams do not need it | Open, accepted for later by the owner (2026-12-26) |
 
 Also corrected: a comment at the wrong function in `src/modules/staff/service.ts`.
 

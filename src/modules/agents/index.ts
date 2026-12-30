@@ -1,4 +1,5 @@
 export { AgentService, type AgentWebSearch, type Agent, type ModelRef } from './service';
+export type { AgentSkill } from './repo';
 export {
   BASELINE_TEXT,
   CONFIDENTIALITY_DECLINE,

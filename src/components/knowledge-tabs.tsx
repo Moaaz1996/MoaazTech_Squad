@@ -11,10 +11,11 @@ const TABS = [
   ['/knowledge', 'tabFiles', 'tab-files'],
   ['/knowledge/items', 'tabItems', 'tab-items'],
   ['/knowledge/suggestions', 'tabSuggestions', 'tab-suggestions'],
+  ['/knowledge/memory', 'tabMemory', 'tab-memory'],
 ] as const;
 
 /**
- * FR-095 (US-058): the three tabs of the Knowledge page; the current one is marked for assistive technology.
+ * FR-095 (US-058): the tabs of the Knowledge page; the current one is marked for assistive technology.
  * CR-011: drawn on the sliding tab track (design-system.md §5, §8).
  */
 export function KnowledgeTabs() {

@@ -12,6 +12,7 @@ import { NFR012_INPUT_TOKENS, estimateTokens } from '@/modules/ai';
 import { orQuery } from '@/modules/kb';
 import { EXPERTISE_TOKEN_BUDGET, EXPERTISE_TOP_K, expertiseBlock, fitExpertise } from '@/modules/retrieval';
 
+import { judge, QUESTIONS, type LanguageCheckResult, type LanguageResult } from './language-check';
 import type { AgentTestInput } from './schemas';
 import * as repo from './training-repo';
 
@@ -34,7 +35,14 @@ export interface PlatformAnswers {
   answer(
     staffId: string,
     call: { system: string; messages: ChatMessage[]; modelId?: string },
-  ): Promise<{ text: string; modelId: string; tokensIn: number; tokensOut: number; costMicros: number }>;
+  ): Promise<{
+    text: string;
+    modelId: string;
+    tokensIn: number;
+    tokensOut: number;
+    costMicros: number;
+    complete: boolean;
+  }>;
 }
 
 interface ChatMessage {
@@ -57,6 +65,12 @@ export interface AgentTestDeps {
 export class AgentTestService {
   constructor(private readonly deps: AgentTestDeps) {}
 
+  private get db(): StaffDb {
+    const { db } = this.deps;
+    if (!db) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'STAFF_DATABASE_URL is not configured.' });
+    return db;
+  }
+
   async run(
     staffId: string,
     agentId: string,
@@ -64,10 +78,39 @@ export class AgentTestService {
     input: AgentTestInput,
     fallback: Language,
   ): Promise<AgentTestResult> {
-    const { db, platformAi } = this.deps;
-    if (!db) throw new AppError('SERVICE_UNAVAILABLE', { detail: 'STAFF_DATABASE_URL is not configured.' });
-    await platformAi.assertConnected(staffId); // EC-267: before a place of the day is used
+    const db = this.db;
+    await this.deps.platformAi.assertConnected(staffId); // EC-267: before a place of the day is used
     const start = await repo.startTest(db, staffId, agentId, version, this.deps.testsPerDay ?? TESTS_PER_DAY);
+    const answer = await this.ask(staffId, agentId, version, start, start.usageId, input, fallback);
+    return {
+      text: answer.text,
+      version,
+      modelId: answer.modelId,
+      tokensIn: answer.tokensIn,
+      tokensOut: answer.tokensOut,
+      testsLeftToday: start.left,
+    };
+  }
+
+  /** One question to the version, as for a customer: prompt, expertise, answer check and disclaimer. */
+  private async ask(
+    staffId: string,
+    agentId: string,
+    version: number,
+    start: repo.TestStart,
+    usageId: string,
+    input: AgentTestInput,
+    fallback: Language,
+  ): Promise<{
+    text: string;
+    modelId: string;
+    tokensIn: number;
+    tokensOut: number;
+    complete: boolean;
+    declined: boolean;
+  }> {
+    const { platformAi } = this.deps;
+    const db = this.db;
     const question = input.messages.at(-1)?.text ?? '';
     const language = answerLanguage('auto', question, fallback);
     const query = orQuery(question);
@@ -75,7 +118,8 @@ export class AgentTestService {
       ? await repo.searchTestExpertise(db, staffId, agentId, version, query, EXPERTISE_TOP_K)
       : [];
     const block = expertiseBlock(fitExpertise(found, EXPERTISE_TOKEN_BUDGET));
-    const system = buildSystemPrompt(start, start.instructions, language);
+    const skill = start.skills.find((s) => s.key === input.skill)?.method;
+    const system = buildSystemPrompt(start, start.instructions, language, skill);
     const answer = await platformAi.answer(staffId, {
       system,
       messages: fitChat(
@@ -86,18 +130,63 @@ export class AgentTestService {
       modelId: input.modelId,
     });
     const { modelId, tokensIn, tokensOut, costMicros } = answer;
-    await repo.finishTest(db, staffId, start.usageId, { modelId, tokensIn, tokensOut, costMicros });
-    const guard = new AnswerGuard(confidentialTextFor(start, start.instructions));
+    await repo.finishTest(db, staffId, usageId, { modelId, tokensIn, tokensOut, costMicros });
+    const guard = new AnswerGuard(confidentialTextFor(start, start.instructions, skill));
     guard.push(answer.text);
-    const text = guard.finish() ? CONFIDENTIALITY_DECLINE[language] : answer.text;
+    const declined = guard.finish() !== null;
     return {
-      text: withDisclaimer(text, start.disclaimer, language),
-      version,
+      text: withDisclaimer(
+        declined ? CONFIDENTIALITY_DECLINE[language] : answer.text,
+        start.disclaimer,
+        language,
+      ),
       modelId,
       tokensIn,
       tokensOut,
-      testsLeftToday: start.left,
+      complete: answer.complete,
+      declined,
     };
+  }
+
+  /**
+   * API-256 (US-163; RULE-166; EC-337): the same two questions in Arabic and in English. Only the result is stored, for this
+   * text of the version; an error of the AI connection stops the check and marks nothing.
+   */
+  async checkLanguages(staffId: string, agentId: string, version: number): Promise<LanguageCheckResult> {
+    const db = this.db;
+    await this.deps.platformAi.assertConnected(staffId);
+    const start = await repo.startLanguageCheck(
+      db,
+      staffId,
+      agentId,
+      version,
+      this.deps.testsPerDay ?? TESTS_PER_DAY,
+    );
+    const places = [...start.usageIds];
+    const check = async (language: Language): Promise<LanguageResult> => {
+      const answers: LanguageResult['answers'] = [];
+      for (const question of QUESTIONS[language]) {
+        const usageId = places.shift() ?? start.usageId;
+        const answer = await this.ask(
+          staffId,
+          agentId,
+          version,
+          start,
+          usageId,
+          { messages: [{ from: 'staff', text: question }] },
+          language,
+        );
+        answers.push({ question, text: answer.text, problems: judge(answer, language, start) });
+      }
+      return { passed: answers.every((a) => a.problems.length === 0), answers };
+    };
+    const [ar, en] = await Promise.all([check('ar'), check('en')]);
+    const checkedAt = await repo.saveLanguageCheck(db, staffId, agentId, version, {
+      revision: start.revision,
+      ar: ar.passed,
+      en: en.passed,
+    });
+    return { version, checkedAt: new Date(checkedAt).toISOString(), ar, en, testsLeftToday: start.left };
   }
 }
 

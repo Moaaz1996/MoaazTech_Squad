@@ -22,6 +22,14 @@ export interface ThreadRow {
   created_at: Date;
 }
 
+/** The names stay when the skill is gone; null: it was already gone when the message was sent (EC-328). */
+export interface MessageSkill {
+  agentId: string;
+  key: string;
+  nameEn: string | null;
+  nameAr: string | null;
+}
+
 export interface MessageRow {
   id: string;
   account_id: string;
@@ -36,6 +44,8 @@ export interface MessageRow {
   round: number | null;
   system_code: string | null;
   created_at: Date;
+  /** RULE-164: the skill this message asked for. */
+  skill: MessageSkill | null;
   rating: 'good' | 'needs_correction' | null;
   document_ids: string[] | null;
   citations: CitationRow[] | null;
@@ -69,7 +79,7 @@ const THREAD_COLUMNS = `t.id, t.account_id, t.title, t.status, t.pinned, t.pinne
   t.summary_upto_message_id, t.last_message_at, t.trashed_at, t.purge_at, t.created_at`;
 
 const MESSAGE_COLUMNS = `m.id, m.account_id, m.thread_id, m.turn_id, m.author_type, m.agent_id, m.channel, m.content,
-  m.status, m.mode, m.round, m.system_code, m.created_at,
+  m.status, m.mode, m.round, m.system_code, m.created_at, m.skill,
   (select r.rating from public.answer_rating r where r.message_id = m.id) as rating,
   (select coalesce(array_agg(md.document_id), '{}') from public.message_document md where md.message_id = m.id)
     as document_ids,
@@ -376,12 +386,13 @@ export async function insertMessage(
     systemCode?: string | null;
     /** Where the owner wrote (US-043: Telegram messages are saved in a web thread); replies follow it. */
     channel?: 'web' | 'telegram';
+    skill?: MessageSkill | null;
   },
 ): Promise<string> {
   const rows = await db.query<{ id: string }>(
     `insert into public.message (account_id, thread_id, turn_id, author_type, agent_id, content, status, mode, round,
-       system_code, channel, created_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, clock_timestamp()) returning id`,
+       system_code, channel, skill, created_at)
+     values ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12::jsonb, clock_timestamp()) returning id`,
     [
       args.accountId,
       args.threadId,
@@ -394,6 +405,7 @@ export async function insertMessage(
       args.round,
       args.systemCode ?? null,
       args.channel ?? 'web',
+      args.skill ?? null,
     ],
   );
   return one(rows).id;

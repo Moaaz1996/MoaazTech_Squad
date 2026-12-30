@@ -52,6 +52,8 @@ export const sendMessageSchema = z.strictObject({
   documentIds: z.array(z.uuid()).max(100).optional(),
   discuss: z.boolean().default(false),
   confirmToken: z.string().min(1).max(2_000).optional(),
+  /** RULE-164: one skill at most; its agent is called with the message. */
+  skill: z.strictObject({ agentId: z.uuid(), key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/) }).optional(),
 });
 
 export type CreateThreadInput = z.infer<typeof createThreadSchema>;

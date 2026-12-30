@@ -45,6 +45,7 @@
 | 0.39 | 2026-12-26 | developer (CR-030) | Codes of plans: made by `platform.next_plan_code` (P or F, I or O, a number of three digits or more), check `^[A-Za-z0-9-]{2,40}$`; `staff_view.save_plan` needs no reason. Migration `20270115000000_wave_c_plan_form.sql` (US-160, ADR-040 §11, DEV-266) |
 | 0.40 | 2026-12-26 | developer (CR-031) | `platform.setting.contact_email`: the contact address of the landing page. Migration `20270116000000_wave_c_contact_address.sql` (US-159, ADR-040 §12) |
 | 0.41 | 2026-12-26 | developer (CR-020 C3, DEF-043) | `identity.mfa_backup_code` (§2.12.2) **built**: table, trigger that keeps one set per login, rights only for `msq_global`; the events `mfa_backup_code_used` and `mfa_backup_codes_created` in `public.activity_log` and `identity.login_activity`. Migration `20270117000000_wave_c_customer_backup_codes.sql` (US-133, RULE-136) |
+| 0.42 | 2026-12-30 | developer (CR-032) | `public.agent_memory`, `membership.agent_memory`, `message.skill` (§2.12.1); `catalogue_agent_version.skills`, `platform.catalogue_language_check` (§2.12.2) **built**. Migration `20270118000000_wave_c_agent_skills_memory.sql` (RULE-164..RULE-166, ADR-046) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -1144,6 +1145,9 @@ erDiagram
 | `kb_item_member`, `document_member` (new) | Chosen members for `share_scope = 'members'` | ADR-030 |
 | `agent.catalogue_agent_id`, `agent.catalogue_version`, `agent.availability`, `agent.web_search_mode` | Link to the catalogue; `availability` `all` or `chosen`; `agent_member` (new) for chosen members; `web_search_mode` `auto` (default) / `provider` / `platform` / `off` (check), changed by owner or admin only | RULE-114, RULE-131; ADR-029, ADR-041 |
 | `agent.chosen_at` (CR-023) | When the customer chose the agent; a chosen agent takes a place of the plan, also while it is off. Set by trigger `app.check_enabled_agent_limit` after checking `app.agent_allowed` and the number; changed only by `app.fit_agents_to_plan`, `staff_view.swap_account_agent` (permission `accounts.agents`, new value in `platform.staff_permissions_valid`) or when the catalogue agent is deleted; not writable by `msq_app` | RULE-146; ADR-044 §2 |
+| `agent_memory` (new, CR-032) | What an agent remembers about one person: `account_id`, `owner_user_id`, `agent_id`, `kind` `fact` / `preference`, `content` 1 to 300, `content_hash` (unique for person and agent), `source_message_id` (null when the message is deleted), `edited`, `seen_at`, a text search column. Only this person in this account reads and writes it, also in a team; at most 200 for a person and agent | RULE-165; ADR-046 §2 |
+| `membership.agent_memory` (CR-032) | Switch of the memory for this person in this account, default on; changed only by `app.set_agent_memory` | RULE-165 |
+| `message.skill` (CR-032) | The skill chosen for a message: agent, key and its two names, never the method | RULE-164; ADR-046 §1 |
 | `message_citation.source` | `platform` or `provider` (which search produced the citation) | RULE-014; ADR-041 |
 | `ai_connection.owner_user_id` (nullable), `account.member_keys_allowed` | Null = the account's key; set = a member's own key | RULE-112, RULE-113; ADR-031 |
 | `ai_usage.user_id` | Usage per member and agent (counts only) for the staff page | RULE-129; ADR-029 |
@@ -1354,6 +1358,8 @@ erDiagram
 | `catalogue_version_knowledge` (new, CR-023) | `platform` | Primary key `(catalogue_agent_id, version, knowledge_id)`; changes only while the version is a draft, except by withdrawing (trigger); at most 100 items and 200 MB a version | RULE-147; ADR-044 §3 |
 | `ai_connection` (new, CR-022) | `platform` | The platform's own AI connections: `role` `primary` or `backup` (unique), `provider` (same list as `public.ai_connection`), `label` ≤ 60, `key_last4`, `status` `active` / `invalid` / `out_of_credit`, `base_url` https only, `tested_at`, sealed key (`ciphertext`, `iv`, `wrapped_dek`, `kek_version`; associated data `platform_ai:<id>`), `updated_by_staff_id`; no grant to `msq_app`, `msq_system`, `msq_global`; `msq_staff` only through definer functions | RULE-142, RULE-113; ADR-043 §3 |
 | `agent_test_usage` (new, CR-022) | `platform` | `staff_id`, `catalogue_agent_id`, `version`, `model_id`, `tokens_in`, `tokens_out`, `cost_micros_usd`, `created_at`; numbers only, no text; the row is reserved before the call under the day's lock (200 a day, P); kept 13 months (P) | RULE-143; ADR-043 §4 |
+| `catalogue_agent_version.skills` (CR-032) | `platform` | `jsonb`, at most 6, checked by `platform.skills_valid`; fixed with the version. Customers read them through `app.agent_skills()` (without the method); the engine reads one method through `app.agent_skill_method` | RULE-164; ADR-046 §1 |
+| `catalogue_language_check` (new, CR-032) | `platform` | One row for a version: revision, staff member, date, passed in Arabic and in English; no text | RULE-166; ADR-046 §3 |
 | **Not built (deferred)** | `identity` | `login_method`, `membership_index`, `account_directory`, `invitation_index`, `region_handoff`, OAuth provider state rows | ADR-037, ADR-039 |
 
 #### 2.12.3 RLS for the tenant role `msq_app` (ADR-022 §4)

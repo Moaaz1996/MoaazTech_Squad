@@ -124,6 +124,13 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a, legal],
   );
 
+  // CR-032 (RULE-165): what an agent remembers about the owner.
+  await db.query(
+    `insert into public.agent_memory (account_id, owner_user_id, agent_id, kind, content, content_hash, seen_at)
+     values ($1, $4, $2, 'fact', 'The company has 12 employees.', repeat('a', 64), $3)`,
+    [a, legal, now, app.owner.userId],
+  );
+
   // CR-011 FR-100: a chosen appearance, exported and reset to `auto` by "delete everything".
   await db.query(`update public.owner_settings set ui_theme = 'dark' where account_id = $1`, [a]);
   // CR-020 C2b: the owner's own preferences, an invitation and an offer of the ownership (another person's login).

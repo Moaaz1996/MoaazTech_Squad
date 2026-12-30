@@ -1,5 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 
+import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E } from './support/config';
 import { confirmWithApp, expectNoSeriousA11yViolations, signIn } from './support/helpers';
@@ -23,6 +24,35 @@ test('US-002 TC-008 RULE-049 only "API key" and "Connect OpenRouter" are offered
   await expect(page.getByRole('button', { name: en.aiSettings.methodOpenRouter })).toBeVisible();
   await expect(page.getByText(/subscription|sign in with (claude|chatgpt|google)/i)).toHaveCount(0);
   await expectNoSeriousA11yViolations(page);
+});
+
+test('US-111 TC-420 the numbered guide is open while nothing is connected, in English and Arabic', async ({
+  page,
+}) => {
+  await signIn(page);
+  await page.goto('/en/settings/ai');
+  const steps = page.getByTestId('ai-guide-steps').getByRole('listitem');
+  await expect(steps).toHaveCount(7);
+  await expect(steps.nth(2).getByRole('link')).toHaveAttribute('href', /^https:\/\/platform\.claude\.com\//);
+  await page.getByTestId('ai-guide').getByText('Gemini', { exact: true }).click();
+  await expect(steps.nth(2)).toContainText('Create API key');
+  await page.getByTestId('ai-guide').getByText('OpenRouter', { exact: true }).click();
+  await expect(steps).toHaveCount(6);
+  await expect(steps.nth(4)).toContainText('Authorize');
+  await expectNoSeriousA11yViolations(page);
+
+  // The answer without a connection names the guide (NO_AI_CONNECTION).
+  await page.goto('/en/chat');
+  await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
+  await expect(page).toHaveURL(/\/chat\/[0-9a-f-]{36}$/);
+  await page.getByTestId('composer').fill('@Finance hello');
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await expect(page.getByText(en.errors.NO_AI_CONNECTION)).toBeVisible();
+  await page.getByRole('link', { name: en.chat.aiGuideLink }).click();
+  await expect(page).toHaveURL(/\/en\/settings\/ai#guide$/);
+  await page.goto('/ar/settings/ai');
+  await expect(page.getByTestId('ai-guide')).toContainText(ar.aiGuide.title);
+  await expect(steps).toHaveCount(7);
 });
 
 test('US-005 TC-017 US-002 TC-006 notice first, then the key is tested, saved and shown as …a9F2', async ({

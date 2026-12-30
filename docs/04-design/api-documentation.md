@@ -3687,6 +3687,132 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 **Side effects:** One call to the provider; numbers in `platform.agent_test_usage`; no text stored.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-portal](api-sequence-diagrams.md#wave-c-portal)
 
+#### API-250 — The skills of my agents (CR-032) — `GET /skills`
+
+| Field | Value |
+|---|---|
+| Stories | US-161 |
+| Requirements | FR-181 |
+| Rules | RULE-164, RULE-114 |
+| Host | Customer (`APP_HOST`); also in the workspace of the portal (API-249) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 120/min per session |
+
+**Request:** no body.\
+**Validation & business rules:** The agents this person may use and that are on. The method of a skill is never part of the answer (RULE-085).\
+**Responses:** `200` list of `AgentSkill`. **Errors:** `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.\
+**Side effects:** none.\
+**Sequence diagram:** none (one call).
+
+#### API-251 — What my agents remember (CR-032) — `GET /memories`
+
+| Field | Value |
+|---|---|
+| Stories | US-162 |
+| Requirements | FR-182 |
+| Rules | RULE-165 |
+| Host | Customer (`APP_HOST`); also in the workspace of the portal (API-249) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 120/min per session |
+
+**Request:** no body.\
+**Validation & business rules:** Only the entries of this person in the open account, by agent, newest first.\
+**Responses:** `200` `AgentMemories`. **Errors:** `401 UNAUTHENTICATED`, `429 RATE_LIMITED`.\
+**Side effects:** none.\
+**Sequence diagram:** none (one call).
+
+#### API-252 — Change one memory (CR-032) — `PATCH /memories/{memoryId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-162 |
+| Requirements | FR-182 |
+| Rules | RULE-165, EC-331 |
+| Host | Customer (`APP_HOST`); also in the workspace of the portal (API-249) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 120/min per session |
+
+**Request:** `content` (1 to 300 characters).\
+**Validation & business rules:** A password, code, key, card number or IBAN is refused (`422 MEMORY_NOT_ALLOWED`). A changed entry is marked `edited` and is never dropped by the limit of 200.\
+**Responses:** `200` `AgentMemory`. **Errors:** `400 VALIDATION_FAILED`, `422 MEMORY_NOT_ALLOWED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `429 RATE_LIMITED`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`.\
+**Side effects:** none.\
+**Sequence diagram:** none (one call).
+
+#### API-253 — Delete one memory (CR-032) — `DELETE /memories/{memoryId}`
+
+| Field | Value |
+|---|---|
+| Stories | US-162 |
+| Requirements | FR-182 |
+| Rules | RULE-165 |
+| Host | Customer (`APP_HOST`); also in the workspace of the portal (API-249) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 120/min per session |
+
+**Request:** no body.\
+**Validation & business rules:** Deleted at once, not to the Trash.\
+**Responses:** `204`. **Errors:** `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `429 RATE_LIMITED`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`.\
+**Side effects:** none.\
+**Sequence diagram:** none (one call).
+
+#### API-254 — Delete everything one agent remembers (CR-032) — `DELETE /memories`
+
+| Field | Value |
+|---|---|
+| Stories | US-162 |
+| Requirements | FR-182 |
+| Rules | RULE-165 |
+| Host | Customer (`APP_HOST`); also in the workspace of the portal (API-249) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 120/min per session |
+
+**Request:** parameter `agentId`.\
+**Validation & business rules:** Only the entries of this person. Chats and knowledge stay.\
+**Responses:** `204`. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `429 RATE_LIMITED`, `403 ACCOUNT_READ_ONLY`, `404 NOT_FOUND`.\
+**Side effects:** none.\
+**Sequence diagram:** none (one call).
+
+#### API-255 — Switch the memory on or off (CR-032) — `PUT /memories`
+
+| Field | Value |
+|---|---|
+| Stories | US-162 |
+| Requirements | FR-182 |
+| Rules | RULE-165 |
+| Host | Customer (`APP_HOST`); also in the workspace of the portal (API-249) |
+| Auth | Customer session `__Host-msq_session` |
+| Idempotent | Yes |
+| Rate limit | 120/min per session |
+
+**Request:** `enabled`.\
+**Validation & business rules:** For this person in this account. Off: nothing is learned and nothing is used; the entries stay.\
+**Responses:** `200`. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `403 CSRF_CHECK_FAILED`, `429 RATE_LIMITED`.\
+**Side effects:** none.\
+**Sequence diagram:** none (one call).
+
+#### API-256 — Catalogue: check a version in Arabic and English (CR-032) — `POST /admin/catalogue/agents/{catalogueAgentId}/versions/{version}/language-check`
+
+| Field | Value |
+|---|---|
+| Stories | US-163 |
+| Requirements | FR-183 |
+| Rules | RULE-166, RULE-143 |
+| Host | Admin (`ADMIN_HOST`) |
+| Auth | Staff session `__Host-msq_staff` (admin host); permission `catalogue.manage` |
+| Idempotent | No |
+| Rate limit | 20/min per staff session |
+
+**Request:** no body.\
+**Validation & business rules:** Two fixed questions in each language through the test of API-239; counts as four tests of the day, reserved together. ADR-046 §3.\
+**Responses:** `200` `LanguageCheckResult` with the answers. **Errors:** as API-239.\
+**Side effects:** Four calls to the provider; the result in `platform.catalogue_language_check`. No text is stored.\
+**Sequence diagram:** none (one call).
+
 #### API-240 — Catalogue: one agent with its versions and their knowledge (CR-023) — `GET /admin/catalogue/agents/{catalogueAgentId}`
 
 | Field | Value |
@@ -4614,3 +4740,10 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-245 | GET | `/admin/accounts/{accountId}/agents` | US-145 (CR-023) |
 | API-246 | POST | `/admin/accounts/{accountId}/agents/swap` | US-145 (CR-023) |
 | API-247 | POST | `/kb/unavailable-agents` | US-155 (CR-026, DEV-256) |
+| API-250 | GET | `/skills` | US-161 (CR-032) |
+| API-251 | GET | `/memories` | US-162 (CR-032) |
+| API-252 | PATCH | `/memories/{memoryId}` | US-162 (CR-032) |
+| API-253 | DELETE | `/memories/{memoryId}` | US-162 (CR-032) |
+| API-254 | DELETE | `/memories` | US-162 (CR-032) |
+| API-255 | PUT | `/memories` | US-162 (CR-032) |
+| API-256 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/language-check` | US-163 (CR-032) |

@@ -6,6 +6,7 @@ export {
   type CatalogueNotice,
 } from './service';
 export { AgentTestService, TESTS_PER_DAY, type AgentTestDeps, type AgentTestResult } from './agent-test';
+export { judge, type LanguageCheckResult } from './language-check';
 export {
   CatalogueTrainingService,
   cleanUpTrainingFiles,

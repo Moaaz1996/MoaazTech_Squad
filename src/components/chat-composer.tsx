@@ -6,11 +6,18 @@ import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, 
 import type { Locale } from '@/lib/i18n/config';
 import { parseTrackingRequest, type TrackingRequest } from '@/lib/tracking-request';
 
-import { MAX_MESSAGE_CHARS, mentionAtCaret, mentionOptions, type ChatAgent } from './chat-types';
+import {
+  MAX_MESSAGE_CHARS,
+  mentionAtCaret,
+  mentionOptions,
+  type ChatAgent,
+  type SkillView,
+} from './chat-types';
 import { api } from './api-client';
 import { FileStatus } from './file-status';
 import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './file-upload';
 import { isReminderRequest, ReminderConfirm, type ParsedReminder } from './reminder-confirm';
+import { SkillPicker, skillText } from './skill-picker';
 import { TrackingConfirm } from './tracking-confirm';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
 import { MicButton } from './voice-input';
@@ -81,6 +88,7 @@ function useListPlacement(open: boolean, anchor: RefObject<HTMLElement | null>, 
 export function ChatComposer({
   threadId,
   agents,
+  skills,
   busy,
   onSend,
   sentCount,
@@ -89,8 +97,15 @@ export function ChatComposer({
   /** CR-009 (RULE-074): files attached here are chat attachments of this conversation. */
   threadId: string;
   agents: ChatAgent[];
+  /** RULE-164: the skills this person may use. */
+  skills: SkillView[];
   busy: boolean;
-  onSend: (content: string, discuss: boolean, documentIds: string[]) => Promise<boolean>;
+  onSend: (
+    content: string,
+    discuss: boolean,
+    documentIds: string[],
+    skill: SkillView | null,
+  ) => Promise<boolean>;
   /** DEF-035: counts accepted messages of this thread, whichever way they were sent (Send, dialog or picker). */
   sentCount: number;
   uploadNotice: UploadNoticeInfo | null;
@@ -118,6 +133,8 @@ export function ChatComposer({
   const tt = useTranslations('tracking');
   const toast = useToast();
   const inWorkspace = useInWorkspace();
+  const [skill, setSkill] = useState<SkillView | null>(null);
+  const [choosingSkill, setChoosingSkill] = useState(false);
   const [fromVoice, setFromVoice] = useState(false);
   const [seenSent, setSeenSent] = useState(sentCount);
   // DEF-035: a message accepted through the "send to N agents" dialog or the agent picker never returns through
@@ -128,6 +145,7 @@ export function ChatComposer({
     setCaret(0);
     setFiles([]);
     setFromVoice(false);
+    setSkill(null); // RULE-164: a skill is for one message
   }
 
   function patch(key: string, values: Partial<Attachment>) {
@@ -220,8 +238,9 @@ export function ChatComposer({
 
   async function submit(skipReminder = false) {
     if (busy || uploading) return;
+    const plain = skipReminder || skill !== null || files.length > 0;
     // US-033 / RULE-032: "remind me …" becomes a confirmation card; nothing is saved until confirmed.
-    if (!skipReminder && files.length === 0 && isReminderRequest(text)) {
+    if (!plain && isReminderRequest(text)) {
       const res = await api<ParsedReminder>(locale, '/reminders/parse', { method: 'POST', body: { text } });
       if (res.ok) {
         setReminder(res.data);
@@ -229,7 +248,7 @@ export function ChatComposer({
       }
     }
     // FR-028 / PQ-3: "@Legal track … every Monday" becomes a confirmation card; nothing is created until confirmed.
-    if (!skipReminder && files.length === 0) {
+    if (!plain) {
       const request = inWorkspace ? null : parseTrackingRequest(text); // CR-028: no tracking in the workspace
       if (request) {
         setReminder(null);
@@ -242,7 +261,7 @@ export function ChatComposer({
     const documentIds = files.flatMap((f) =>
       f.documentId && f.status !== 'rejected' && f.status !== 'failed' ? [f.documentId] : [],
     );
-    await onSend(text, discuss, documentIds); // the box is emptied by `sentCount` once the server accepts it
+    await onSend(text, discuss, documentIds, skill); // the box is emptied by `sentCount` once the server accepts it
   }
 
   function onKeyDown(e: KeyboardEvent<HTMLTextAreaElement>) {
@@ -273,6 +292,8 @@ export function ChatComposer({
   }
 
   const listId = `${ids}-mentions`;
+  const chosen = skill ? skillText(skill, locale) : null;
+  const skillAgent = skill ? agents.find((a) => a.id === skill.agentId) : undefined;
   return (
     <form
       {...nonCredentialFormProps}
@@ -285,6 +306,34 @@ export function ChatComposer({
       <label htmlFor={`${ids}-text`} className="sr-only">
         {t('composerLabel')}
       </label>
+      {skill && chosen ? (
+        <div
+          className="mb-2 flex animate-popover-in items-center gap-2 rounded-control bg-accent-soft px-3 py-2 text-sm text-accent-ink"
+          data-testid="chosen-skill"
+        >
+          <Icon name="ai" size={16} />
+          <span className="min-w-0 flex-1">
+            <bdi className="font-semibold">{chosen.name}</bdi>
+            {skillAgent ? (
+              <>
+                {' · '}
+                <bdi>{locale === 'ar' ? skillAgent.nameAr : skillAgent.nameEn}</bdi>
+              </>
+            ) : null}
+            <span className="block text-xs" dir="auto">
+              {chosen.hint}
+            </span>
+          </span>
+          <button
+            type="button"
+            onClick={() => setSkill(null)}
+            className="grid size-7 shrink-0 place-items-center rounded-chip hover:bg-surface"
+          >
+            <Icon name="close" size={14} />
+            <span className="sr-only">{t('skillRemove', { name: chosen.name })}</span>
+          </button>
+        </div>
+      ) : null}
       <div className="relative">
         <textarea
           {...nonCredentialInputProps}
@@ -293,7 +342,7 @@ export function ChatComposer({
           value={text}
           dir="auto"
           rows={3}
-          placeholder={t('composerLabel')}
+          placeholder={chosen?.hint ?? t('composerLabel')}
           aria-describedby={`${ids}-hint ${ids}-count`}
           aria-controls={open ? listId : undefined}
           aria-activedescendant={open ? `${listId}-${active}` : undefined}
@@ -494,6 +543,18 @@ export function ChatComposer({
               e.target.value = '';
             }}
           />
+          {skills.length > 0 ? (
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-haspopup="dialog"
+              onClick={() => setChoosingSkill(true)}
+              data-testid="skills-button"
+            >
+              <Icon name="ai" size={16} />
+              {t('skills')}
+            </Button>
+          ) : null}
           <MicButton onText={addTranscript} disabled={busy} />
           <label
             htmlFor={`${ids}-files`}
@@ -509,6 +570,16 @@ export function ChatComposer({
           </Button>
         </div>
       </div>
+      <SkillPicker
+        open={choosingSkill}
+        skills={skills}
+        agents={agents}
+        onClose={() => setChoosingSkill(false)}
+        onChoose={(next) => {
+          setSkill(next);
+          setChoosingSkill(false);
+        }}
+      />
       {notice.dialog}
     </form>
   );

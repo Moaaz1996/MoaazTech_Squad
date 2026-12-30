@@ -32,6 +32,8 @@ export interface MessageView {
   systemCode: string | null;
   citations?: CitationView[];
   documentIds?: string[];
+  /** RULE-164: the skill that the person chose for this message. */
+  skill?: { agentId: string; name: string | null } | null;
   rating?: 'good' | 'needs_correction' | null;
   /** CR-009 (RULE-078, D-8): the knowledge card under an agent reply, up to 5 lines. */
   knowledgeQuestions?: KnowledgeQuestionView[];
@@ -96,6 +98,18 @@ export interface ChatAgent {
   slug?: string | null;
   /** CR-012 (FR-103): the owner's chosen colour; null or absent = automatic. */
   colour?: string | null;
+}
+
+/** API `AgentSkill` (API-250). */
+export interface SkillView {
+  agentId: string;
+  key: string;
+  nameEn: string;
+  nameAr: string;
+  descriptionEn: string;
+  descriptionAr: string;
+  hintEn: string;
+  hintAr: string;
 }
 
 export const MAX_MESSAGE_CHARS = 20_000;
