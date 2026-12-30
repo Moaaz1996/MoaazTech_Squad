@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 
 /** CR-011 card (design-system.md §4, §8): surface, radius 16, theme elevation (shadow in light, line in dark). */
-export const CARD = 'rounded-card border border-line bg-surface shadow-card';
+export const CARD = 'card-lit rounded-card border border-line bg-surface shadow-card';
 
 /** Page title typography (H1 28/36, 24/32 on phones); `PageHeader` uses it. */
 export const PAGE_TITLE = 'text-2xl leading-8 font-bold break-words sm:text-[28px] sm:leading-9';

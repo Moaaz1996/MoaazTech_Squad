@@ -1,28 +1,52 @@
 import { describe, expect, it } from 'vitest';
 
-import { activeHref, NAV } from './nav-items';
+import { activeHref, NAV, sectionTabs } from './nav-items';
 
 describe('side menu destinations (CR-011 FR-101)', () => {
-  it('FR-101 keeps every destination of the former header, each once', () => {
+  const shown = (pathname: string, isAdmin: boolean, organization: boolean) =>
+    sectionTabs(pathname, { isAdmin, organization })?.shown.map((tab) => tab.href);
+
+  it('US-169 FR-189 TC-566 nine entries; every former destination is an entry or a tab, each once', () => {
     expect(NAV.map((i) => i.href)).toEqual([
       '/',
       '/chat',
       '/coordinator',
-      '/reports',
-      '/scheduled-tasks',
       '/meetings',
+      '/reports',
       '/knowledge',
       '/agents',
-      '/usage',
-      '/trash',
       '/notifications',
       '/settings',
-      '/settings/ai',
     ]);
+    expect(shown('/reports', true, false)).toEqual(['/reports', '/scheduled-tasks']);
+    expect(shown('/settings', true, true)).toEqual([
+      '/settings',
+      '/settings/ai',
+      '/settings/members',
+      '/usage',
+      '/settings/activity',
+      '/settings/privacy',
+      '/trash',
+    ]);
+    expect(shown('/chat', true, true)).toBeUndefined();
   });
 
-  it('US-108 RULE-107 shows usage and AI connections to the owner and the admins only', () => {
-    expect(NAV.filter((i) => i.adminOnly).map((i) => i.href)).toEqual(['/usage', '/settings/ai']);
+  it('US-108 RULE-107 TC-566 a member sees no tab of the owner and the admins; Members only in a team', () => {
+    expect(shown('/trash', false, true)).toEqual([
+      '/settings',
+      '/settings/members',
+      '/settings/privacy',
+      '/trash',
+    ]);
+    expect(shown('/settings', true, false)).not.toContain('/settings/members');
+  });
+
+  it('US-169 TC-566 the tab of a page is the longest address', () => {
+    const active = (pathname: string) => sectionTabs(pathname, { isAdmin: true, organization: true })?.active;
+    expect(active('/settings/ai')).toBe('/settings/ai');
+    expect(active('/settings')).toBe('/settings');
+    expect(active('/usage')).toBe('/usage');
+    expect(active('/reports/abc')).toBe('/reports');
   });
 
   it('FR-101 marks the longest matching destination as the current page', () => {
@@ -31,7 +55,10 @@ describe('side menu destinations (CR-011 FR-101)', () => {
     expect(activeHref('/chat/123')).toBe('/chat');
     expect(activeHref('/settings')).toBe('/settings');
     expect(activeHref('/settings/privacy')).toBe('/settings');
-    expect(activeHref('/settings/ai')).toBe('/settings/ai');
+    expect(activeHref('/settings/ai')).toBe('/settings');
+    expect(activeHref('/usage')).toBe('/settings');
+    expect(activeHref('/trash')).toBe('/settings');
+    expect(activeHref('/scheduled-tasks')).toBe('/reports');
     expect(activeHref('/knowledge/suggestions')).toBe('/knowledge');
     expect(activeHref('/kb')).toBe('/knowledge');
     expect(activeHref('/documents/abc')).toBe('/knowledge');

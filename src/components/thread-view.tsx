@@ -93,12 +93,14 @@ export function ThreadViewScreen({
   agents,
   skills,
   uploadNotice,
+  initialText,
 }: {
   initialThread: ThreadView;
   initialMessages: PageView<MessageView>;
   agents: ChatAgent[];
   skills: SkillView[];
   uploadNotice: UploadNoticeInfo | null;
+  initialText?: string;
 }) {
   const t = useTranslations('chat');
   const isAdmin = useIsAdmin();
@@ -746,6 +748,7 @@ export function ThreadViewScreen({
         busy={busy}
         sentCount={sentCount}
         uploadNotice={uploadNotice}
+        initialText={initialText}
         onSend={(content, discuss, documentIds, skill) =>
           send({
             content,

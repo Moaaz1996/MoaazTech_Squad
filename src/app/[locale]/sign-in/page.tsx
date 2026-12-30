@@ -8,6 +8,7 @@ import { HomeLogo } from '@/components/home-logo';
 import { LanguageSwitch } from '@/components/language-switch';
 import { SignInFlow } from '@/components/sign-in-flow';
 import { ThemeSync } from '@/components/theme-sync';
+import { Backdrop } from '@/components/ui/backdrop';
 import { CARD } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
 import { DEFAULT_UI_THEME } from '@/lib/theme';
@@ -35,7 +36,8 @@ export default async function SignInPage({
     <>
       {/* CR-011 D-3: signed-out pages follow the device (also after signing out without a reload). */}
       <ThemeSync theme={DEFAULT_UI_THEME} />
-      <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
+      <div className="min-h-dvh">
+        <Backdrop />
         <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
           <p>
             <HomeLogo />

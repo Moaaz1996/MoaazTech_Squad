@@ -8,6 +8,7 @@ import { HomeLogo } from '@/components/home-logo';
 import { LanguageSwitch } from '@/components/language-switch';
 import { SignUpFlow } from '@/components/sign-up-flow';
 import { ThemeSync } from '@/components/theme-sync';
+import { Backdrop } from '@/components/ui/backdrop';
 import { CARD } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
 import { Link } from '@/lib/i18n/navigation';
@@ -38,7 +39,8 @@ export default async function SignUpPage({ params }: { params: Promise<{ locale:
   return (
     <>
       <ThemeSync theme={DEFAULT_UI_THEME} />
-      <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
+      <div className="min-h-dvh">
+        <Backdrop />
         <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
           <p>
             <HomeLogo />

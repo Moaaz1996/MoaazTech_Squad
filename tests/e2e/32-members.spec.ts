@@ -140,8 +140,13 @@ test('US-107 TC-403 a new person joins from the link; no account type is asked',
 test('US-108 TC-402 RULE-107 a member sees neither the people nor the pages of the admins', async () => {
   const nav = ali.locator('#app-nav');
   await expect(nav.getByRole('link', { name: en.nav.agents })).toBeVisible();
-  await expect(nav.getByRole('link', { name: en.nav.usage })).toHaveCount(0);
-  await expect(nav.getByRole('link', { name: en.nav.ai, exact: true })).toHaveCount(0);
+  await ali.goto('/en/settings');
+  await expect(ali.getByTestId('section-tabs').getByRole('link')).toHaveText([
+    en.settingsTabs.general,
+    en.settingsTabs.members,
+    en.settingsTabs.privacy,
+    en.settingsTabs.trash,
+  ]);
   for (const page of ['usage', 'settings/ai', 'settings/activity']) {
     await ali.goto(`/en/${page}`);
     await expect(ali, page).toHaveURL(/\/en$/);

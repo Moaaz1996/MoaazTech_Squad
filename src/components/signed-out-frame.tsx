@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
 
 import { LanguageSwitch } from './language-switch';
+import { Backdrop } from './ui/backdrop';
 import { CARD } from './ui/card';
 import { Logo } from './ui/logo';
 
@@ -20,7 +21,8 @@ export function SignedOutFrame({
   children?: ReactNode;
 }) {
   return (
-    <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
+    <div className="min-h-dvh">
+      <Backdrop />
       <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
         <p>{logo}</p>
         <LanguageSwitch />

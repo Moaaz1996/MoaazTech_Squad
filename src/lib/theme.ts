@@ -1,5 +1,8 @@
-/** CR-011 FR-100: appearance choices; `auto` follows the device colour scheme (ADR-020). */
-export const UI_THEMES = ['light', 'dark', 'auto'] as const;
+/** The themes with a light and with a dark page (CR-034, FR-187; design-system.md §12). */
+export const LIGHT_THEMES = ['light', 'sky', 'sand', 'blossom'] as const;
+export const DARK_THEMES = ['dark', 'midnight', 'ocean', 'sunset', 'gold'] as const;
+/** FR-100, FR-187: appearance choices; `auto` follows the device: Light or Dark (ADR-020). */
+export const UI_THEMES = ['auto', ...LIGHT_THEMES, ...DARK_THEMES] as const;
 export type UiTheme = (typeof UI_THEMES)[number];
 
 /** The theme for pages without a signed-in owner (CR-011 D-3). */

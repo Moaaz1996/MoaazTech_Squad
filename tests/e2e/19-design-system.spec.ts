@@ -210,7 +210,7 @@ test('NFR-022 TC-246 with reduced motion no animation or transition lasts longer
   expect(longest(message.animation)).toBeLessThanOrEqual(0.00001);
   expect(longest(message.transition)).toBeLessThanOrEqual(0.00001);
 
-  await p.goto('/en/settings');
+  await p.goto('/en/settings/ai');
   const indicator = await motion('[data-testid=segmented-indicator]');
   expect(longest(indicator.transition)).toBeLessThanOrEqual(0.00001);
   // Nothing on the page runs a longer animation.

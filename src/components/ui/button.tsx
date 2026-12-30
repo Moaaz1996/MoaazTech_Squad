@@ -8,7 +8,7 @@ const BASE =
   'press inline-flex items-center justify-center gap-2 rounded-control font-semibold transition-[box-shadow,background-color,border-color,color] duration-200 disabled:cursor-not-allowed disabled:opacity-60';
 
 const VARIANTS: Record<ButtonVariant, string> = {
-  primary: 'bg-brand-gradient-strong text-on-brand shadow-card hover:shadow-pop',
+  primary: 'sheen bg-brand-gradient-strong text-on-brand shadow-card hover:shadow-pop',
   secondary: 'border border-line bg-surface text-ink hover:border-accent',
   ghost: 'bg-transparent text-accent hover:bg-accent-soft hover:text-accent-ink',
   danger: 'border border-err/50 bg-surface text-err hover:border-err hover:bg-err-bg',

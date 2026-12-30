@@ -7,10 +7,7 @@
   "shell": {
     "skipToContent": "Skip to main content",
     "headerLabel": "Site header",
-    "welcomeTitle": "Welcome",
-    "welcomeBody": "Ask your expert team anything: start a conversation and mention the agents you want with @.",
-    "footer": "Private workspace. Your data stays yours.",
-    "openChat": "Open conversations"
+    "footer": "Private workspace. Your data stays yours."
   },
   "languageSwitch": {
     "label": "Language",
@@ -142,7 +139,6 @@
     "label": "Main navigation",
     "home": "Home",
     "settings": "Settings",
-    "ai": "AI connections",
     "signOut": "Sign out",
     "agents": "Agents",
     "chat": "Chat",
@@ -151,15 +147,13 @@
     "unread": "{count} unread",
     "coordinator": "Coordinator",
     "meetings": "Meetings",
-    "reports": "Daily report",
-    "tracking": "Tracking",
-    "usage": "Usage",
-    "trash": "Trash",
+    "reports": "Reports",
     "collapse": "Collapse menu",
     "expand": "Expand menu",
     "openMenu": "Menu",
     "closeMenu": "Close menu",
-    "drawerLabel": "Menu"
+    "drawerLabel": "Menu",
+    "quick": "Quick menu"
   },
   "signIn": {
     "title": "Sign in",
@@ -203,12 +197,7 @@
     "reportEnabled": "Send the daily report",
     "nowInZone": "Current time in your zone",
     "save": "Save",
-    "saved": "Settings saved.",
-    "moreTitle": "More",
-    "linkUsage": "Usage, budget and AI prices",
-    "linkPrivacy": "Export my data or delete everything",
-    "linkActivity": "Security activity",
-    "linkTrash": "Trash"
+    "saved": "Settings saved."
   },
   "authenticator": {
     "title": "Sign-in security",
@@ -365,11 +354,22 @@
   },
   "appearance": {
     "title": "Appearance",
-    "hint": "Light, dark, or Auto to follow your device. Saved for every device where you sign in.",
+    "hint": "Choose how the app looks. Auto follows your device: Light or Dark. Saved for every device where you sign in.",
     "light": "Light",
     "dark": "Dark",
     "auto": "Auto",
-    "saved": "Appearance saved."
+    "sky": "Sky",
+    "sand": "Sand",
+    "blossom": "Blossom",
+    "midnight": "Midnight blue",
+    "ocean": "Deep ocean",
+    "sunset": "Sunset",
+    "gold": "Black and gold",
+    "saved": "Appearance saved.",
+    "motion": "Movement",
+    "motionHint": "Pages, cards and the background move gently. This choice is kept on this device.",
+    "motionOn": "On",
+    "motionOff": "Off"
   },
   "aiSettings": {
     "title": "AI connections",
@@ -3830,5 +3830,41 @@
       "q2": "What is still open this week?",
       "a2": "Two things:\n1. Send the offer, Sunday at 9:00\n2. Call the landlord, no day yet\n\nShall I put the call on Monday morning?"
     }
+  },
+  "settingsTabs": {
+    "label": "Settings sections",
+    "general": "General",
+    "members": "Members",
+    "ai": "AI connections",
+    "usage": "Usage",
+    "security": "Security",
+    "privacy": "Privacy and data",
+    "trash": "Trash"
+  },
+  "reportTabs": {
+    "label": "Report sections",
+    "daily": "Daily report",
+    "tracking": "Tracking"
+  },
+  "home": {
+    "morning": "Good morning",
+    "afternoon": "Good afternoon",
+    "evening": "Good evening",
+    "named": "{greeting}, {name}",
+    "title": "What shall we work on?",
+    "start": "New conversation",
+    "squad": "Your squad",
+    "startWith": "Start a conversation with {name}",
+    "recent": "Continue",
+    "recentNone": "Your conversations will appear here.",
+    "all": "All conversations",
+    "connectTitle": "Connect your AI",
+    "connectBody": "Your experts answer with your own AI account. The guide shows every step.",
+    "connect": "Open the guide",
+    "chooseTitle": "Choose your experts",
+    "chooseBody": "No expert is switched on yet.",
+    "choose": "Open agents",
+    "failed": "The conversation could not be opened. Please try again.",
+    "untitled": "New conversation"
   }
 }

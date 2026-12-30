@@ -216,7 +216,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <UndoContext.Provider value={undoApi}>
         {children}
         <div
-          className="pointer-events-none fixed inset-x-0 bottom-4 z-[80] flex justify-center px-4"
+          className="pointer-events-none fixed inset-x-0 bottom-[calc(1rem+var(--bar,0px))] z-[80] flex justify-center px-4"
           onPointerEnter={() => setPaused(true)}
           onPointerLeave={() => setPaused(false)}
           onFocus={() => setPaused(true)}

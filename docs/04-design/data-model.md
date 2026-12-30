@@ -47,6 +47,7 @@
 | 0.41 | 2026-12-26 | developer (CR-020 C3, DEF-043) | `identity.mfa_backup_code` (§2.12.2) **built**: table, trigger that keeps one set per login, rights only for `msq_global`; the events `mfa_backup_code_used` and `mfa_backup_codes_created` in `public.activity_log` and `identity.login_activity`. Migration `20270117000000_wave_c_customer_backup_codes.sql` (US-133, RULE-136) |
 | 0.42 | 2026-12-30 | developer (CR-032) | `public.agent_memory`, `membership.agent_memory`, `message.skill` (§2.12.1); `catalogue_agent_version.skills`, `platform.catalogue_language_check` (§2.12.2) **built**. Migration `20270118000000_wave_c_agent_skills_memory.sql` (RULE-164..RULE-166, ADR-046) |
 | 0.43 | 2026-12-30 | developer (CR-033) | `account_subscription.billing_period` also `free` and `lifetime` (price 0; `lifetime` without `ends_at`: check `account_subscription_special`); function `app.public_plans()` for the price page, only for `msq_global`. Migration `20270119000000_wave_c_public_plans.sql` (RULE-167, RULE-169, ADR-047) |
+| 0.44 | 2026-12-30 | developer (CR-034) | `owner_settings.ui_theme` and `member_settings.ui_theme` also `sky`, `sand`, `blossom`, `midnight`, `ocean`, `sunset`, `gold`. Migration `20270120000000_wave_c_more_themes.sql` (RULE-170, ADR-048) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase

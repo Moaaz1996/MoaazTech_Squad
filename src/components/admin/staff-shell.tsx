@@ -12,7 +12,7 @@ import { api } from '../api-client';
 import { fullLoad } from '../full-load';
 import { AppearanceChoice, LanguageChoice } from '../menu-choices';
 import { ShellFrame, useShellMenu } from '../shell-frame';
-import { applyTheme } from '../theme';
+import { revealTheme } from '../theme';
 import { Icon, type IconName } from '../ui/icons';
 import { MENU_ITEM, MenuSeparator, PopupMenu, usePopupClose } from '../ui/popup-menu';
 import { activeStaffItem } from '@/lib/staff-menu';
@@ -44,6 +44,14 @@ export interface StaffIdentity {
 }
 
 const HOME = '/admin';
+/** CR-034 (FR-190): in the bar at the bottom of a phone. */
+const QUICK: ReadonlySet<StaffMenuItem['key']> = new Set([
+  'dashboard',
+  'accounts',
+  'agents',
+  'plans',
+  'chat',
+]);
 
 /**
  * CR-022 (US-138, FR-156, RULE-141): the admin portal in the same frame as the user app. Its links are not loaded ahead,
@@ -65,7 +73,7 @@ export function StaffShell({
   const t = useTranslations('admin');
   const pathname = usePathname();
   const links = (group: StaffMenuItem[]) =>
-    group.map(({ key, href, icon }) => ({ href, icon, label: t(`nav.${key}`) }));
+    group.map(({ key, href, icon }) => ({ href, icon, label: t(`nav.${key}`), quick: QUICK.has(key) }));
   return (
     <ShellFrame
       initialSidebar={initialSidebar}
@@ -80,6 +88,7 @@ export function StaffShell({
       prefetch={false}
       profile={<StaffMenu person={person} initialTheme={theme} />}
       wide
+      bar={!pathname.startsWith('/admin/workspace/chat/')}
     >
       {children}
     </ShellFrame>
@@ -92,7 +101,7 @@ function StaffMenu({ person, initialTheme }: { person: StaffIdentity; initialThe
   const [theme, setTheme] = useState(initialTheme);
   function choose(next: UiTheme) {
     setTheme(next);
-    applyTheme(next);
+    revealTheme(next);
     document.cookie = serializeThemeCookie(next, { secure: window.location.protocol === 'https:' });
   }
   return (

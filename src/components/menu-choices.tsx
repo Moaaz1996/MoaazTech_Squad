@@ -6,12 +6,14 @@ import { LOCALES, type Locale } from '@/lib/i18n/config';
 import { Link, usePathname } from '@/lib/i18n/navigation';
 import { UI_THEMES, type UiTheme } from '@/lib/theme';
 
+import { ThemeDot } from './theme-swatch';
 import { MenuSegmented, menuSegmentClasses } from './ui/segmented-control';
+import { useMotionChoice } from './use-motion-choice';
 
 const ROW = 'flex items-center justify-between gap-2 px-2.5 py-1.5';
 const NAME = 'text-sm font-medium text-mute';
 
-/** Light, dark or automatic (FR-100), as a row of the profile menu. */
+/** The themes (FR-100, FR-187), as round samples with their names, and movement (FR-188): two rows of the profile menu. */
 export function AppearanceChoice({
   theme,
   onChoose,
@@ -20,28 +22,55 @@ export function AppearanceChoice({
   onChoose: (theme: UiTheme) => void;
 }) {
   const t = useTranslations();
+  const [motion, chooseMotion] = useMotionChoice();
   const label = t('profileMenu.appearance');
+  const movement = t('appearance.motion');
   return (
-    <div role="none" data-menu-entry="appearance" className={ROW}>
-      <span aria-hidden="true" className={NAME}>
-        {label}
-      </span>
-      <MenuSegmented label={label} count={UI_THEMES.length} index={UI_THEMES.indexOf(theme)}>
-        {UI_THEMES.map((value) => (
-          <button
-            key={value}
-            type="button"
-            role="menuitemradio"
-            aria-checked={value === theme}
-            tabIndex={-1}
-            className={menuSegmentClasses(value === theme)}
-            onClick={() => onChoose(value)}
-          >
-            {t(`appearance.${value}`)}
-          </button>
-        ))}
-      </MenuSegmented>
-    </div>
+    <>
+      <div role="none" data-menu-entry="appearance" className="px-2.5 py-1.5">
+        <span aria-hidden="true" className={`flex justify-between gap-2 ${NAME}`}>
+          {label}
+          <span className="text-ink">{t(`appearance.${theme}`)}</span>
+        </span>
+        <div role="group" aria-label={label} className="mt-1.5 grid grid-cols-5 gap-y-1">
+          {UI_THEMES.map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === theme}
+              tabIndex={-1}
+              title={t(`appearance.${value}`)}
+              className="press grid size-10 place-items-center justify-self-center rounded-full border-2 border-transparent transition-[border-color] hover:border-line aria-checked:border-accent"
+              onClick={() => onChoose(value)}
+            >
+              <ThemeDot theme={value} />
+              <span className="sr-only">{t(`appearance.${value}`)}</span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <div role="none" data-menu-entry="motion" className={ROW}>
+        <span aria-hidden="true" className={NAME}>
+          {movement}
+        </span>
+        <MenuSegmented label={movement} count={2} index={motion === 'on' ? 0 : 1}>
+          {(['on', 'off'] as const).map((value) => (
+            <button
+              key={value}
+              type="button"
+              role="menuitemradio"
+              aria-checked={value === motion}
+              tabIndex={-1}
+              className={menuSegmentClasses(value === motion)}
+              onClick={() => chooseMotion(value)}
+            >
+              {t(value === 'on' ? 'appearance.motionOn' : 'appearance.motionOff')}
+            </button>
+          ))}
+        </MenuSegmented>
+      </div>
+    </>
   );
 }
 

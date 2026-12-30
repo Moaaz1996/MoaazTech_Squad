@@ -11,7 +11,11 @@ export interface AgentIdentity {
   name: string;
 }
 
-const SIZES = { sm: 'size-6 rounded-[8px] text-[11px]', md: 'size-8 rounded-[10px] text-[13px]' } as const;
+const SIZES = {
+  sm: 'size-6 rounded-[8px] text-[11px]',
+  md: 'size-8 rounded-[10px] text-[13px]',
+  lg: 'size-12 rounded-[15px] text-lg',
+} as const;
 
 /**
  * CR-011 agent avatar (design-system.md §2.4, §8): the agent's colour with the first letter of its name.
