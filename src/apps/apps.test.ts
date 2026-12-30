@@ -8,6 +8,7 @@ import { AppProviderError } from '@/modules/apps';
 import { GOOGLE_OPERATIONS, GoogleApps, MicrosoftApps } from '.';
 
 const config = (fetcher: typeof fetch) => ({ clientId: 'id', clientSecret: 'secret', fetch: fetcher });
+const FILE_ADDRESS = 'https://files.test/a';
 const answer =
   (body: unknown, status = 200) =>
   async () =>
@@ -69,8 +70,8 @@ describe('CR-035 adapters of Microsoft and Google', () => {
     const fetcher = (async (url: string, init: RequestInit) => {
       seen.push({ url, key: 'authorization' in (init.headers ?? {}) });
       if (url.endsWith('/content'))
-        return new Response(null, { status: 302, headers: { location: 'https://files.test/a' } });
-      if (url.startsWith('https://files.test')) return new Response('12345');
+        return new Response(null, { status: 302, headers: { location: FILE_ADDRESS } });
+      if (url === FILE_ADDRESS) return new Response('12345');
       return new Response(JSON.stringify({ id: 'a', name: 'a.txt', size: 5, file: {} }));
     }) as typeof fetch;
     const apps = new MicrosoftApps(config(fetcher));
@@ -80,7 +81,7 @@ describe('CR-035 adapters of Microsoft and Google', () => {
     await expect(apps.downloadFile('t', 'a', 5)).resolves.toBeDefined();
     const small = new MicrosoftApps(
       config((async (url: string, init: RequestInit) =>
-        url.startsWith('https://files.test') ? new Response('123456') : fetcher(url, init)) as typeof fetch),
+        url === FILE_ADDRESS ? new Response('123456') : fetcher(url, init)) as typeof fetch),
     );
     await expect(small.downloadFile('t', 'a', 5)).rejects.toMatchObject({ failure: 'too_large' });
   });
