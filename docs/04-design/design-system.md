@@ -7,6 +7,7 @@
 | 0.3 | 2026-12-11 | business-analyst (CR-015) | Dictation language choice next to every mic button (§8.6, RULE-083). Effective when CR-015 is merged |
 | 0.4 | 2026-12-14 | business-analyst (CR-016) | §8.6 aligned with the built component (ENH-012): selected option text is `--accent-ink`, not `--accent`. Effective when CR-016 is merged |
 | 0.5 | 2026-12-26 | solution-architect (CR-029) | §11 Landing page. Effective when CR-029 is merged |
+| 0.6 | 2026-12-30 | solution-architect (CR-034) | §12 More themes, movement, shorter menu, phone bar, Home. §5, §6, §7.1 and §7.3 noted. Effective when CR-034 is merged |
 
 > **Plain language:** this is the look of the app: colours, fonts, spacing, motion, light and dark themes, the side menu,
 > the profile menu and the logo. It changes how the app **looks**, not what it **does**. The interactive reference page the
@@ -122,6 +123,7 @@ build PR adds an automated contrast check (axe) on the main screens in both them
 | Skeleton shimmer | 1.4 s loop | linear | Loading lists |
 | Button press | 150 ms | ease | Scale to 0.97 |
 
+- CR-034: slow movement without an end (glow, rings) and the switch for all movement are in §12.2.
 - CSS only (transitions and keyframes); no animation library.
 - `@media (prefers-reduced-motion: reduce)`: every animation and transition is reduced to ≤ 0.01 ms, loops stop, and the
   skeleton shows a static tint (TC-246).
@@ -129,7 +131,7 @@ build PR adds an automated contrast check (axe) on the main screens in both them
 
 ## 6. Themes
 
-- Choices: **Light**, **Dark**, **Auto** (follows the device). Default **Auto**.
+- Choices: **Light**, **Dark**, **Auto** (follows the device). Default **Auto**. CR-034: seven more, §12.1.
 - Saved per owner in settings (`uiTheme`, API-009/010, `owner_settings.ui_theme`), so the choice follows the owner to every
   device; changing it applies at once without reloading.
 - The server renders `<html data-theme="light|dark|auto">` from the saved setting; `auto` is resolved by CSS
@@ -147,7 +149,7 @@ build PR adds an automated contrast check (axe) on the main screens in both them
 - Collapsed items keep their accessible name (`aria-label`) and show a tooltip on hover and keyboard focus.
 - The choice is remembered **per device** in a cookie `msq_sidebar` (`collapsed` | `expanded`; not sensitive, `SameSite=Lax`,
   1 year), read on the server so the page does not jump on load.
-- Items: Chats (with unread count), Knowledge, Coordinator, Reports, Agents, Settings, as today.
+- Items: CR-034 (§12.3): Home, Chat, Coordinator, Meetings, Reports, Knowledge, Agents, Notifications, Settings.
 
 ### 7.2 Tablet and phone (< 1024 px)
 
@@ -164,7 +166,7 @@ build PR adds an automated contrast check (axe) on the main screens in both them
 - Opens a popover (button with `aria-haspopup="menu"`, `aria-expanded`; Esc and outside click close it; arrow keys move between items):
   1. Profile (CR-012: the **Profile** section at the top of Settings, with the display name field and the e-mail, read-only)
   2. Security & sessions (existing security screen: second factor, sessions, activity)
-  3. Appearance: Light / Dark / Auto (segmented control; saves `uiTheme`)
+  3. Appearance: a round sample for each theme (saves `uiTheme`), and Movement on or off (CR-034, §12)
   4. Language: العربية / English (saves `uiLanguage`, as today)
   5. Sign out (existing sign-out)
 - No new screens: the profile menu links to screens that already exist.
@@ -312,3 +314,54 @@ Do not stretch, rotate or recolour the mark outside the gradient; do not place i
   answers as before. Search engines may list this page only; every other page stays unlisted.
 - **Logo:** on the signed-out pages it opens the landing page, also when a session has ended (CR-031).
 - **Contact address:** from the settings of the admin portal (CR-031, ADR-040 §12); without it none is shown.
+
+## 12. More themes, movement and a shorter menu (CR-034, FR-187..FR-191)
+
+### 12.1 Themes
+
+A theme is one block of tokens (`[data-theme='<name>']`). It changes background, surfaces, lines, text, accent and the two brand gradients. Agent
+colours, spacing, fonts and radius stay. Light themes start from the values of §2 (light), dark ones from the dark status colours and shadows.
+
+| Theme | Kind | Background | Surface | Accent | Gradient of the main button |
+|---|---|---|---|---|---|
+| Sky (`sky`) | Light | `#eef6fd` | `#ffffff` | `#0b66c3` | `#0b5fc0 #0a6f9e #0c7a72` |
+| Sand (`sand`) | Light | `#faf6ef` | `#fffdf9` | `#a8480f` | `#b34a10 #9c5a0c #b63a34` |
+| Blossom (`blossom`) | Light | `#fdf3f7` | `#ffffff` | `#b8245f` | `#c02463 #b52a6d #8431c4` |
+| Midnight blue (`midnight`) | Dark | `#071229` | `#0d1c3d` | `#6aa5ff` | `#1d5fe0 #1a6cc4 #0c7a9c` |
+| Deep ocean (`ocean`) | Dark | `#04181c` | `#0a262c` | `#3fd0c0` | `#0a7a72 #0a7588 #147a50` |
+| Sunset (`sunset`) | Dark | `#1a0a1e` | `#28112e` | `#ff8a72` | `#c9304f #b8481c #9b2fd0` |
+| Black and gold (`gold`) | Dark | `#0d0c0a` | `#181613` | `#e6b54a` | `#8a5f10 #96690f #7f6420` |
+
+- Every pair of text and background has at least 4.5 to 1, also on the glow (14 % accent), on a lit card (10 % accent) and on the gradient; a test
+  computes it for all themes (TC-564).
+- The block works on any element, so the small pictures in Settings show the real colours.
+- A new theme opens as a circle from the pressed picture (View Transitions of the browser, 620 ms). Without support it changes at once.
+
+### 12.2 Movement
+
+| Where | What |
+|---|---|
+| Background of the app, the portal and the pages before sign-in | Two soft glows that drift (from 1024 px width); before sign-in also two thin rings that turn |
+| A new page | Its parts come in one after the other (460 ms, at most 210 ms later) |
+| Cards | Light follows the pointer; links lift by 4 px |
+| Menu and tabs | The mark slides to the open page |
+| Main button | A shine on hover |
+| Numbers and bars of the dashboard | Count and grow once |
+| Home | The agents turn around the logo (70 s), and stand still while the pointer or the keyboard is on them |
+
+- CSS only, position and opacity; three small helpers in the page (pointer light, counting, circle). No library.
+- Off when the device asks for less movement (`prefers-reduced-motion`), or when the person switches it off: cookie `msq_motion` (`on` | `off`, not
+  sensitive, `SameSite=Lax`, 1 year), read on the server (`<html data-movement>`), so nothing moves first.
+
+### 12.3 Menu, tabs, phone
+
+- Nine entries: Home, Chat, Coordinator, Meetings, Reports, Knowledge, Agents, Notifications, Settings.
+- Tabs over the page: **Settings** (General, AI connections, Members, Usage, Security, Privacy and data, Trash) and **Reports** (Daily report,
+  Tracking). They are links to the unchanged addresses. On a phone the row scrolls inside itself and shows the open tab.
+- Below 640 px a bar at the bottom (68 px and the safe area): Home, Chat, Coordinator, Knowledge, Notifications; in the portal Dashboard, Accounts,
+  Agents, Plans, Chat. The drawer (§7.2) has all entries. Toasts and the composer stay above the bar.
+
+### 12.4 Home
+
+Greeting by the time of day, "What shall we work on?", New conversation, the ring of up to eight agents, the next step while the AI connection or the
+agents are missing, and the last three conversations. More than five agents on a phone: letters without names (the name stays for screen readers).
