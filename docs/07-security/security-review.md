@@ -2067,7 +2067,7 @@ the app package holds no secret; only the platform owner can open Teams, checked
 
 | ID | Severity if it happened | Question | Result |
 |---|---|---|---|
-| SEC-101 | High | Can a text in a calendar make an agent change something or send data out? | **Closed for changes, reduced for the rest.** No tool of an agent can change a calendar; the code knows a fixed list of five operations of Google (TC-570) and none shares a calendar or answers an invitation. A tool only makes a card, and the person sees every guest and every old and new value before Confirm. Events are given to the model as untrusted text. An answer that read the calendar cannot use the web, so nothing can leave in a search (both kinds of search; EC-350) |
+| SEC-101 | High | Can a text in a calendar make an agent change something or send data out? | **Closed for changes, reduced for the rest.** No tool of an agent can change a calendar; the code knows a fixed list of operations of Google (TC-570) and none shares a calendar or answers an invitation. A tool only makes a card, and the person sees every guest and every old and new value before Confirm. Events are given to the model as untrusted text. An answer that read the calendar cannot use the web, so nothing can leave in a search (both kinds of search; EC-350) |
 | SEC-102 | High | Can an access key leak (database, log, browser)? | **Closed.** The long-lived key is encrypted in `secure.secret`; short-lived keys live in memory for one request. Neither is in an answer, an export or a log |
 | SEC-103 | High | Can somebody connect a calendar to a stranger's account, or steal the key on the way back? | **Closed.** Fresh confirmation of the own login, PKCE, one-time state for this account and session (10 minutes), one fixed return address, a notice with the connected address. |
 | SEC-104 | High | Can what is sent differ from what the person saw, or be sent twice? | **Closed.** Confirm names the version; the row changes from `open` to `sending` in one statement and is read again; the event is compared with its state at the provider; no second try after an unclear answer |
@@ -2075,3 +2075,13 @@ the app package holds no secret; only the platform owner can open Teams, checked
 Also checked: row rules give a connection and a card to the person alone, also against the owner of the team (`app-links.test.ts`, TC-444); disconnecting, leaving a team and deleting the
 account or the login delete the key at once; closing the app, the plan and the team's switch are checked at every use by the database. DEF-045 (deletion in a team failed) is fixed.
 **Rest:** a connection that ends by itself is not withdrawn at Google; the key is gone here. **Not proved:** real accounts at Microsoft and Google (R-54).
+
+### 19.1 Files (CR-035 step 1b), 2026-12-30
+
+- **SEC-102, keys:** Microsoft answers a download with another address; that address never gets our key (`apps.test.ts`).
+- **SEC-103, the way back from Google's window:** the state is used once and only in the session that started it; ids of files are checked before use, and the page to return to is
+  ours, never one from the request.
+- **What can be read:** Google gives us only the chosen files (`drive.file`). Microsoft has no such right: `Files.Read` covers the person's OneDrive; our code lists a folder only when the
+  person opens it and reads only the files that person picked. The notice says so. No agent has a tool for files. The list of Google's operations now has seven (TC-570).
+- **Content:** a copy goes through the checks of an upload. Reading stops at the size limit, whatever the provider said about the size.
+- **Deletion:** copies from Google Drive go with the connection, by a trigger in the database, so on every way a connection ends (EC-348).

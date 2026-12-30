@@ -2320,6 +2320,15 @@ The switch is `teamsChannel` in API-226 and API-227.
 | API-267 | `PATCH /admin/settings` with `openApps` | The platform owner opens and closes apps |
 | API-268 | `PATCH /account/apps` | Owner or admin: connected apps of the team on or off |
 
+**Files (step 1b, US-148):**
+
+| API | Call | What it does |
+|---|---|---|
+| API-262 | `GET /apps/{id}/files?folder=` | One folder of OneDrive, at most 200 entries; `allowed` says whether a file can be added |
+| API-262 | `POST /apps/{id}/files/window` | Google Drive: the address of Google's window. The browser comes back through API-259 to the page it left, with `app` and `files` |
+| API-263 | `POST /apps/{id}/files/import` | Copies one file to the knowledge or to a conversation. `202` like an upload, `200` when the same content is there, `409` `DOCUMENT_NAME_EXISTS` or `APP_FILE_NOT_FOUND` |
+| API-264 | `POST /documents/{documentId}/refresh` | Newest version of a copy; `200` when nothing changed |
+
 In the code and in `openapi.yaml` `{provider}` and `{id}` are the same path parameter `id`.
 
 **States of a card:** `open` → `sending` → `done`, `failed` (refused), `unclear` (no answer; never sent again, EC-298) or `changed` (the event is different now, nothing
@@ -4630,6 +4639,10 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-259 | GET | `/apps/{id}/callback` | US-147 |
 | API-260 | PATCH | `/apps/{id}` | US-147 |
 | API-261 | DELETE | `/apps/{id}` | US-147 |
+| API-262 | GET | `/apps/{id}/files` | US-148 |
+| API-262 | POST | `/apps/{id}/files/window` | US-148 |
+| API-263 | POST | `/apps/{id}/files/import` | US-148 |
+| API-264 | POST | `/documents/{documentId}/refresh` | US-148 |
 | API-265 | GET | `/app-actions` | US-150 |
 | API-265 | GET, PATCH, DELETE | `/app-actions/{actionId}` | US-150 |
 | API-266 | POST | `/app-actions/{actionId}/confirm` | US-150 |
