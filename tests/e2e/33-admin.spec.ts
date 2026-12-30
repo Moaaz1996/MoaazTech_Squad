@@ -389,6 +389,7 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
 test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge; ending Google removes its copies', async ({
   browser,
 }) => {
+  test.setTimeout(90_000); // two connections, each with a password and a new code
   const shared = await signedInContext(browser);
   const page = await shared.newPage();
   const store = (provider: string, files: unknown[]) =>
@@ -403,7 +404,8 @@ test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge
   await openItem(en.admin.nav.settings);
   await staff.getByRole('link', { name: en.admin.settings.tabApps, exact: true }).click();
   const names = { microsoft: en.apps.app_microsoft_files, google: en.apps.app_google_files };
-  for (const name of Object.values(names)) {
+  const switches = [en.admin.settings.app_microsoft_files, en.admin.settings.app_google_files];
+  for (const name of switches) {
     const toggle = staff.getByRole('switch', { name });
     await toggle.click();
     await expect(toggle).toBeChecked();
@@ -466,7 +468,7 @@ test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge
   await expect(row('Holiday rules.txt')).toBeVisible();
   await expect(row('Price list.txt')).toHaveCount(0);
 
-  for (const name of Object.values(names)) {
+  for (const name of switches) {
     const toggle = staff.getByRole('switch', { name }); // the later specs start without apps
     await toggle.click();
     await expect(toggle).not.toBeChecked();
