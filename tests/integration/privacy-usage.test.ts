@@ -168,9 +168,10 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     // CR-016 (RULE-087, TC-169 updated): readable copies and the index beside the JSON files; uploaded files unchanged.
     expect(paths).toContain('README.html');
     const readablePaths = paths.filter((p) => p.startsWith('readable/'));
-    expect(readablePaths).toHaveLength(7);
+    expect(readablePaths).toHaveLength(8);
     expect(readablePaths).toEqual(
       expect.arrayContaining([
+        'readable/agent-memory.csv',
         'readable/reminders.csv',
         'readable/tasks.csv',
         'readable/usage.csv',

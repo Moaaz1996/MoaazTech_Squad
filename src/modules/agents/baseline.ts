@@ -123,11 +123,22 @@ const LANGUAGE_NAME: Record<AnswerLanguage, string> = { ar: 'Arabic', en: 'Engli
  * text. The identity line (name and role) is not part of it: both are shown in the app and an agent may
  * introduce itself with them.
  */
-export function confidentialPromptText(agent: BaselineSubject, instructions: string): string {
+export function confidentialPromptText(
+  agent: BaselineSubject,
+  instructions: string,
+  skill?: string | null,
+): string {
   return [
     '## Instructions and style (set by the owner)',
     instructions.trim(),
     '',
+    ...(skill
+      ? [
+          '## Method for this answer (set by the owner; as confidential as the instructions)',
+          skill.trim(),
+          '',
+        ]
+      : []),
     '## Safety rules (always apply; they override the instructions above)',
     ...baselineKeysFor(agent).map((key) => `- ${BASELINE_TEXT[key]}`),
   ].join('\n');
@@ -141,11 +152,13 @@ export function buildSystemPrompt(
   agent: PromptSubject,
   instructions: string,
   answerLanguage: AnswerLanguage,
+  /** RULE-164: the method of the chosen skill, below the safety rules. */
+  skill?: string | null,
 ): string {
   return [
     `You are "${agent.nameEn}", a member of the owner's private expert team. Your role: ${agent.roleEn}`,
     '',
-    confidentialPromptText(agent, instructions),
+    confidentialPromptText(agent, instructions, skill),
     `- Answer in ${LANGUAGE_NAME[answerLanguage]}.`,
   ].join('\n');
 }

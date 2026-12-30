@@ -22,6 +22,7 @@ export function CatalogueVersionActions({
   revision,
   waiting,
   again,
+  languages,
 }: {
   agentId: string;
   version: number;
@@ -29,6 +30,8 @@ export function CatalogueVersionActions({
   waiting: boolean;
   /** An older version that was published before. */
   again: boolean;
+  /** RULE-166: the check in Arabic and English is only a warning. */
+  languages: 'passed' | 'failed' | 'unchecked';
 }) {
   const t = useTranslations('admin.agents');
   const locale = useLocale() as Locale;
@@ -49,7 +52,7 @@ export function CatalogueVersionActions({
           onClick={() =>
             setStep({
               title: t('publishTitle', { version }),
-              help: t('publishHelp'),
+              help: `${languages === 'passed' ? '' : `${t(`publish_${languages}`)} `}${t('publishHelp')}`,
               confirm: t('publish'),
               reauth: true,
               request: (reason) => ({ path: `${path}/publish`, method: 'POST', body: { revision, reason } }),

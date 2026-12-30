@@ -106,6 +106,12 @@ export interface EngineDeps {
   onTurnFinished?: (turn: { accountId: string; threadId: string; turnId: string }) => Promise<void>;
 }
 
+/** EC-328: added under an answer by code. */
+const SKILL_GONE: Record<Language, string> = {
+  en: 'Note: the skill you chose is no longer available, so this answer was written without it.',
+  ar: 'ملاحظة: المهارة التي اخترتها لم تعد متاحة، لذلك كُتبت هذه الإجابة بدونها.',
+};
+
 interface Reply {
   agent: repo.AgentLite;
   text: string;
@@ -280,6 +286,7 @@ export class TurnEngine {
         prompt: owner.content,
         question: owner.content,
         channel: owner.channel,
+        skill: owner.skill,
       });
       await this.finishTurn(turn);
       return 'done';
@@ -299,6 +306,7 @@ export class TurnEngine {
           prompt: owner.content + stepInstruction('multi', others, language),
           question: owner.content,
           channel: owner.channel,
+          skill: owner.skill,
         }),
       );
       if (r === 'yield') return 'yield';
@@ -437,6 +445,8 @@ export class TurnEngine {
       question?: string;
       /** The owner message's channel (replies are stored with it). */
       channel?: 'web' | 'telegram';
+      /** RULE-164: the skill of the owner's message; only its agent uses it, and only in the first round. */
+      skill?: repo.MessageSkill | null;
     },
   ): Promise<Reply> {
     const { db, live, gateway, agents } = this.deps;
@@ -497,9 +507,13 @@ export class TurnEngine {
     let context: Awaited<ReturnType<ReplyAugmenter['prepare']>> | null = null;
     let inputCap: number | undefined;
     let outputCap = REPLY_MAX_OUTPUT_TOKENS;
+    let skillGone = false;
     try {
-      const system = await agents.systemPrompt(accountId, agent.id, step.language);
-      guard = new AnswerGuard(await agents.confidentialText(accountId, agent.id));
+      const skill = step.round === 1 && step.skill?.agentId === agent.id ? step.skill : null;
+      const method = skill ? await agents.skillMethod(agent.id, skill.key) : null;
+      skillGone = skill !== null && method === null;
+      const system = await agents.systemPrompt(accountId, agent.id, step.language, method);
+      guard = new AnswerGuard(await agents.confidentialText(accountId, agent.id, method));
       // DEF-022: one input budget for the whole request (system, history, question, knowledge, web results).
       const budget = await gateway.contextBudget(accountId, preferred);
       const webReserve = budget.webTokens + TOOL_OVERHEAD_TOKENS;
@@ -563,13 +577,14 @@ export class TurnEngine {
     // RULE-019 / RULE-014 / RULE-073 notices by code, then the RULE-058 disclaimer last (Legal, Finance, HR).
     const extra =
       result.text && context ? context.finish(step.language) : { citations: [], notes: [], code: null };
+    if (skillGone && result.text) extra.notes.push(SKILL_GONE[step.language]); // EC-328
     const body = extra.notes.length ? `${result.text.trimEnd()}\n\n${extra.notes.join('\n')}` : result.text;
     const finalText = result.text ? withDisclaimer(body, agent.disclaimer, step.language) : '';
     if (extra.citations.length) await repo.insertCitations(db, accountId, id, extra.citations);
     await repo.updateMessage(db, accountId, id, {
       content: finalText,
       status: result.status,
-      systemCode: result.code ?? extra.code,
+      systemCode: result.code ?? extra.code ?? (skillGone ? 'SKILL_GONE' : null),
       tokensIn: result.tokensIn,
       tokensOut: result.tokensOut,
     });

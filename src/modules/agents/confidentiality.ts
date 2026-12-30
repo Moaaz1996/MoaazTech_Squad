@@ -216,9 +216,13 @@ export class ConfidentialText {
   }
 }
 
-/** RULE-085: the instructions and the agent's safety rules, as given to the model (buildSystemPrompt). */
-export function confidentialTextFor(agent: BaselineSubject, instructions: string): ConfidentialText {
-  return new ConfidentialText([confidentialPromptText(agent, instructions)]);
+/** RULE-085: the instructions, the method of a skill and the agent's safety rules, as given to the model (buildSystemPrompt). */
+export function confidentialTextFor(
+  agent: BaselineSubject,
+  instructions: string,
+  skill?: string | null,
+): ConfidentialText {
+  return new ConfidentialText([confidentialPromptText(agent, instructions, skill)]);
 }
 
 // --- The check -----------------------------------------------------------------------------------------------

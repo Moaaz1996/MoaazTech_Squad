@@ -6,6 +6,7 @@ import type { ChannelService } from '@/modules/channels';
 import type { CoordinatorService } from '@/modules/coordinator';
 import type { DocumentService } from '@/modules/documents';
 import { ChatCheckRetry, FROM_DOCUMENT_ATTEMPTS, type KbService } from '@/modules/kb';
+import { LearnRetry, type MemoryService } from '@/modules/memory';
 import { RetryLater, type MeetingService } from '@/modules/meetings';
 import type { NotificationService } from '@/modules/notifications';
 import type { DataRightsService, RetentionService } from '@/modules/privacy';
@@ -26,6 +27,7 @@ export interface HandlerServices {
   chat: ChatService;
   documents: DocumentService;
   kb: KbService;
+  memory: MemoryService;
   retention: RetentionService;
   coordinator: CoordinatorService;
   meetings: MeetingService;
@@ -107,6 +109,7 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
     chat,
     documents,
     kb,
+    memory,
     retention,
     coordinator,
     meetings,
@@ -270,6 +273,24 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
             dedupeKey: `tg_kbq:${messageId}`,
             maxAttempts: 8,
           });
+        }
+      },
+    },
+
+    // CR-032 (RULE-165, US-162): the lasting facts in the message are kept for the agents that answered. No light model → one
+    // more try, then nothing is kept for this message (EC-335).
+    'memory.learn': {
+      retryDelaysMs: [30_000],
+      alertWhenDead: false,
+      async run(ctx) {
+        const { turnId } = payload(turnPayload, ctx);
+        const turn = await chat.turnForCheck(ctx.accountId, turnId);
+        if (!turn) return;
+        try {
+          await memory.learn(ctx.accountId, turn);
+        } catch (error) {
+          if (error instanceof LearnRetry) throw new RetryableJobError(error.code);
+          throw error;
         }
       },
     },

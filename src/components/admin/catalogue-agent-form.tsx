@@ -13,6 +13,7 @@ import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
 import { ReasonField, reasonOf } from './reason-dialog';
+import { SkillsEditor, skillKey, type SkillDraft } from './skills-editor';
 import { useSingleRun } from './use-single-run';
 
 export interface CatalogueText {
@@ -23,6 +24,7 @@ export interface CatalogueText {
   aliases: string[];
   disclaimer: 'legal' | 'finance' | 'hr' | null;
   instructions: string;
+  skills: SkillDraft[];
 }
 
 const EMPTY: CatalogueText = {
@@ -33,6 +35,7 @@ const EMPTY: CatalogueText = {
   aliases: [],
   disclaimer: null,
   instructions: '',
+  skills: [],
 };
 const MAX_INSTRUCTIONS = 8000;
 const DISCLAIMERS = ['legal', 'finance', 'hr'] as const;
@@ -42,6 +45,17 @@ const aliasesOf = (text: string) =>
     .split(/[\s,،]+/)
     .map((word) => word.replace(/^@/, ''))
     .filter(Boolean);
+
+/** New skills get their fixed name here; the others keep theirs, also after a new title. */
+function withKeys(skills: SkillDraft[]): SkillDraft[] {
+  const taken = skills.map((s) => s.key).filter(Boolean);
+  return skills.map((skill) => {
+    if (skill.key) return skill;
+    const key = skillKey(skill.nameEn, taken);
+    taken.push(key);
+    return { ...skill, key };
+  });
+}
 
 /**
  * US-113, US-128 (API-188, API-190; RULE-114): the text of an agent. Saving keeps a draft; customers get it only when the
@@ -62,6 +76,7 @@ export function CatalogueAgentForm({
   const router = useRouter();
   const id = useId();
   const [length, setLength] = useState([...text.instructions].length);
+  const [skills, setSkills] = useState(text.skills);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, run] = useSingleRun();
   const number = new Intl.NumberFormat(intlLocaleOf(locale));
@@ -88,6 +103,7 @@ export function CatalogueAgentForm({
             aliases: aliasesOf(value('aliases')),
             disclaimer: value('disclaimer') || null,
             instructions: value('instructions'),
+            skills: withKeys(skills),
             ...(agentId ? {} : { visibility: value('visibility') }),
             submit,
             reason: reasonOf(form),
@@ -206,6 +222,7 @@ export function CatalogueAgentForm({
             {t('instructionsHelp', { count: number.format(length), max: number.format(MAX_INSTRUCTIONS) })}
           </p>
         </div>
+        <SkillsEditor skills={skills} onChange={setSkills} />
         <div>
           <ReasonField />
         </div>

@@ -109,6 +109,8 @@ export const ERROR_DEFINITIONS = {
   /** CR-020 C3 (RULE-117): every change a staff member makes needs a reason. */
   REASON_REQUIRED: { status: 422, rule: 'RULE-117' },
   WEB_SEARCH_MODE_UNSUPPORTED: { status: 422, rule: 'RULE-131' },
+  /** CR-032 (EC-331): an entry with a password, code, key, card or bank number. */
+  MEMORY_NOT_ALLOWED: { status: 422, rule: 'RULE-165' },
   SEAT_LIMIT_REACHED: { status: 422, rule: 'RULE-124' },
   AUTH_LOCKED: { status: 423, rule: 'RULE-066' },
   TRANSFER_NOTICE_REQUIRED: { status: 428, rule: 'RULE-012' },

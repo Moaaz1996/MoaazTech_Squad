@@ -1,3 +1,4 @@
+import type { CatalogueSkill } from './schemas';
 import { one, type StaffDb, type SystemDb } from '@/lib/db/types';
 
 /** SQL of the training knowledge and the agent test: only functions of `staff_view`; no role reads the tables (ADR-044 §3). */
@@ -147,7 +148,10 @@ export interface TestStart {
   roleEn: string;
   disclaimer: 'legal' | 'finance' | 'hr' | null;
   instructions: string;
+  skills: CatalogueSkill[];
+  revision: number;
   usageId: string;
+  usageIds: string[];
   left: number;
 }
 
@@ -166,6 +170,43 @@ export async function startTest(
       limit,
     ]),
   ).start;
+}
+
+/** RULE-166: four tests of the day at once, or none. */
+export async function startLanguageCheck(
+  db: StaffDb,
+  staffId: string,
+  agentId: string,
+  version: number,
+  limit: number,
+): Promise<TestStart> {
+  return one(
+    await db.query<{ start: TestStart }>(`select staff_view.start_language_check($1, $2, $3, $4) as start`, [
+      staffId,
+      agentId,
+      version,
+      limit,
+    ]),
+  ).start;
+}
+
+export async function saveLanguageCheck(
+  db: StaffDb,
+  staffId: string,
+  agentId: string,
+  version: number,
+  result: { revision: number; ar: boolean; en: boolean },
+): Promise<Date> {
+  return one(
+    await db.query<{ at: Date }>(`select staff_view.save_language_check($1, $2, $3, $4, $5, $6) as at`, [
+      staffId,
+      agentId,
+      version,
+      result.revision,
+      result.ar,
+      result.en,
+    ]),
+  ).at;
 }
 
 export async function finishTest(

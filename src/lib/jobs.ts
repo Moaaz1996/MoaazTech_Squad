@@ -16,6 +16,7 @@ export const JOB_KINDS = [
   'document.copy_object',
   'kb.from_document',
   'kb.chat_check',
+  'memory.learn',
   'maintenance.nightly',
   'maintenance.hourly',
   'reminder.fire',

@@ -15,6 +15,27 @@ const alias = z
   .transform((text) => text.replace(/^@/, ''))
   .pipe(z.string().regex(/^[\p{L}\p{N}_]{1,40}$/u));
 
+/** RULE-164: a prepared task. Customers never see `method`. */
+export const MAX_SKILLS = 6;
+export const MAX_METHOD_CHARS = 4000;
+const longest = (max: number) =>
+  z
+    .string()
+    .trim()
+    .min(1)
+    .refine((text) => [...text].length <= max, { message: `At most ${max} characters.` });
+const skillSchema = z.strictObject({
+  key: z.string().regex(/^[a-z0-9][a-z0-9-]{0,39}$/),
+  nameEn: longest(60),
+  nameAr: longest(60),
+  descriptionEn: longest(200),
+  descriptionAr: longest(200),
+  hintEn: longest(300),
+  hintAr: longest(300),
+  method: longest(MAX_METHOD_CHARS),
+});
+export type CatalogueSkill = z.output<typeof skillSchema>;
+
 /** Everything a customer meets of an agent belongs to a version (RULE-114). */
 const content = {
   nameEn: name,
@@ -25,6 +46,12 @@ const content = {
   disclaimer: z.enum(['legal', 'finance', 'hr']).nullable().default(null),
   // The exact limit counts characters, not UTF-16 units (INSTRUCTIONS_TOO_LONG, RULE-047).
   instructions: z.string().trim().min(1).max(50_000),
+  /** Missing: the draft keeps the skills it has. */
+  skills: z
+    .array(skillSchema)
+    .max(MAX_SKILLS)
+    .refine((list) => new Set(list.map((s) => s.key)).size === list.length, { message: 'Each key once.' })
+    .optional(),
   /** False: keep it as a draft. True: ask the platform owner to publish it. */
   submit: z.boolean().default(true),
   reason,
@@ -106,6 +133,8 @@ export const agentTestSchema = z
       .min(1)
       .max(20),
     modelId: z.string().min(1).max(200).optional(),
+    /** RULE-164: test with a skill of this version. */
+    skill: z.string().max(40).optional(),
   })
   .refine(({ messages }) => messages.at(-1)?.from === 'staff', {
     path: ['messages'],

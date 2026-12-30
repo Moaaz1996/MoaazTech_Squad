@@ -11,6 +11,7 @@
 | CR-020 Wave C design (no code): `cr/020-wave-c-design` at `ade2a4c` plus the design fixes of this review; see §13 | 2026-12-18 | security-reviewer | L2 (NFR-004) + multi-tenant controls (RULE-118, NFR-032, NFR-035, NFR-039) |
 | CR-020 revision 3 re-review (no code): `git diff 2fa69a7..bc67099` on `cr/020-wave-c-design` (PR #100) plus the design fixes of this re-review; see §14 | 2026-12-18 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
 | CR-020 to CR-028 Wave C **build** (accounts, teams, admin portal, workspace): the code up to `f0b27cf` plus the SEC-097 fix; see §15 | 2026-12-26 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
+| CR-032 build (skills, agent memory, language check): the code of the PR with migration `20270118000000`; see §16 | 2026-12-30 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -2029,3 +2030,15 @@ that an app is needed, but only after the right password.
 | `npm audit`, `npm audit --omit=dev` | 0 vulnerabilities |
 | All migrations on PostgreSQL 16, then a query for functions open to every role in the six schemas | None after `20270114000000` |
 | Tests, types and lint | See the code review report §7.4 |
+
+## 16. Skills and memory of the agents (CR-032), 2026-12-30
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-098 | High | Can a memory of one person reach another person, another agent or the staff? | **Closed.** Row rules bind every row to person and account, also for the owner of a team; both the list and the answer name the agent; no function of `staff_view` reads the table; the export of a team owner leaves out what members have. Tested with two accounts and a team (`agent-skills-memory.test.ts`, `tenancy-c1-routes.test.ts`) |
+| SEC-099 | Medium | Can the method of a skill leak, or can text from a file become a memory and steer later answers? | **Closed.** The method is in no answer of the API to a customer, and the answer check of RULE-085 covers it. Only the person's own message is read, never a file, a web page or an answer; most words must stand in the message; memories go to the model as untrusted data after the knowledge |
+
+**Never kept, checked in code and not only by the model:** passwords, one-time codes, API keys, card numbers, IBAN, long numbers, in Latin and Arabic
+digits (`learn.test.ts`). **Remaining risk (R-51):** facts about health, religion or private life are left out by the instruction to the light model
+only; code cannot recognise them. The person sees every entry and can delete it. The privacy text must name the memory before the first real
+customer (OQ-31).

@@ -34,6 +34,7 @@ export const HELD_JOB_KINDS = [
   'document.copy_object',
   'kb.from_document',
   'kb.chat_check',
+  'memory.learn',
   'reminder.fire',
   'meeting.idle_check',
   'meeting.split',

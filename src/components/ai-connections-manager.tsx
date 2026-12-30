@@ -6,6 +6,7 @@ import { useRef, useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 
+import { AiGuide } from './ai-guide';
 import { api } from './api-client';
 import { FormMessage } from './form-message';
 import { nonCredentialFormProps, nonCredentialInputProps, secretInputProps } from './form-fields';
@@ -289,6 +290,8 @@ export function AiConnectionsManager({
           ))}
         </ul>
       </section>
+
+      <AiGuide connected={connections.length > 0} />
 
       <form
         {...nonCredentialFormProps}

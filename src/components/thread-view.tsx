@@ -28,6 +28,7 @@ import {
   type PageView,
   type RoutingNoticeView,
   type SendAccepted,
+  type SkillView,
   type ThreadView,
 } from './chat-types';
 import { FormMessage } from './form-message';
@@ -77,6 +78,7 @@ interface Draft {
   documentIds?: string[];
   agentIds?: string[];
   confirmToken?: string;
+  skill?: { agentId: string; key: string };
 }
 
 /**
@@ -89,11 +91,13 @@ export function ThreadViewScreen({
   initialThread,
   initialMessages,
   agents,
+  skills,
   uploadNotice,
 }: {
   initialThread: ThreadView;
   initialMessages: PageView<MessageView>;
   agents: ChatAgent[];
+  skills: SkillView[];
   uploadNotice: UploadNoticeInfo | null;
 }) {
   const t = useTranslations('chat');
@@ -589,6 +593,15 @@ export function ThreadViewScreen({
                       <TypingDots label={t('writing')} />
                     </p>
                   ) : null}
+                  {owner && m.skill?.name ? (
+                    <p
+                      className="mt-1.5 flex items-center gap-1 text-xs opacity-90"
+                      data-testid="message-skill"
+                    >
+                      <Icon name="ai" size={14} />
+                      <bdi>{t('skillUsed', { name: m.skill.name })}</bdi>
+                    </p>
+                  ) : null}
                   {owner && m.documentIds?.length ? (
                     <p
                       className="mt-1.5 inline-flex items-center gap-1 text-xs opacity-90"
@@ -706,8 +719,8 @@ export function ThreadViewScreen({
         <FormMessage kind={message.kind}>
           {message.text}{' '}
           {message.aiLink && isAdmin ? (
-            <Link href={path('/settings/ai')} className="underline">
-              {t('aiSettingsLink')}
+            <Link href={path('/settings/ai#guide')} className="underline">
+              {t('aiGuideLink')}
             </Link>
           ) : null}
         </FormMessage>
@@ -729,11 +742,17 @@ export function ThreadViewScreen({
       <ChatComposer
         threadId={thread.id}
         agents={agents}
+        skills={skills}
         busy={busy}
         sentCount={sentCount}
         uploadNotice={uploadNotice}
-        onSend={(content, discuss, documentIds) =>
-          send({ content, discuss, ...(documentIds.length ? { documentIds } : {}) })
+        onSend={(content, discuss, documentIds, skill) =>
+          send({
+            content,
+            discuss,
+            ...(documentIds.length ? { documentIds } : {}),
+            ...(skill ? { skill: { agentId: skill.agentId, key: skill.key } } : {}),
+          })
         }
       />
 

@@ -109,6 +109,7 @@ import {
   TrashService,
 } from '@/modules/privacy';
 import { ReportService } from '@/modules/reports';
+import { MemoryService, memoryBlock } from '@/modules/memory';
 import { RetrievalService } from '@/modules/retrieval';
 import { SchedulerService } from '@/modules/scheduler';
 import { SettingsService } from '@/modules/settings';
@@ -176,6 +177,7 @@ export interface Container {
   chat: ChatService;
   documents: DocumentService;
   kb: KbService;
+  memory: MemoryService;
   training: TrainingService;
   trash: TrashService;
   web: WebSearch;
@@ -849,7 +851,15 @@ export function buildContainer(parts: ContainerParts): Container {
     timeoutMs: parts.webTimeoutMs,
     afterLookup: (accountId, provider) => usage.afterWebLookup(accountId, provider),
   });
-  const retrieval = new RetrievalService({ db, clock, gateway, web });
+  // CR-032 (RULE-165): what each agent remembers about the person.
+  const memory = new MemoryService({ db, clock, gateway, jobs });
+  const retrieval = new RetrievalService({
+    db,
+    clock,
+    gateway,
+    web,
+    memory: { recall: (...args) => memory.recall(...args), block: memoryBlock },
+  });
   const engine = new TurnEngine({
     db,
     gateway,
@@ -862,6 +872,7 @@ export function buildContainer(parts: ContainerParts): Container {
     onTurnFinished: async ({ accountId, turnId }) => {
       await channelsRef.current?.afterTurn(accountId, turnId);
       await kb.afterTurn(accountId, turnId);
+      await memory.afterTurn(accountId, turnId);
     },
   });
   const store =
@@ -903,6 +914,7 @@ export function buildContainer(parts: ContainerParts): Container {
     clock,
     gateway,
     notices,
+    skills: () => agents.skills(),
     confirmKey: confirmKey(env),
     realtimeJwtSecret: env.SUPABASE_JWT_SECRET,
     jobs,
@@ -1253,6 +1265,7 @@ export function buildContainer(parts: ContainerParts): Container {
       chat,
       documents,
       kb,
+      memory,
       retention,
       coordinator,
       meetings,
@@ -1308,6 +1321,7 @@ export function buildContainer(parts: ContainerParts): Container {
     chat,
     documents,
     kb,
+    memory,
     training: new TrainingService({ db, kb }),
     trash,
     web,

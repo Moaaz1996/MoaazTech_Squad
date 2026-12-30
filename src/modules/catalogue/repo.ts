@@ -1,5 +1,6 @@
 import { one, type StaffDb } from '@/lib/db/types';
 
+import type { CatalogueSkill } from './schemas';
 import { listKnowledge, type CatalogueKnowledge } from './training-repo';
 
 /** SQL of the agent catalogue: only functions of `staff_view`; each reads the staff member and the right again (ADR-044). */
@@ -48,6 +49,9 @@ export interface CatalogueAgentDetail {
     aliases: string[];
     disclaimer: CatalogueAgent['disclaimer'];
     instructions: string;
+    skills: CatalogueSkill[];
+    /** RULE-166: the last check of this version; `current` is false when its text changed afterwards. */
+    languageCheck: { checkedAt: string; ar: boolean; en: boolean; current: boolean } | null;
     /** RULE-147: its training, oldest first. */
     knowledge: CatalogueKnowledge[];
   };

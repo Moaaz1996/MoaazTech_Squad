@@ -339,7 +339,7 @@ describe('US-095 readable copies in the export (RULE-087)', () => {
     expect(pdfs.filter((p) => p.startsWith('readable/chats/'))).toEqual([
       expect.stringMatching(/^readable\/chats\/\d{4}-\d{2}-\d{2} Contract questions\.pdf$/),
     ]);
-    expect(readableFiles).toBe(pdfs.length + 3);
+    expect(readableFiles).toBe(pdfs.length + 4); // 3 lists and, since CR-032, what the agents remember
 
     const arabicNote = files['readable/notes/2026-12-02 خطة الأسبوع.pdf']!;
     const raw = Buffer.from(arabicNote).toString('latin1');

@@ -354,9 +354,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-047 | FR-178 (CR-028, last part of the portal) | RULE-161, RULE-144, RULE-142, EC-320, EC-321, EC-322, EC-323 | — | US-158 | API-249 and the listed customer endpoints | ADR-045 | — | TC-544, TC-545, TC-546 | Pass (C3, local) | | CR-028 |
 | BR-030 | FR-179 (CR-029, Wave D, first part) | RULE-162, EC-324, EC-325, EC-326 | — | US-159 | API-226, API-227 (CR-031) | design-system.md §11, ADR-040 §12 | — | TC-547, TC-548, TC-549, TC-551, TC-552 | Pass (local) | | CR-029 |
 | BR-049, BR-044 | FR-180 (CR-030, Wave C) | RULE-163, RULE-160, RULE-117, EC-327 | — | US-160 | API-205, API-206 | ADR-040 §11 | — | TC-550 | Pass (C3, local) | | CR-030 |
-| BR-014, BR-046 | FR-181 (CR-032) | RULE-164, RULE-114, RULE-085, EC-328, EC-329, EC-330 | — | US-161 | API-250, API-041, API-188, API-190, API-240 | ADR-046 | — | TC-553, TC-554 | Not run | ENH-016 | CR-032 |
-| BR-007, BR-014, BR-048 | FR-182 (CR-032) | RULE-165, RULE-016, RULE-069, EC-331, EC-332, EC-333, EC-334, EC-335, EC-336 | — | US-162 | API-251, API-252, API-253, API-254, API-255 | ADR-046 | — | TC-555, TC-556, TC-557 | Not run | ENH-018 | CR-032 |
-| BR-016, BR-046 | FR-183 (CR-032) | RULE-166, RULE-143, EC-337 | — | US-163 | API-256 | ADR-046 | — | TC-558 | Not run | ENH-017 | CR-032 |
+| BR-014, BR-046 | FR-181 (CR-032) | RULE-164, RULE-114, RULE-085, EC-328, EC-329, EC-330 | — | US-161 | API-250, API-041, API-188, API-190, API-240 | ADR-046 | — | TC-553, TC-554 | Pass (local) | ENH-016 | CR-032 |
+| BR-007, BR-014, BR-048 | FR-182 (CR-032) | RULE-165, RULE-016, RULE-069, EC-331, EC-332, EC-333, EC-334, EC-335, EC-336 | — | US-162 | API-251, API-252, API-253, API-254, API-255 | ADR-046 | — | TC-555, TC-556, TC-557 | Pass (local) | ENH-018 | CR-032 |
+| BR-016, BR-046 | FR-183 (CR-032) | RULE-166, RULE-143, EC-337 | — | US-163 | API-256 | ADR-046 | — | TC-558 | Pass (local) | ENH-017 | CR-032 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
@@ -715,9 +715,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-161 | First version of the platform workspace (CR-028) | FR-178 | TC-544, TC-545, TC-546 | Pass (C3, local) |
 | RULE-162 | Landing page: only built features, no invented facts (CR-029) | FR-179 | TC-547, TC-548, TC-549 | Pass (local) |
 | RULE-163 | The form of a plan: code by the system, discount from the start, no reason (CR-030) | FR-180 | TC-550 | Pass (C3, local) |
-| RULE-164 | Skills of an agent (CR-032) | FR-181 | TC-553, TC-554 | Not run |
-| RULE-165 | What an agent remembers (CR-032) | FR-182 | TC-555, TC-556, TC-557 | Not run |
-| RULE-166 | Every agent answers in Arabic and English (CR-032) | FR-183 | TC-558 | Not run |
+| RULE-164 | Skills of an agent (CR-032) | FR-181 | TC-553, TC-554 | Pass (local) |
+| RULE-165 | What an agent remembers (CR-032) | FR-182 | TC-555, TC-556, TC-557 | Pass (local) |
+| RULE-166 | Every agent answers in Arabic and English (CR-032) | FR-183 | TC-558 | Pass (local) |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -876,16 +876,16 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-325 | Signed-in person or ended session at the bare address (CR-029) | FR-179 | TC-547, TC-552 | Pass (local) |
 | EC-326 | Sign-up closed or no contact address (CR-029) | FR-179 | TC-547 | Pass (local) |
 | EC-327 | Plans created at the same moment, more than 999 plans (CR-030) | FR-180 | TC-550 | Pass (C3, local) |
-| EC-328 | The chosen skill is gone (CR-032) | FR-181 | TC-553 | Not run |
-| EC-329 | A second agent, or the agent of the skill removed (CR-032) | FR-181 | TC-553 | Not run |
-| EC-330 | Somebody asks for the method of a skill (CR-032) | FR-181 | TC-554 | Not run |
-| EC-331 | Secrets and especially private facts (CR-032) | FR-182 | TC-556 | Not run |
-| EC-332 | A new fact contradicts a memory (CR-032) | FR-182 | TC-555 | Not run |
-| EC-333 | The same fact again (CR-032) | FR-182 | TC-555 | Not run |
-| EC-334 | A file says "remember that" (CR-032) | FR-182 | TC-556 | Not run |
-| EC-335 | The light model does not answer (CR-032) | FR-182 | TC-555 | Not run |
-| EC-336 | Member leaves, agent gone (CR-032) | FR-182 | TC-556 | Not run |
-| EC-337 | No AI connection or no tests left for the check (CR-032) | FR-183 | TC-558 | Not run |
+| EC-328 | The chosen skill is gone (CR-032) | FR-181 | TC-553 | Pass (local) |
+| EC-329 | A second agent, or the agent of the skill removed (CR-032) | FR-181 | TC-553 | Pass (local) |
+| EC-330 | Somebody asks for the method of a skill (CR-032) | FR-181 | TC-554 | Pass (local) |
+| EC-331 | Secrets and especially private facts (CR-032) | FR-182 | TC-556 | Pass (local) |
+| EC-332 | A new fact contradicts a memory (CR-032) | FR-182 | TC-555 | Pass (local) |
+| EC-333 | The same fact again (CR-032) | FR-182 | TC-555 | Pass (local) |
+| EC-334 | A file says "remember that" (CR-032) | FR-182 | TC-556 | Pass (local) |
+| EC-335 | The light model does not answer (CR-032) | FR-182 | TC-555 | Pass (local) |
+| EC-336 | Member leaves, agent gone (CR-032) | FR-182 | TC-556 | Pass (local) |
+| EC-337 | No AI connection or no tests left for the check (CR-032) | FR-183 | TC-558 | Pass (local) |
 
 ## 3. Phase 03 coverage check
 
@@ -1623,6 +1623,8 @@ resolved by owner decision; SEC-061 (b) kept, (a) and (c) moot; SEC-077 (a) fixe
 | SEC-095 | High | RULE-147, RULE-085, EC-280, EC-282, EC-283 | ADR-044 §3, §4 | API-240..API-244 | Fixed (portal part B2) | TC-518, TC-519, TC-520 |
 | SEC-096 | Medium | RULE-105, RULE-118, RULE-042 | ADR-030 (amendment) | API-100 | Fixed (CR-026 build 3) | TC-540 |
 | SEC-097 | Low | RULE-118, NFR-032 | ADR-022 | — | Fixed (review of 2026-12-26): `20270114000000_wave_c_function_rights.sql`, `tenancy-c1.test.ts` | — |
+| SEC-098 | High | RULE-165, RULE-118 | ADR-046 §2 | API-251..API-255 | Built and tested (security review §16) | TC-556 |
+| SEC-099 | Medium | RULE-164, RULE-085, RULE-069 | ADR-046 §1, §2 | API-041, API-250 | Built and tested (security review §16) | TC-554, TC-556 |
 
 ### 20.2 CR-020 revision 3b (owner answers of 2026-12-18, 20:54 UTC)
 

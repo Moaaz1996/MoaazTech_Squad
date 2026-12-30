@@ -11,6 +11,7 @@ import {
 } from './baseline';
 import { confidentialTextFor, type ConfidentialText } from './confidentiality';
 import * as repo from './repo';
+import type { AgentSkill } from './repo';
 import type { AgentAvailabilityInput, AgentColour, UpdateAgentInput, WebSearchMode } from './schemas';
 
 /** API ModelRef. */
@@ -228,15 +229,34 @@ export class AgentService {
   }
 
   /** System prompt: identity + current instructions + protected baseline (RULE-047, RULE-058, RULE-069). */
-  async systemPrompt(accountId: string, agentId: string, language: AnswerLanguage): Promise<string> {
+  async systemPrompt(
+    accountId: string,
+    agentId: string,
+    language: AnswerLanguage,
+    skill?: string | null,
+  ): Promise<string> {
     const agent = await this.get(accountId, agentId);
-    return buildSystemPrompt(agent, await this.instructions(agentId), language);
+    return buildSystemPrompt(agent, await this.instructions(agentId), language, skill);
   }
 
   /** RULE-085: the agent's instructions and safety rules as compared by the answer check (confidentiality.ts). */
-  async confidentialText(accountId: string, agentId: string): Promise<ConfidentialText> {
+  async confidentialText(
+    accountId: string,
+    agentId: string,
+    skill?: string | null,
+  ): Promise<ConfidentialText> {
     const agent = await this.get(accountId, agentId);
-    return confidentialTextFor(agent, await this.instructions(agentId));
+    return confidentialTextFor(agent, await this.instructions(agentId), skill);
+  }
+
+  /** API-250 (RULE-164): the skills of the agents that this person may use now, never their method. */
+  skills(): Promise<AgentSkill[]> {
+    return repo.skills(this.deps.db);
+  }
+
+  /** The method of a skill, for the answer of this agent only. Null: it is gone (EC-328). */
+  skillMethod(agentId: string, key: string): Promise<string | null> {
+    return repo.skillMethod(this.deps.db, agentId, key);
   }
 
   /** The model assigned to an agent (FR-004), or null to use the primary chat connection's default. */

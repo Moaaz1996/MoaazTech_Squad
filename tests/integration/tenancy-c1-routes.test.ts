@@ -53,6 +53,7 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   itemId: 'public.note',
   invitationId: 'public.invitation',
   placeId: 'public.account_place',
+  memoryId: 'public.agent_memory',
 };
 const PARAM_LITERALS: Record<string, string> = {
   seq: '0',
@@ -85,6 +86,7 @@ const BODIES: Record<string, unknown> = {
   'PUT /documents/[documentId]/sharing': { scope: 'private' },
   'PUT /kb/items/[kbItemId]/sharing': { scope: 'private' },
   'PATCH /kb/items/[kbItemId]': { title: 'Hijacked' },
+  'PATCH /memories/[memoryId]': { content: 'Hijacked' },
   'POST /kb/proposals/[proposalId]/answer': { choice: 'keep_both' },
   'POST /kb/proposals/[proposalId]/decision': { decision: 'reject' },
   'PATCH /meetings/[meetingId]': { title: 'Hijacked' },
@@ -275,6 +277,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/knowledge 401',
       'DELETE /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/knowledge/[knowledgeId] 401',
+      'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/language-check 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/publish 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/reject 401',
       'POST /admin/catalogue/agents/[catalogueAgentId]/versions/[version]/test 401',

@@ -71,6 +71,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.kb_item_agent', where: parent('public.kb_item', 'kb_item_id') },
     { table: 'public.proposal' },
   ],
+  // CR-032 (RULE-165): only the entries of the person of the export, also for the owner of a team.
+  'agent-memory.json': [{ table: 'public.agent_memory', omit: ['content_hash'], where: isMine('t') }],
   'documents.json': [
     { table: 'public.document', omit: ['storage_key', 'text_key'], where: mine('t') },
     { table: 'public.document_agent', where: parent('public.document', 'document_id') },
@@ -554,11 +556,24 @@ async function addReadableCopies(
   }
 
   // CSV tables: reminders, Coordinator tasks (not the tracking tasks, Q-8) and usage.
-  const tablesGroup = group(`CSV (${t.reminders}, ${t.tasks}, ${t.usage})`);
+  const tablesGroup = group(`CSV (${t.reminders}, ${t.tasks}, ${t.usage}, ${t.memory})`);
   const csv = (path: string, text: string) => {
     addFile(path, strToU8(text));
     tablesGroup.files.push(path);
   };
+  const memories = await db.query<{ agent: string; content: string; seen_at: Date }>(
+    `select case when $2 = 'ar' then g.name_ar else g.name_en end as agent, x.content, x.seen_at
+     from public.agent_memory x join public.agent g on g.id = x.agent_id and g.account_id = x.account_id
+     where x.account_id = $1 and ${isMine('x')} order by 1, x.seen_at desc, x.id`,
+    [accountId, lang],
+  );
+  csv(
+    'readable/agent-memory.csv',
+    toCsv(
+      [...t.memoryCols],
+      memories.map((m) => [m.agent, m.content, localDate(m.seen_at, zone)]),
+    ),
+  );
   const reminders = await db.query<{
     text: string;
     due_at: Date;

@@ -1,6 +1,6 @@
 const AREAS = {
   chat: ['threads', 'messages', 'chat', 'realtime', 'speech', 'agent.reply'],
-  knowledge: ['kb', 'documents', 'document', 'knowledge', 'trash'],
+  knowledge: ['kb', 'documents', 'document', 'knowledge', 'trash', 'memories', 'memory'],
   sign_in: [
     'auth',
     'sign-in',
@@ -13,7 +13,7 @@ const AREAS = {
   ],
   account: ['account', 'accounts', 'me', 'settings', 'privacy', 'activity-log', 'usage'],
   ai: ['ai'],
-  agents: ['agents'],
+  agents: ['agents', 'skills'],
   coordinator: ['coordinator', 'agenda', 'tasks', 'notes', 'reminders', 'reminder'],
   meetings: ['meetings', 'meeting'],
   reports: ['daily-reports', 'reports', 'report'],

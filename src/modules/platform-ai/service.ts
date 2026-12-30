@@ -53,6 +53,8 @@ export interface PlatformAnswer {
   tokensIn: number;
   tokensOut: number;
   costMicros: number;
+  /** False: cut off by the provider or the length limit. */
+  complete: boolean;
 }
 
 const ROLES: PlatformAiRole[] = ['primary', 'backup'];
@@ -281,6 +283,7 @@ export class PlatformAiService {
       tokensIn: usage.inputTokens ?? estimateTokens(system),
       tokensOut: usage.outputTokens ?? estimateTokens(text),
       costMicros: Math.round(costMicros),
+      complete: finish === 'stop',
     };
   }
 }

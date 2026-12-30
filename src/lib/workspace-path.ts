@@ -6,7 +6,7 @@ export const WORKSPACE_HOME = '/admin/workspace';
 const PAGES = ['/chat', '/knowledge', '/coordinator', '/notifications'];
 
 export function workspacePath(path: string): string {
-  if (path === '/settings/ai') return '/admin/ai-connections';
+  if (path === '/settings/ai' || path === '/settings/ai#guide') return '/admin/ai-connections';
   const has = PAGES.some(
     (page) => path === page || path.startsWith(`${page}/`) || path.startsWith(`${page}?`),
   );

@@ -91,11 +91,23 @@ interface UnreadDoc {
   no_text_reason: string | null;
 }
 
+/** What the agent remembers about the person of the request (memory module, RULE-165). */
+export interface Recall {
+  recall(
+    accountId: string,
+    agentId: string,
+    question: string,
+    budget: number,
+  ): Promise<{ content: string; seen_at: Date }[]>;
+  block(memories: { content: string; seen_at: Date }[]): string[];
+}
+
 export interface RetrievalDeps {
   db: Db;
   clock: Clock;
   gateway: ModelGateway;
   web: WebSearch;
+  memory?: Recall;
 }
 
 const NOTES = {
@@ -284,10 +296,14 @@ export class RetrievalService {
     ]);
     // DEF-022: expertise is shortened first, so it gets the room that is left.
     const used = [...kb.map((k) => k.body), ...chunks.map((c) => c.content)].map(estimateTokens);
+    const free = room - used.reduce((a, b) => a + b, 0);
+    // ADR-046 §2.3: a few short lines, before the expertise takes the rest.
+    const memories = (await this.deps.memory?.recall(accountId, agentId, question, free)) ?? [];
+    const remembered = memories.reduce((sum, m) => sum + estimateTokens(m.content) + 10, 0);
     const expertise = await this.expertise(
       agentId,
       question,
-      Math.min(budget?.expertiseTokens ?? EXPERTISE_TOKEN_BUDGET, room - used.reduce((a, b) => a + b, 0)),
+      Math.min(budget?.expertiseTokens ?? EXPERTISE_TOKEN_BUDGET, free - remembered),
     );
 
     let tools: ToolSet | undefined;
@@ -309,6 +325,7 @@ export class RetrievalService {
             ...kb.map((k) => `${k.title ?? ''} ${k.body}`),
             ...chunks.map((c) => c.content),
             ...expertise,
+            ...memories.map((m) => m.content),
           ],
           ownerText: question,
           budgetTokens: budget?.webTokens,
@@ -341,6 +358,7 @@ export class RetrievalService {
         lines.push(wrapUntrusted('document', `[D${i + 1}] ${filename}`, text));
       }
     }
+    lines.push(...(this.deps.memory?.block(memories) ?? []));
     lines.push(...expertiseBlock(expertise));
     if (unread.length > 0) {
       lines.push(
