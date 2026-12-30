@@ -27,6 +27,9 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-158 (CR-028), US-159 (CR-029, Wave D), US-160 (CR-030), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-17 | Agent skills and memory (CR-032) | US-161, US-162, US-163 |
+| E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
+| E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
+| E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4377,4 +4380,198 @@ Scenario: Publish without a check
   Given this version was not checked
   When I publish it
   Then I see a warning, and I can still publish
+```
+
+## Epic E-18 — Sales: prices, demo, special plans (CR-033)
+
+### US-164 — See the plans and their prices (CR-033, owner decision 2026-12-29)
+**As a** visitor **I want** to see every plan with its price and limits **so that** I can decide before I sign up.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-184, RULE-167, RULE-159, RULE-160, EC-338..EC-340 |
+
+```gherkin
+Scenario: Every plan is there
+  Given the platform owner has made a trial and a paid plan with 20 USD a month and 200 USD a year
+  When I open "Prices" without signing in
+  Then I see both plans with their limits
+  And I can switch between month and year, and the year says how much I save
+
+Scenario: A new plan shows by itself
+  When the platform owner makes a plan
+  Then the next visitor sees it, and nobody had to publish it
+
+Scenario: Start
+  When I press "Start free trial" on any plan
+  Then I come to the free sign-up
+```
+
+### US-165 — Try a sample conversation (CR-033, owner decision 2026-12-29)
+**As a** visitor **I want** to look at sample conversations **so that** I understand what the agents do without an account.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-185, RULE-168, RULE-113, EC-341 |
+
+```gherkin
+Scenario: Read a sample
+  When I open "Demo" and choose "Check a contract"
+  Then I see the question and the recorded answer of Legal, marked "Example"
+  And I can choose the next question
+
+Scenario: Nothing is sent
+  When I use the demo
+  Then no AI is called and nothing I do is stored
+```
+
+### US-166 — Give a free or lifetime plan (CR-033, owner decision 2026-12-29)
+**As the** platform owner **I want** to give a customer a plan free until a day or for life **so that** I can thank partners and first customers.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-186, RULE-169, RULE-120, EC-342, EC-343 |
+
+```gherkin
+Scenario: For life
+  When I give "Pro" to an account "For life" with a reason
+  Then the account has Pro without a last day and the customer sees "For life"
+  And the audit log has the entry
+
+Scenario: Free until a day
+  When I give "Pro" free until 30 June
+  Then the plan ends after 30 June like every plan
+
+Scenario: Only me (EC-342)
+  When a sub-admin opens the same form
+  Then these two choices are not there, and a direct request is refused
+```
+
+## Epic E-19 — Modern design (CR-034)
+
+### US-167 — Choose from more themes (CR-034, owner decision 2026-12-29)
+**As** a person who uses the app or the portal **I want** to choose from more themes **so that** the product looks the way I like.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-187, RULE-170, EC-344, EC-345 |
+
+```gherkin
+Scenario: Choose a theme
+  Given I am on Settings, Appearance
+  When I press the picture "Midnight blue"
+  Then every page has these colours at once
+  And my phone opens in Midnight blue too
+
+Scenario: Readable everywhere
+  When any theme is chosen
+  Then every text has the contrast of WCAG 2.1 AA
+```
+
+### US-168 — Movement, and a switch for it (CR-034, owner decision 2026-12-29)
+**As** a person who uses the app or the portal **I want** gentle movement that I can switch off **so that** the product feels alive and never disturbs me.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-188, RULE-171, EC-345 |
+
+```gherkin
+Scenario: Switch it off
+  When I switch "Movement" off
+  Then nothing moves on this device, also after a reload
+
+Scenario: The device decides
+  Given my device asks for less movement
+  Then nothing moves, whatever is chosen in the app
+```
+
+### US-169 — Find everything in a shorter menu (CR-034, owner decision 2026-12-29)
+**As** a customer **I want** a short menu and a bar on my phone **so that** I find a page without a search.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-189, FR-190, RULE-172, RULE-107, EC-346 |
+
+```gherkin
+Scenario: Tabs
+  When I open Settings
+  Then I see General, AI connections, Usage, Security, Privacy and data, and Trash as tabs
+
+Scenario: An old address
+  When I open the saved address of Trash
+  Then Trash opens and the menu marks Settings
+
+Scenario: A member of a team
+  When a member opens Settings
+  Then the tabs AI connections, Usage and Security are not there
+
+Scenario: Phone
+  When I use a phone
+  Then five pages are in the bar at the bottom and all others in the menu
+```
+
+### US-170 — Start from Home (CR-034, owner decision 2026-12-29)
+**As** a customer **I want** to start or go on from Home **so that** my work begins with one press.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-191, RULE-172, EC-347 |
+
+```gherkin
+Scenario: Start with an expert
+  When I press Finance on Home
+  Then a new conversation opens and Finance is already addressed
+
+Scenario: A new customer (EC-347)
+  Given I have not connected an AI account yet
+  Then Home shows this step with a button to the guide
+```
+
+## Epic E-20 — Microsoft Teams (CR-036)
+
+### US-171 — Install and link Microsoft Teams (CR-036, owner decision 2026-12-29)
+**As a** customer whose company uses Microsoft Teams **I want** to link my Teams account **so that** I can reach my agents where I work.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-192, RULE-173, RULE-042, EC-352..EC-354 |
+
+```gherkin
+Scenario: The administrator installs the app
+  Given I open Settings, Channels, Microsoft Teams
+  When I press "Get the app for your administrator"
+  Then I get the app package and a one-page guide in my language
+
+Scenario: Link
+  Given the app is installed in my company
+  When I create a code on the web and send it to the app in Teams within 10 minutes
+  Then the app says which place it is linked to
+  And I get a security notice
+
+Scenario: Not linked
+  When somebody without a link writes to the app
+  Then they get one fixed text, and no AI is called
+```
+
+### US-172 — Chat with my agents in Microsoft Teams (CR-036, owner decision 2026-12-29)
+**As a** customer **I want** to ask my agents in Teams **so that** I do not have to change the window.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-192, RULE-173, RULE-043, RULE-045, RULE-105, EC-355 |
+
+```gherkin
+Scenario: Ask an expert
+  Given my Teams account is linked
+  When I write "@Finance what is VAT?"
+  Then Finance answers in Teams, marked as AI generated
+  And the conversation is in the web app too
+
+Scenario: Reminder
+  When a reminder is due and Teams is chosen for reminders
+  Then it arrives in Teams with "Done" and "Snooze"
+
+Scenario: In a group
+  When somebody mentions the app in a group chat
+  Then it answers only that it works in the private chat
 ```
