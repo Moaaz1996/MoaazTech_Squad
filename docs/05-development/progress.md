@@ -3423,7 +3423,9 @@ soon" with the trial button. The page "New plan" of the portal says that visitor
 **Free and for life.** Two more choices for the platform owner when they change the plan of an account (API-207). Both cost 0; for life has no last day. A
 sub-admin does not see them, and the database refuses them.
 
-Header, footer and movement of the public pages are one component now (`src/components/landing/shell.tsx`).
+Header, footer and movement of the public pages are one component now (`src/components/landing/shell.tsx`). **Owner, 2026-12-30:** the header is the same on every
+public page: Home, Prices, Demo (the links to the parts of the landing page are gone); on phones they have a row of their own. Home leads over `/home`,
+as the logo does (EC-325).
 
 Migration `20270119000000_wave_c_public_plans.sql`: one new function, two replaced ones, one wider check and one new check. Nothing is removed. Apply it
 before the merge; without it the price page says "coming soon".

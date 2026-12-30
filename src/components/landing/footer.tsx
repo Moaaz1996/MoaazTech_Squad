@@ -17,23 +17,17 @@ function Group({ title, children }: { title: string; children: ReactNode }) {
   );
 }
 
-/** `home`: the logo goes to the top of this page, else to the landing page. */
-export function Footer({ contactEmail, home }: { contactEmail: string | null; home: boolean }) {
+/** `home`: where the logo leads, the same as in the header. */
+export function Footer({ contactEmail, home }: { contactEmail: string | null; home: string }) {
   const t = useTranslations('landing');
   const app = useTranslations('app');
   return (
     <footer className="ld-footer">
       <div className="ld-footer-parts">
         <div className="ld-footer-brand">
-          {home ? (
-            <a href="#main" aria-label={app('home')}>
-              <Logo size={44} />
-            </a>
-          ) : (
-            <Link href="/" aria-label={app('home')}>
-              <Logo size={44} />
-            </Link>
-          )}
+          <a href={home} aria-label={app('home')}>
+            <Logo size={44} />
+          </a>
           <p>{t('footer.about')}</p>
         </div>
         <Group title={t('footer.legal')}>
