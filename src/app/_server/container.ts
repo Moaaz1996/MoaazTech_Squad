@@ -3,6 +3,9 @@ import { createHmac } from 'node:crypto';
 import { after } from 'next/server';
 
 import { ResendEmailAdapter } from '@/channels/email/resend';
+import { TeamsConnector } from '@/channels/teams/connector';
+import { TeamsTransport } from '@/channels/teams/transport';
+import { TeamsVerifier } from '@/channels/teams/verify';
 import { TelegramBotApi } from '@/channels/telegram/bot-api';
 import { TelegramBotTransport } from '@/channels/telegram/transport';
 import { createJobHandlers } from '@/jobs/handlers';
@@ -88,7 +91,7 @@ import {
   type EngineOptions,
   type LivePublisher,
 } from '@/modules/chat';
-import { ChannelService, type TelegramTransport } from '@/modules/channels';
+import { ChannelService, type ChannelDeps, type TelegramTransport } from '@/modules/channels';
 import { CoordinatorService } from '@/modules/coordinator';
 import { DocumentService } from '@/modules/documents';
 import { KbService } from '@/modules/kb';
@@ -197,6 +200,11 @@ export interface Container {
   reports: ReportService;
   scheduler: SchedulerService;
   channels: ChannelService;
+  /** CR-036 (ADR-050): the same service for Microsoft Teams, and the check of who calls its webhook. */
+  teams: ChannelService;
+  teamsVerifier: TeamsVerifier | null;
+  /** Salt for hashes of people in the messaging channels. */
+  hashSalt: string;
 }
 
 /** Background task runner: Next.js `after()` in the app; tracked and awaited in tests. */
@@ -238,6 +246,8 @@ export interface ContainerParts {
   channelAdapters?: Partial<Record<ExternalChannel, ChannelAdapter>>;
   /** Tests: Telegram transport (fake Bot API); null = Telegram not configured. Default from the environment. */
   telegramTransport?: TelegramTransport | null;
+  /** Tests: Teams transport; null = Teams not configured. Default from the environment. */
+  teamsTransport?: TelegramTransport | null;
   runnerOptions?: Partial<RunnerOptions>;
   /** Tests: run claimed jobs in this process even when JOB_HMAC_SECRET is set (no HTTP dispatch). */
   inProcessJobs?: boolean;
@@ -795,8 +805,27 @@ export function buildContainer(parts: ContainerParts): Container {
             sleep,
           })
         : null;
-  // The Telegram adapter needs services created below (reports for the report text); it is resolved lazily.
-  const channelsRef: { current?: ChannelService } = {};
+  // CR-036 (ADR-050): Microsoft Teams, when our app at Microsoft's bot service is set up.
+  const teamsApp =
+    env.TEAMS_APP_ID && env.TEAMS_APP_SECRET && env.TEAMS_TENANT_ID
+      ? { appId: env.TEAMS_APP_ID, appSecret: env.TEAMS_APP_SECRET, tenantId: env.TEAMS_TENANT_ID }
+      : null;
+  const teamsClient = { fetch: parts.fetch ?? fetch, now: () => clock.now(), upstreamOrigin };
+  const teamsVerifier = teamsApp ? new TeamsVerifier({ appId: teamsApp.appId, ...teamsClient }) : null;
+  const teamsTransport: TelegramTransport | null =
+    parts.teamsTransport !== undefined
+      ? parts.teamsTransport
+      : teamsApp
+        ? new TeamsTransport({
+            connector: new TeamsConnector({ ...teamsApp, ...teamsClient }),
+            db: globalDb,
+            clock,
+            sleep,
+            appUrl: env.NEXT_PUBLIC_APP_URL,
+          })
+        : null;
+  // The channel adapters need services created below (reports for the report text); they are resolved lazily.
+  const channelsRef: { current?: ChannelService; teams?: ChannelService } = {};
   const adapters: Partial<Record<ExternalChannel, ChannelAdapter>> = {
     ...(resend ? { email: resend } : {}),
     ...(telegramTransport
@@ -806,6 +835,16 @@ export function buildContainer(parts: ContainerParts): Container {
             capabilities: { maxTextLength: 4_096, supportsButtons: true },
             send: (message, to) =>
               (channelsRef.current as ChannelService).notificationAdapter().send(message, to),
+          } satisfies ChannelAdapter,
+        }
+      : {}),
+    ...(teamsTransport
+      ? {
+          teams: {
+            channel: 'teams' as const,
+            capabilities: { maxTextLength: 20_000, supportsButtons: true },
+            send: (message, to) =>
+              (channelsRef.teams as ChannelService).notificationAdapter().send(message, to),
           } satisfies ChannelAdapter,
         }
       : {}),
@@ -871,6 +910,7 @@ export function buildContainer(parts: ContainerParts): Container {
     // are checked in the background (`kb.chat_check`), so the answer is never held up.
     onTurnFinished: async ({ accountId, turnId }) => {
       await channelsRef.current?.afterTurn(accountId, turnId);
+      await channelsRef.teams?.afterTurn(accountId, turnId);
       await kb.afterTurn(accountId, turnId);
       await memory.afterTurn(accountId, turnId);
     },
@@ -907,6 +947,7 @@ export function buildContainer(parts: ContainerParts): Container {
       if (!answerMessageId) return;
       if (threadId) await chat.publishKnowledge(threadId, answerMessageId);
       await channelsRef.current?.refreshKnowledgeCard(accountId, answerMessageId);
+      await channelsRef.teams?.refreshKnowledgeCard(accountId, answerMessageId);
     },
   });
   const chat = new ChatService({
@@ -1054,6 +1095,7 @@ export function buildContainer(parts: ContainerParts): Container {
         name: 'telegram_kb_cards',
         run: (a) => (channelsRef.current as ChannelService).expireKnowledgeCards(a),
       },
+      { name: 'teams_kb_cards', run: (a) => (channelsRef.teams as ChannelService).expireKnowledgeCards(a) },
     ],
   });
   // Slice 7: scheduled tracking (US-028..US-031) and the daily report (US-026, US-027).
@@ -1106,14 +1148,12 @@ export function buildContainer(parts: ContainerParts): Container {
     hardStopActive: (accountId) => usage.hardStopActive(accountId),
   });
   // Slice 8: Telegram (US-041, US-043, US-045; ADR-012, ADR-015).
-  const channels = new ChannelService({
+  const channelDeps = {
     db,
     globalDb,
     clock,
     keyring,
     jobs,
-    transport: telegramTransport,
-    botUsername: env.TELEGRAM_BOT_USERNAME,
     appUrl: env.NEXT_PUBLIC_APP_URL,
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT,
     schedule,
@@ -1126,8 +1166,22 @@ export function buildContainer(parts: ContainerParts): Container {
     kb,
     scheduler,
     gateway,
+  } satisfies Omit<ChannelDeps, 'channel' | 'transport' | 'botUsername'>;
+  const channels = new ChannelService({
+    ...channelDeps,
+    channel: 'telegram',
+    transport: telegramTransport,
+    botUsername: env.TELEGRAM_BOT_USERNAME,
+  });
+  // CR-036 (RULE-173): the same rules for Microsoft Teams.
+  const teams = new ChannelService({
+    ...channelDeps,
+    channel: 'teams',
+    transport: teamsTransport,
+    botUsername: env.TEAMS_APP_ID,
   });
   channelsRef.current = channels;
+  channelsRef.teams = teams;
   // CR-020 C1: the system step finds the accounts with due work; each runs in its own account context.
   recurring.push(
     {
@@ -1272,6 +1326,7 @@ export function buildContainer(parts: ContainerParts): Container {
       reports,
       scheduler,
       channels,
+      teams,
       dataRights,
       loginAlert,
     }),
@@ -1294,6 +1349,9 @@ export function buildContainer(parts: ContainerParts): Container {
     reports,
     scheduler,
     channels,
+    teams,
+    teamsVerifier,
+    hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT,
     auth,
     signUp,
     accounts,

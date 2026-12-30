@@ -137,7 +137,7 @@ describe('Telegram transport (ADR-012, RULE-044, RULE-045)', () => {
 
   it('answers callbacks and clears buttons', async () => {
     await transport.answerCallback('cb1', 'Done');
-    await transport.clearButtons('42', 7);
+    await transport.clearButtons('42', '7');
     expect(bot.calls.map((c) => c.method)).toEqual(['answerCallbackQuery', 'editMessageReplyMarkup']);
     expect(bot.calls[1]!.params).toMatchObject({
       chat_id: '42',

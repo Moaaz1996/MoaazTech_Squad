@@ -9,6 +9,7 @@ import { TabTrack, tabItemClasses } from '../ui/tabs';
 const TABS = [
   ['/admin/settings', 'tabGeneral'],
   ['/admin/settings/contact', 'tabContact'],
+  ['/admin/settings/channels', 'tabChannels'],
 ] as const;
 
 /** The pages of the settings (CR-031). */

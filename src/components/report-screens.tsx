@@ -27,7 +27,7 @@ export interface ReportView {
   language: 'ar' | 'en';
   aiUsed: boolean;
   content: string;
-  deliveredChannels: ('in_app' | 'email' | 'telegram')[];
+  deliveredChannels: ('in_app' | 'email' | 'telegram' | 'teams')[];
   proposals?: ProposalView[];
 }
 
@@ -51,9 +51,10 @@ export interface ReportAgent {
 export interface ReportSettingsView {
   enabled: boolean;
   time: string;
-  channels: ('in_app' | 'email' | 'telegram')[];
+  channels: ('in_app' | 'email' | 'telegram' | 'teams')[];
   timeZone: string;
   telegramLinked: boolean;
+  teamsLinked: boolean;
 }
 
 type Msg = { kind: 'error' | 'success'; text: string } | null;
@@ -480,7 +481,9 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
         // DEF-018: the e-mail channel box is named "inbox" so browsers never take it for an e-mail address field.
         const channels = [
           'in_app',
-          ...(['email', 'telegram'] as const).filter((c) => form.get(c === 'email' ? 'inbox' : c) === 'on'),
+          ...(['email', 'telegram', 'teams'] as const).filter(
+            (c) => form.get(c === 'email' ? 'inbox' : c) === 'on',
+          ),
         ];
         const res = await api(locale, '/settings', {
           method: 'PATCH',
@@ -545,6 +548,17 @@ function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
             {t('telegramNotLinked')}
           </p>
         )}
+        {initial.teamsLinked ? (
+          <label className="mt-1 flex items-center gap-2 text-sm">
+            <input
+              {...nonCredentialInputProps}
+              type="checkbox"
+              name="teams"
+              defaultChecked={initial.channels.includes('teams')}
+            />{' '}
+            {t('teams')}
+          </label>
+        ) : null}
       </fieldset>
       <button type="submit" className={`mt-4 ${buttonClasses('primary')}`}>
         {t('saveSettings')}

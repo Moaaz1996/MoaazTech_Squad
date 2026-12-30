@@ -1,6 +1,8 @@
 import { messagesFor } from '@/lib/i18n/messages';
 import { DISCLAIMERS } from '@/modules/agents';
 
+import type { ChatChannel } from './types';
+
 /**
  * Channel texts (RULE-045, RULE-058, RULE-014). Texts are composed in the app's Markdown subset; the transport
  * renders them for Telegram. Pure functions, unit tested.
@@ -10,15 +12,39 @@ export type BotKey = keyof ReturnType<typeof messagesFor>['telegramBot'];
 
 /** ADR-012: answers longer than about 4,000 characters become a summary plus a link (Telegram allows 4,096). */
 export const CHANNEL_TEXT_LIMIT = 4_000;
+/** CR-036 (RULE-045): Teams takes long messages; answers are sent whole up to here. */
+export const TEAMS_TEXT_LIMIT = 20_000;
 /** RULE-045: the summary sent instead of a long answer has at most 1,000 characters. */
 export const SUMMARY_MAX_CHARS = 1_000;
 /** At most this many sources are listed in a message; more are linked. */
 export const MAX_LISTED_SOURCES = 5;
 
 export function text(lang: Lang, key: BotKey, params: Record<string, string | number> = {}): string {
-  return messagesFor(lang).telegramBot[key].replace(/\{(\w+)\}/g, (match, name: string) =>
+  return fill(messagesFor(lang).telegramBot[key], params);
+}
+
+function fill(template: string, params: Record<string, string | number>): string {
+  return template.replace(/\{(\w+)\}/g, (match, name: string) =>
     params[name] === undefined ? match : String(params[name]),
   );
+}
+
+export type TeamsKey = keyof ReturnType<typeof messagesFor>['teamsBot'];
+
+/** CR-036: the texts that are different in Teams; every other one is the same as on Telegram. */
+export function teamsText(lang: Lang, key: TeamsKey, params: Record<string, string | number> = {}): string {
+  return fill(messagesFor(lang).teamsBot[key], params);
+}
+
+export function channelMessage(
+  channel: ChatChannel,
+  lang: Lang,
+  key: BotKey,
+  params: Record<string, string | number> = {},
+): string {
+  return channel === 'teams' && key in messagesFor(lang).teamsBot
+    ? teamsText(lang, key as TeamsKey, params)
+    : text(lang, key, params);
 }
 
 export function charLength(value: string): number {
@@ -91,12 +117,14 @@ export function channelText(args: {
   link: string | null;
   summary: string | null;
   note?: string | null;
+  /** The longest text the channel gets whole. */
+  limit?: number;
 }): string {
-  const { lang, header, body, disclaimer, sources, link } = args;
+  const { lang, header, body, disclaimer, sources, link, limit = CHANNEL_TEXT_LIMIT } = args;
   const tail = [args.note ?? '', disclaimer ?? ''].filter(Boolean).join('\n\n');
   const whole = [header, body, tail, sourcesBlock(lang, sources)].filter(Boolean).join('\n\n');
-  if (charLength(whole) <= CHANNEL_TEXT_LIMIT || !link) {
-    return charLength(whole) <= CHANNEL_TEXT_LIMIT ? whole : clipText(whole, CHANNEL_TEXT_LIMIT);
+  if (charLength(whole) <= limit || !link) {
+    return charLength(whole) <= limit ? whole : clipText(whole, limit);
   }
   const summary = clipText(args.summary?.trim() || body, SUMMARY_MAX_CHARS);
   return [

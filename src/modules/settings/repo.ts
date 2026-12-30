@@ -8,9 +8,10 @@ export interface SettingsRow {
   time_zone: string;
   daily_report_time: string;
   daily_report_enabled: boolean;
-  daily_report_channels: ('in_app' | 'email' | 'telegram')[];
+  daily_report_channels: ('in_app' | 'email' | 'telegram' | 'teams')[];
   retention_days: number;
   telegram_expert_access: boolean;
+  teams_expert_access: boolean;
   light_model_connection_id: string | null;
   light_model_id: string | null;
   budget_unit: 'usd' | 'tokens' | null;
@@ -24,7 +25,7 @@ export interface SettingsRow {
 /** Language, time zone and theme are the member's own (CR-020 C2b); without an own value the account's. */
 const COLUMNS = `coalesce(p.ui_language, s.ui_language) as ui_language, coalesce(p.time_zone, s.time_zone) as time_zone,
   coalesce(p.ui_theme, s.ui_theme) as ui_theme, report_language, answer_language, to_char(daily_report_time, 'HH24:MI') as daily_report_time,
-  daily_report_enabled, daily_report_channels, retention_days, telegram_expert_access, light_model_connection_id,
+  daily_report_enabled, daily_report_channels, retention_days, telegram_expert_access, teams_expert_access, light_model_connection_id,
   light_model_id, budget_unit, budget_amount, budget_hard_stop, semantic_kb_search`;
 
 export async function getSettings(db: Db, accountId: string): Promise<SettingsRow | undefined> {
@@ -48,6 +49,7 @@ export type SettingsColumn =
   | 'daily_report_channels'
   | 'retention_days'
   | 'telegram_expert_access'
+  | 'teams_expert_access'
   | 'light_model_connection_id'
   | 'light_model_id'
   | 'budget_unit'
@@ -66,6 +68,7 @@ const ALLOWED = new Set<SettingsColumn>([
   'daily_report_channels',
   'retention_days',
   'telegram_expert_access',
+  'teams_expert_access',
   'light_model_connection_id',
   'light_model_id',
   'budget_unit',
@@ -154,12 +157,4 @@ export async function setPreference(
      on conflict (account_id, type, channel) do update set enabled = excluded.enabled, updated_at = now()`,
     [accountId, type, channel, enabled],
   );
-}
-
-export async function telegramLinked(db: Db, accountId: string): Promise<boolean> {
-  const rows = await db.query(
-    `select 1 from public.channel_link where account_id = $1 and channel = 'telegram' and status = 'active'`,
-    [accountId],
-  );
-  return rows.length > 0;
 }

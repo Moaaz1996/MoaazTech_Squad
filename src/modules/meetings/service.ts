@@ -809,7 +809,7 @@ export class MeetingService {
       source: { type: 'meeting', id: meeting.id },
       dedupeKey: `meeting:${meeting.id}:${template}`,
       // Meeting content stays in the app: an in-app notice only.
-      excludeChannels: ['email', 'telegram'],
+      excludeChannels: ['email', 'telegram', 'teams'],
     });
   }
 

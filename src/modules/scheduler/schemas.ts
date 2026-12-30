@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** API-063..067 bodies and queries (openapi.yaml ScheduledTask, CreateScheduledTaskRequest, TaskRun). */
 export const FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
-export const TASK_CHANNELS = ['in_app', 'email', 'telegram'] as const;
+export const TASK_CHANNELS = ['in_app', 'email', 'telegram', 'teams'] as const;
 
 export const MAX_TOPIC_CHARS = 300;
 

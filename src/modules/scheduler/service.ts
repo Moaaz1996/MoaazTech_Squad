@@ -1,5 +1,6 @@
 import { dueWhilePaused } from '@/lib/account-state';
 import { sha256Hex } from '@/lib/crypto/hash';
+import { canUseChannels } from '@/lib/channel-links';
 import type { Db } from '@/lib/db/types';
 import { sqlState } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
@@ -241,7 +242,7 @@ export class SchedulerService {
   }
 
   private async checkChannels(accountId: string, channels: repo.Channel[]): Promise<repo.Channel[]> {
-    if (channels.includes('telegram') && !(await repo.telegramLinked(this.deps.db, accountId))) {
+    if (!(await canUseChannels(this.deps.db, accountId, channels))) {
       throw new AppError('CHANNEL_NOT_LINKED');
     }
     // RULE-038: in-app is always on.
@@ -521,7 +522,7 @@ export class SchedulerService {
             link: '/scheduled-tasks',
             source: { type: 'task_run', id: run.id },
             dedupeKey: `task_run:${run.id}`,
-            channels: task.channels.filter((c) => c !== 'in_app') as ('email' | 'telegram')[],
+            channels: task.channels.filter((c) => c !== 'in_app') as ('email' | 'telegram' | 'teams')[],
           },
           tx,
         );

@@ -1,3 +1,4 @@
+import { canUseChannels } from '@/lib/channel-links';
 import type { Db } from '@/lib/db/types';
 import { toNumber } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
@@ -17,9 +18,10 @@ export interface Settings {
   reportLanguage: 'ar' | 'en';
   answerLanguage: 'auto' | 'ar' | 'en';
   timeZone: string;
-  dailyReport: { enabled: boolean; time: string; channels: ('in_app' | 'email' | 'telegram')[] };
+  dailyReport: { enabled: boolean; time: string; channels: ('in_app' | 'email' | 'telegram' | 'teams')[] };
   retentionDays: number;
   telegramExpertAccess: boolean;
+  teamsExpertAccess: boolean;
   lightModel: { connectionId: string; modelId: string } | null;
   budget: {
     unit: 'usd' | 'tokens';
@@ -46,6 +48,7 @@ export function toApi(row: repo.SettingsRow): Settings {
     },
     retentionDays: row.retention_days,
     telegramExpertAccess: row.telegram_expert_access,
+    teamsExpertAccess: row.teams_expert_access,
     lightModel:
       row.light_model_connection_id && row.light_model_id
         ? { connectionId: row.light_model_connection_id, modelId: row.light_model_id }
@@ -108,6 +111,7 @@ export class SettingsService {
     }
     if (patch.retentionDays !== undefined) values.retention_days = patch.retentionDays;
     if (patch.telegramExpertAccess !== undefined) values.telegram_expert_access = patch.telegramExpertAccess;
+    if (patch.teamsExpertAccess !== undefined) values.teams_expert_access = patch.teamsExpertAccess;
     if (patch.semanticKbSearch !== undefined) values.semantic_kb_search = patch.semanticKbSearch;
     if (patch.uiTheme !== undefined) values.ui_theme = patch.uiTheme;
     if (patch.lightModel !== undefined) {
@@ -138,7 +142,7 @@ export class SettingsService {
       else await repo.updateSettings(tx, accountId, withoutPersonal(values));
       // RULE-038: the daily report channels are the daily_report notification preferences (one truth).
       if (patch.dailyReport !== undefined) {
-        for (const channel of ['email', 'telegram'] as const) {
+        for (const channel of ['email', 'telegram', 'teams'] as const) {
           await repo.setPreference(
             tx,
             accountId,
@@ -181,20 +185,26 @@ export class SettingsService {
     const wanted = new Set(
       input.items.filter((i) => i.enabled && i.channel !== 'in_app').map((i) => `${i.type}:${i.channel}`),
     );
-    if ([...wanted].some((k) => k.endsWith(':telegram')) && !(await repo.telegramLinked(db, accountId))) {
+    if (
+      !(await canUseChannels(
+        db,
+        accountId,
+        [...wanted].map((k) => k.split(':')[1] as string),
+      ))
+    ) {
       throw new AppError('CHANNEL_NOT_LINKED');
     }
     await db.transaction(async (tx) => {
       for (const type of PREFERENCE_TYPES) {
         await repo.setPreference(tx, accountId, type, 'in_app', true);
-        for (const channel of ['email', 'telegram'] as const) {
+        for (const channel of ['email', 'telegram', 'teams'] as const) {
           await repo.setPreference(tx, accountId, type, channel, wanted.has(`${type}:${channel}`));
         }
       }
       await repo.updateSettings(tx, accountId, {
         daily_report_channels: [
           'in_app',
-          ...(['email', 'telegram'] as const).filter((c) => wanted.has(`daily_report:${c}`)),
+          ...(['email', 'telegram', 'teams'] as const).filter((c) => wanted.has(`daily_report:${c}`)),
         ],
       });
     });

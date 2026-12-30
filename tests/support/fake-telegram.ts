@@ -100,9 +100,9 @@ export interface SentTelegram {
 export class FakeTelegramTransport implements TelegramTransport {
   readonly sent: SentTelegram[] = [];
   readonly answered: { id: string; text?: string }[] = [];
-  readonly cleared: { chatId: string; messageId: number }[] = [];
+  readonly cleared: { chatId: string; messageId: string }[] = [];
   /** Messages edited (CR-009 knowledge card), in order. */
-  readonly edited: (SentTelegram & { messageId: number })[] = [];
+  readonly edited: (SentTelegram & { messageId: string })[] = [];
   private script: SendResult[] = [];
   private editScript: SendResult[] = [];
 
@@ -144,11 +144,11 @@ export class FakeTelegramTransport implements TelegramTransport {
     this.answered.push({ id, text });
   }
 
-  async clearButtons(chatId: string, messageId: number): Promise<void> {
+  async clearButtons(chatId: string, messageId: string): Promise<void> {
     this.cleared.push({ chatId, messageId });
   }
 
-  async edit(message: TelegramOutgoing & { messageId: number }): Promise<SendResult> {
+  async edit(message: TelegramOutgoing & { messageId: string }): Promise<SendResult> {
     const scripted = this.editScript.shift();
     if (scripted) return scripted;
     this.edited.push({

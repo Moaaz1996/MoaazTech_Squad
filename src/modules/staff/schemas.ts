@@ -85,12 +85,17 @@ export const platformSettingsPatchSchema = z
       .optional(),
     /** CR-031: the address on the landing page; null takes it away. */
     contactEmail: z.string().trim().max(254).pipe(z.email()).nullable().optional(),
+    /** CR-036 (RULE-173): Microsoft Teams open for customers. */
+    teamsChannel: z.boolean().optional(),
     reason: z.string().trim().min(1).max(500).optional(),
   })
-  .refine((patch) => patch.contactEmail !== undefined || needsReason(patch), { message: 'nothing to change' })
+  .refine(
+    (patch) => patch.contactEmail !== undefined || patch.teamsChannel !== undefined || needsReason(patch),
+    { message: 'nothing to change' },
+  )
   .refine((patch) => patch.reason !== undefined || !needsReason(patch), {
     path: ['reason'],
-    message: 'needed for everything but the contact address (RULE-117)',
+    message: 'needed for everything but the contact address and Teams (RULE-117)',
   });
 export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
 

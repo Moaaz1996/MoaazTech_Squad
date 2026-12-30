@@ -362,7 +362,7 @@ export interface ProposalRow {
   status: ProposalStatus;
   expires_at: Date;
   decided_at: Date | null;
-  decided_via: 'web' | 'telegram' | null;
+  decided_via: 'web' | 'telegram' | 'teams' | null;
   resulting_kb_item_id: string | null;
   created_at: Date;
 }
@@ -485,7 +485,7 @@ export async function decide(
     status: 'accepted' | 'rejected';
     now: Date;
     /** Where the owner decided (RULE-025: the first decision wins on any channel). */
-    via?: 'web' | 'telegram';
+    via?: 'web' | 'telegram' | 'teams';
     /** CR-009 (RULE-078): the answer to an in-chat question. */
     choice?: Choice | null;
   },

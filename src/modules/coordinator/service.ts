@@ -1,4 +1,5 @@
 import { dueWhilePaused } from '@/lib/account-state';
+import { canUseChannels } from '@/lib/channel-links';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
@@ -33,7 +34,7 @@ export interface ReminderApi {
   channels: repo.Channel[];
   status: repo.ReminderStatus;
   snoozedUntil: string | null;
-  createdVia: 'web' | 'telegram' | 'chat';
+  createdVia: 'web' | 'telegram' | 'teams' | 'chat';
 }
 
 export interface TaskApi {
@@ -280,7 +281,7 @@ export class CoordinatorService {
     const external = (requested ?? (await repo.reminderChannels(db, accountId))).filter(
       (c) => c !== 'in_app',
     );
-    if (external.includes('telegram') && !(await repo.telegramLinked(db, accountId))) {
+    if (!(await canUseChannels(db, accountId, external))) {
       throw new AppError('CHANNEL_NOT_LINKED');
     }
     // RULE-038: in-app is always on.
@@ -329,7 +330,7 @@ export class CoordinatorService {
   async createReminder(
     accountId: string,
     input: CreateReminderInput,
-    options: { createdVia?: 'telegram' } = {},
+    options: { createdVia?: 'telegram' | 'teams' } = {},
   ): Promise<ReminderApi> {
     const { db, clock } = this.deps;
     const dueAt = new Date(input.dueAt);
@@ -510,7 +511,7 @@ export class CoordinatorService {
         });
       return;
     }
-    const external = row.channels.filter((c): c is 'email' | 'telegram' => c !== 'in_app');
+    const external = row.channels.filter((c): c is 'email' | 'telegram' | 'teams' => c !== 'in_app');
     const base = {
       accountId,
       type: 'reminder' as const,
@@ -664,7 +665,7 @@ export class CoordinatorService {
 
   async createNote(
     accountId: string,
-    input: { body: string; createdVia: 'web' | 'voice' | 'telegram' | 'chat' },
+    input: { body: string; createdVia: 'web' | 'voice' | 'telegram' | 'teams' | 'chat' },
   ): Promise<NoteApi> {
     const row = await repo.insertNote(this.deps.db, {
       accountId,

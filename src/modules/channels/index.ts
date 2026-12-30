@@ -15,5 +15,11 @@ export {
   parseCallback,
   splitDisclaimer,
 } from './compose';
-export { linkIdSchema, telegramUpdateSchema, type TelegramUpdate } from './schemas';
-export type { TelegramButton, TelegramOutgoing, TelegramTransport } from './types';
+export { linkIdSchema, telegramChannelUpdate, telegramUpdateSchema, type TelegramUpdate } from './schemas';
+export type {
+  ChannelUpdate,
+  ChatChannel,
+  TelegramButton,
+  TelegramOutgoing,
+  TelegramTransport,
+} from './types';

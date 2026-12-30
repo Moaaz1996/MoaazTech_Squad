@@ -11,7 +11,7 @@ import { ProfileSettings } from '@/components/profile-settings';
 import { AuthenticatorSettings } from '@/components/authenticator-settings';
 import { ChangePasswordForm } from '@/components/change-password-form';
 import { SettingsForm } from '@/components/settings-form';
-import { TelegramSettings } from '@/components/telegram-settings';
+import { ChannelSettings } from '@/components/channel-settings';
 import { CARD, PageHeader, SectionTitle } from '@/components/ui/card';
 import { isLocale, toLocale } from '@/lib/i18n/config';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
@@ -29,12 +29,13 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   const t = await getTranslations('settings');
   const tp = await getTranslations('changePassword');
   const c = container();
-  const [me, settings, prefs, channels, links, mine, plan, backupCodes] = await Promise.all([
+  const [me, settings, prefs, channels, links, teamsOffered, mine, plan, backupCodes] = await Promise.all([
     profile(user),
     c.settings.get(user.accountId),
     c.settings.getPreferences(user.accountId),
     c.notifications.channelStatus(user.accountId),
     c.channels.list(user.accountId),
+    c.teams.available(),
     c.accounts.mine(user.userId, toLocale(locale)),
     user.role === 'owner' ? c.accounts.plan(toLocale(locale)) : null,
     c.auth.backupCodeStatus(user.userId),
@@ -79,14 +80,26 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         <NotificationPreferencesForm
           initial={prefs.items}
           telegramLinked={channels.telegramLinked}
+          teamsLinked={channels.teamsLinked}
+          teamsOffered={teamsOffered}
           emailVerified={channels.emailVerified}
         />
       ) : null}
-      <TelegramSettings
+      <ChannelSettings
+        channel="telegram"
         initialLinks={links}
         expertAccess={settings.telegramExpertAccess}
         configured={Boolean(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_BOT_USERNAME)}
       />
+      {/* CR-036 (US-171, RULE-173): shown once the platform owner opened Teams. */}
+      {teamsOffered ? (
+        <ChannelSettings
+          channel="teams"
+          initialLinks={links}
+          expertAccess={settings.teamsExpertAccess}
+          configured
+        />
+      ) : null}
     </>
   );
 }

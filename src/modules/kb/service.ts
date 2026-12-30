@@ -83,7 +83,7 @@ export interface Proposal {
   choice: repo.Choice | null;
   expiresAt: string;
   decidedAt: string | null;
-  decidedVia: 'web' | 'telegram' | null;
+  decidedVia: 'web' | 'telegram' | 'teams' | null;
 }
 
 /** API KnowledgeQuestion (CR-009, RULE-078): one line of the card under an agent reply. */
@@ -947,7 +947,7 @@ export class KbService {
     accountId: string,
     id: string,
     choice: repo.Choice,
-    via: 'web' | 'telegram' = 'web',
+    via: 'web' | 'telegram' | 'teams' = 'web',
     editedText?: string,
   ): Promise<Proposal> {
     const { db, clock } = this.deps;
@@ -1086,7 +1086,7 @@ export class KbService {
     accountId: string,
     id: string,
     input: ProposalDecisionInput,
-    via: 'web' | 'telegram' = 'web',
+    via: 'web' | 'telegram' | 'teams' = 'web',
   ): Promise<Proposal> {
     const { db, clock } = this.deps;
     const now = clock.now();
@@ -1179,7 +1179,7 @@ export class KbService {
   async bulkDecide(
     accountId: string,
     input: BulkDecisionInput,
-    via: 'web' | 'telegram' = 'web',
+    via: 'web' | 'telegram' | 'teams' = 'web',
   ): Promise<{ decided: string[]; alreadyDecided: string[]; needsResolution: string[] }> {
     const { db, clock } = this.deps;
     await repo.expireProposals(db, accountId, clock.now());

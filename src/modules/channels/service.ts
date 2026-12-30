@@ -27,6 +27,7 @@ import type { SchedulerService } from '@/modules/scheduler';
 import { parseCommand, type QuickCommand } from './commands';
 import {
   callbackData,
+  channelMessage,
   channelText,
   charLength,
   CHANNEL_TEXT_LIMIT,
@@ -39,13 +40,20 @@ import {
   placeName,
   splitDisclaimer,
   SUMMARY_MAX_CHARS,
-  text,
+  TEAMS_TEXT_LIMIT,
+  teamsText,
+  type BotKey,
   type Callback,
   type Lang,
 } from './compose';
 import * as repo from './repo';
-import type { TelegramUpdate } from './schemas';
-import type { TelegramButton, TelegramOutgoing, TelegramTransport } from './types';
+import type {
+  ChannelUpdate,
+  ChatChannel,
+  TelegramButton,
+  TelegramOutgoing,
+  TelegramTransport,
+} from './types';
 
 /**
  * Telegram channel (US-041, US-043, US-045; ADR-012, ADR-015).
@@ -62,19 +70,24 @@ import type { TelegramButton, TelegramOutgoing, TelegramTransport } from './type
  *   (first decision wins, RULE-025) and the message is edited to show the result.
  * - FR-175 (RULE-105): for a person with more than one place every message names the place and has "Switch place";
  *   the button moves the link to another place of the same login, checked by the database on every press.
+ * - CR-036 (RULE-173, ADR-050): the same service, made a second time, is the Microsoft Teams channel. Its own words are in
+ *   `teamsBot`; it works while the platform owner's switch is on.
  * - RULE-045: long answers become a summary of at most 1,000 characters (light model, RULE-053) with the
  *   disclaimer and links. RULE-061 / ADR-012: Telegram data is only used to answer the owner; nothing is used to
  *   train or develop AI models (no training features exist, and AI calls go to the owner's providers only).
  */
 export interface ChannelDeps {
+  /** CR-036: one service for each channel, with the same rules. */
+  channel: ChatChannel;
   db: Db;
   /** Login-level connection: Telegram ingress before the account is known (update ids, codes, links; C1). */
   globalDb: GlobalDb;
   clock: Clock;
   keyring: Keyring;
   jobs: JobQueue;
-  /** Null when TELEGRAM_BOT_TOKEN is not set (linking answers 503). */
+  /** Null when the channel is not set up on the server (linking answers 503). */
   transport: TelegramTransport | null;
+  /** The bot's name (Telegram) or the app id (Teams), for the link that opens the chat. */
   botUsername?: string;
   /** Public base URL for links into the app. */
   appUrl?: string;
@@ -102,10 +115,12 @@ export interface ChannelDeps {
 
 export interface ChannelLinkApi {
   id: string;
-  channel: 'telegram';
+  channel: ChatChannel;
   displayName: string | null;
   status: 'active' | 'unlinked';
   linkedAt: string;
+  /** EC-352: the channel refuses our messages, for example because the company removed the app. */
+  blocked: boolean;
 }
 
 /** RULE-042: linking codes are valid 10 minutes. */
@@ -114,6 +129,9 @@ export const LINK_CODE_TTL_MS = 10 * 60_000;
 export const ACTION_TTL_MS = 60 * 60_000;
 /** RULE-148: quick commands that an account without a Coordinator cannot use. */
 const NEEDS_COORDINATOR: ReadonlySet<QuickCommand['kind']> = new Set(['remind', 'note', 'task', 'today']);
+/** EC-355: a message of Teams that arrives later than this is not answered any more. */
+const TOO_OLD_MS = 10 * 60_000;
+const LINK_CODE = /^[A-Z0-9]{8}$/u;
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 /** Replies to wrong codes per Telegram user and hour (brute-force and spam guard). */
 const WRONG_CODE_REPLIES = { limit: 3, windowSeconds: 3600 };
@@ -129,15 +147,41 @@ function linkToApi(row: repo.LinkRow): ChannelLinkApi {
     displayName: row.display_name,
     status: row.status,
     linkedAt: new Date(row.linked_at).toISOString(),
+    blocked: row.blocked_at !== null,
   };
-}
-
-function telegramLang(code: string | undefined): Lang {
-  return code?.toLowerCase().startsWith('ar') ? 'ar' : 'en';
 }
 
 export class ChannelService {
   constructor(private readonly deps: ChannelDeps) {}
+
+  /** A text of the bot; Teams has own words where Telegram is named. */
+  private t(lang: Lang, key: BotKey, params: Record<string, string | number> = {}): string {
+    return channelMessage(this.deps.channel, lang, key, params);
+  }
+
+  /** RULE-045: the longest text that is sent whole. */
+  private get limit(): number {
+    return this.deps.channel === 'teams' ? TEAMS_TEXT_LIMIT : CHANNEL_TEXT_LIMIT;
+  }
+
+  /** Prefix of the rate limit keys and of a sent message's id. */
+  private get bucket(): 'tg' | 'teams' {
+    return this.deps.channel === 'teams' ? 'teams' : 'tg';
+  }
+
+  private event(name: string): string {
+    return `${this.deps.channel}.${name}`;
+  }
+
+  /** RULE-173: Teams works once the platform owner opened it; Telegram whenever the bot is set up. */
+  private async open(db: Db | GlobalDb = this.deps.globalDb): Promise<boolean> {
+    return this.deps.channel !== 'teams' || (await repo.teamsOpen(db));
+  }
+
+  /** Whether customers can link this channel now. */
+  async available(): Promise<boolean> {
+    return this.deps.transport !== null && Boolean(this.deps.botUsername) && (await this.open());
+  }
 
   private link(lang: Lang, path: string): string {
     const base = (this.deps.appUrl ?? '').replace(/\/+$/, '');
@@ -145,11 +189,11 @@ export class ChannelService {
   }
 
   private userHash(userId: string): string {
-    return sha256Hex(`${this.deps.hashSalt}|telegram-user|${userId}`);
+    return sha256Hex(`${this.deps.hashSalt}|${this.deps.channel}-user|${userId}`);
   }
 
   private codeHash(code: string): string {
-    return sha256Hex(`${this.deps.hashSalt}|telegram-link-code|${code.toUpperCase()}`);
+    return sha256Hex(`${this.deps.hashSalt}|${this.deps.channel}-link-code|${code.toUpperCase()}`);
   }
 
   // --- Links (API-097..099) --------------------------------------------------------------------------------
@@ -163,19 +207,22 @@ export class ChannelService {
    * the re-authentication first (CR-007 D-2, TD-058).
    */
   async createLinkCode(accountId: string): Promise<{ code: string; deepLink: string; expiresAt: string }> {
-    const { db, clock, botUsername, transport } = this.deps;
-    if (!transport || !botUsername) {
-      throw new AppError('SERVICE_UNAVAILABLE', { detail: 'Telegram is not configured.' });
+    const { db, clock, botUsername, transport, channel } = this.deps;
+    if (!transport || !botUsername || !(await this.open())) {
+      throw new AppError('SERVICE_UNAVAILABLE', { detail: 'This channel is not set up.' });
     }
     const now = clock.now();
     const code = Array.from({ length: 8 }, () => CODE_ALPHABET[randomInt(CODE_ALPHABET.length)]).join('');
     const expiresAt = new Date(now.getTime() + LINK_CODE_TTL_MS);
     await db.transaction((tx) =>
-      repo.replaceCode(tx, { accountId, codeHash: this.codeHash(code), expiresAt, now }),
+      repo.replaceCode(tx, { accountId, channel, codeHash: this.codeHash(code), expiresAt, now }),
     );
     return {
       code,
-      deepLink: `https://t.me/${encodeURIComponent(botUsername)}?start=${code}`,
+      deepLink:
+        channel === 'teams'
+          ? `https://teams.microsoft.com/l/chat/0/0?users=28:${encodeURIComponent(botUsername)}`
+          : `https://t.me/${encodeURIComponent(botUsername)}?start=${code}`,
       expiresAt: expiresAt.toISOString(),
     };
   }
@@ -191,7 +238,7 @@ export class ChannelService {
         accountId,
         linkId,
       ]);
-      await this.deps.activity(tx, accountId, 'channel_unlinked', { channel: 'telegram' });
+      await this.deps.activity(tx, accountId, 'channel_unlinked', { channel: row.channel });
     });
   }
 
@@ -211,36 +258,44 @@ export class ChannelService {
    * Called after the secret token was verified. Duplicates (same update_id) are ignored. Group chats and bots
    * are ignored. Linking and unlinked senders are answered after the response; linked messages are queued.
    */
-  async receive(update: TelegramUpdate): Promise<void> {
-    const { db, globalDb, clock, jobs } = this.deps;
+  async receive(update: ChannelUpdate): Promise<void> {
+    const { db, globalDb, clock, jobs, channel } = this.deps;
     const now = clock.now();
-    if (!(await repo.recordEvent(globalDb, String(update.update_id), now))) return;
-    const callback = update.callback_query;
-    const message = callback ? callback.message : update.message;
-    const from = callback ? callback.from : update.message?.from;
-    if (!from || from.is_bot) return;
-    if (message && message.chat.type !== 'private') return;
-    const userId = String(from.id);
-    const chatId = String(message?.chat.id ?? from.id);
-    const lang = telegramLang(from.language_code);
-    const textIn = callback ? null : (update.message?.text ?? null);
+    if (!(await this.open())) return;
+    if (!(await repo.recordEvent(globalDb, channel, update.eventId, now))) return;
+    const { sender, button } = update;
+    const { userId, chatId, lang } = sender;
+    const textIn = button ? null : update.text;
+    if (update.notice) {
+      const { notice } = update;
+      if (notice === 'welcome') this.reply(chatId, teamsText(lang, 'welcome'), lang);
+      else if (await repo.claimGenericReply(globalDb, channel, this.userHash(chatId), now))
+        this.reply(chatId, `${teamsText('en', 'privateOnly')}\n${teamsText('ar', 'privateOnly')}`, 'en');
+      return;
+    }
 
     const start = textIn ? parseCommand(textIn) : null;
     if (start?.kind === 'start' && start.code) {
-      await this.linkWithCode(start.code, { userId, chatId, lang, from });
+      await this.linkWithCode(start.code, sender);
       return;
     }
 
-    const pressed = callback ? parseCallback(callback.data ?? null) : null;
-    if (callback && pressed?.kind === 'sw') {
-      await this.onSwitch(pressed, callback.id, { userId, chatId, lang, from });
+    const pressed = button ? parseCallback(button.data) : null;
+    if (button && pressed?.kind === 'sw') {
+      await this.onSwitch(pressed, button.callbackId, sender);
       return;
     }
+    // Teams has no button that brings the code: the person sends the code alone.
+    const bare = channel === 'teams' && textIn && LINK_CODE.test(textIn.trim()) ? textIn.trim() : null;
 
     const link = await repo.linkByExternal(globalDb, userId);
+    if (bare && (!link || (await this.claim(bare, sender)))) {
+      if (!link) await this.linkWithCode(bare, sender);
+      return;
+    }
     if (!link) {
       // RULE-042 / EC-009: one generic reply per 24 hours, no processing, no owner data.
-      if (callback) return;
+      if (button) return;
       if (await repo.linkedAccountDeactivated(globalDb, userId)) {
         const places = await repo.channelPlaces(globalDb, userId);
         this.reply(
@@ -251,36 +306,41 @@ export class ChannelService {
         );
         return;
       }
-      if (await repo.claimGenericReply(globalDb, this.userHash(userId), now)) {
+      if (await repo.claimGenericReply(globalDb, channel, this.userHash(userId), now)) {
         // EC-185: who left the team this chat was linked to can go on in the own places.
         const places = await repo.channelPlaces(globalDb, userId);
         if (places.length > 0) {
-          this.reply(chatId, text(lang, 'placeGone'), lang, this.placeButtons(lang, places));
+          this.reply(chatId, this.t(lang, 'placeGone'), lang, this.placeButtons(lang, places));
           return;
         }
-        this.reply(chatId, `${text('en', 'privateAssistant')}\n${text('ar', 'privateAssistant')}`, 'en');
+        this.reply(chatId, `${this.t('en', 'privateAssistant')}\n${this.t('ar', 'privateAssistant')}`, 'en');
       }
       return;
     }
-    if (callback?.data === undefined && callback) return;
-    if (!callback && textIn === null) return; // stickers, photos, voice: text only in v1 (ADR-012)
+    if (button && button.data === null) return;
+    if (!button && textIn === null) return; // stickers, photos, voice: text only in v1 (ADR-012)
+    if (update.sentAt && now.getTime() - update.sentAt.getTime() > TOO_OLD_MS) {
+      this.reply(chatId, teamsText(lang, 'tooOld'), lang); // EC-355
+      return;
+    }
     // US-119: the linked member's account context for everything that lands in the account.
     const context = { accountId: link.account_id, userId: link.user_id, actor: 'channel' as const };
     const jobId = await withAccountContext(context, async () => {
       const inboundId = await repo.insertInbound(db, {
         accountId: link.account_id,
         linkId: link.link_id,
-        kind: callback ? 'callback' : 'message',
+        kind: button ? 'callback' : 'message',
         text: textIn,
-        callbackId: callback?.id ?? null,
-        callbackData: callback?.data ?? null,
-        messageId: message?.message_id ?? null,
+        callbackId: button?.callbackId ?? null,
+        callbackData: button?.data ?? null,
+        messageRef: update.messageRef,
         now,
       });
       return jobs.enqueue(db, {
         accountId: link.account_id,
+        // The kinds keep the name of the first channel; the payload says which one it is.
         kind: 'telegram.inbound',
-        payload: { inboundId },
+        payload: { inboundId, channel },
         maxAttempts: 2,
       });
     });
@@ -293,7 +353,7 @@ export class ChannelService {
     if (!transport) return;
     this.deps.schedule(async () => {
       const result = await transport.send({ chatId, text: body, language: lang, buttons });
-      if (result.status !== 'ok') logger.warn({ event: 'telegram.reply_failed', code: result.code });
+      if (result.status !== 'ok') logger.warn({ event: this.event('reply_failed'), code: result.code });
     });
   }
 
@@ -313,10 +373,10 @@ export class ChannelService {
     const lang = message.language;
     return {
       ...message,
-      text: `${text(lang, 'place', { name: placeName(lang, here) })}\n\n${message.text}`,
+      text: `${this.t(lang, 'place', { name: placeName(lang, here) })}\n\n${message.text}`,
       buttons: [
         ...(message.buttons ?? []),
-        [{ text: text(lang, 'switchPlace'), data: callbackData('sw', accountId, 'ask') }],
+        [{ text: this.t(lang, 'switchPlace'), data: callbackData('sw', accountId, 'ask') }],
       ],
     };
   }
@@ -326,18 +386,24 @@ export class ChannelService {
    * closed. The places come from the database for the login that linked this Telegram account; the id in the button is
    * only a choice between them.
    */
-  private async onSwitch(data: Callback, callbackId: string, who: Sender): Promise<void> {
+  private async onSwitch(data: Callback, callbackId: string | null, who: Sender): Promise<void> {
     const { globalDb, clock, transport } = this.deps;
-    this.deps.schedule(async () => {
-      await transport?.answerCallback(callbackId).catch(() => undefined);
-    });
+    if (callbackId)
+      this.deps.schedule(async () => {
+        await transport?.answerCallback(callbackId).catch(() => undefined);
+      });
     const places = await repo.channelPlaces(globalDb, who.userId);
     if (places.length === 0) return; // unlinked or a stranger: nothing (US-041)
     const now = places.find((p) => p.is_current);
     const others = places.filter((p) => !p.is_current);
-    const allowed = await consumeToken(globalDb, `tg:switch:${this.userHash(who.userId)}`, SWITCHES, clock);
+    const allowed = await consumeToken(
+      globalDb,
+      `${this.bucket}:switch:${this.userHash(who.userId)}`,
+      SWITCHES,
+      clock,
+    );
     if (!allowed.allowed) {
-      this.reply(who.chatId, text(who.lang, 'tooManySwitches'), who.lang);
+      this.reply(who.chatId, this.t(who.lang, 'tooManySwitches'), who.lang);
       return;
     }
     const { lang } = who;
@@ -349,15 +415,15 @@ export class ChannelService {
           : undefined;
     if (!target) {
       if (others.length === 0 && now) {
-        this.reply(who.chatId, text(lang, 'onlyPlace', { name: placeName(lang, now) }), lang);
+        this.reply(who.chatId, this.t(lang, 'onlyPlace', { name: placeName(lang, now) }), lang);
         return;
       }
-      const ask = text(lang, data.choice === 'go' ? 'placeUnavailable' : 'choosePlace');
+      const ask = this.t(lang, data.choice === 'go' ? 'placeUnavailable' : 'choosePlace');
       this.reply(who.chatId, ask, lang, this.placeButtons(lang, others));
       return;
     }
     if (target.is_current) {
-      this.reply(who.chatId, text(lang, 'alreadyInPlace', { name: placeName(lang, target) }), lang);
+      this.reply(who.chatId, this.t(lang, 'alreadyInPlace', { name: placeName(lang, target) }), lang);
       return;
     }
     try {
@@ -366,20 +432,20 @@ export class ChannelService {
         () => this.moveTo(target, who),
       );
     } catch (error) {
-      logger.error({ event: 'telegram.switch_failed', errorType: (error as Error).name });
-      this.reply(who.chatId, text(lang, 'failed'), lang);
+      logger.error({ event: this.event('switch_failed'), errorType: (error as Error).name });
+      this.reply(who.chatId, this.t(lang, 'failed'), lang);
     }
   }
 
   private async moveTo(target: repo.Place, who: Sender): Promise<void> {
     const { db, clock } = this.deps;
     const accountId = target.account_id;
-    const lang = (await repo.settings(db, accountId))?.uiLanguage ?? who.lang;
+    const lang = (await repo.settings(db, accountId, this.deps.channel))?.uiLanguage ?? who.lang;
     const name = placeName(lang, target);
     const reason = await this.closedReason(lang);
     if (reason) {
       const places = (await repo.myPlaces(db)).filter((p) => p.account_id !== accountId);
-      const body = text(lang, 'placeClosed', { name, reason });
+      const body = this.t(lang, 'placeClosed', { name, reason });
       this.reply(who.chatId, body, lang, this.placeButtons(lang, places));
       return;
     }
@@ -389,11 +455,11 @@ export class ChannelService {
     });
     const { text: body, buttons } = await this.withPlace<TelegramOutgoing>(accountId, {
       chatId: who.chatId,
-      text: text(lang, 'switched', { name }),
+      text: this.t(lang, 'switched', { name }),
       language: lang,
     });
     this.reply(who.chatId, body, lang, buttons);
-    logger.info({ event: 'telegram.switched', accountId });
+    logger.info({ event: this.event('switched'), accountId });
   }
 
   /**
@@ -402,11 +468,12 @@ export class ChannelService {
    */
   private async openLink(tx: Db, accountId: string, who: Sender, reopen: boolean): Promise<void> {
     const now = this.deps.clock.now();
-    for (const id of await repo.endLinks(tx, accountId, null, now)) await this.dropSecret(tx, accountId, id);
-    const display = who.from.username ? `@${who.from.username}` : (who.from.first_name ?? null);
-    const displayName = display ? display.slice(0, 100) : null;
+    for (const id of await repo.endLinks(tx, accountId, this.deps.channel, now))
+      await this.dropSecret(tx, accountId, id);
+    const { displayName } = who;
     const values = {
       accountId,
+      channel: this.deps.channel,
       externalUserId: who.userId,
       chatSecretId: await storeSecret(tx, this.deps.keyring, accountId, who.chatId),
       displayName,
@@ -414,7 +481,7 @@ export class ChannelService {
     };
     const known = reopen ? await repo.reopenLink(tx, values) : undefined;
     const row = known ?? (await repo.insertLink(tx, values));
-    await this.deps.activity(tx, accountId, 'channel_linked', { channel: 'telegram' });
+    await this.deps.activity(tx, accountId, 'channel_linked', { channel: this.deps.channel });
     if (known) return;
     // RULE-042 (CR-007 D-2, TD-058, SEC-006): a security alert, in-app and always by e-mail whatever the
     // notification choices (like the lockout alert, RULE-066). Same transaction: no link without its alert.
@@ -422,53 +489,58 @@ export class ChannelService {
       {
         accountId,
         type: 'system_alert',
-        template: 'telegramLinked',
+        template: this.deps.channel === 'teams' ? 'teamsLinked' : 'telegramLinked',
         params: { account: displayName ?? `#${who.userId.slice(-4)}` },
         link: '/settings',
         source: { type: 'channel_link', id: row.id },
-        dedupeKey: `telegram_linked:${row.id}`,
+        dedupeKey: `${this.deps.channel}_linked:${row.id}`,
         forceChannels: ['email'],
       },
       tx,
     );
   }
 
-  private async linkWithCode(code: string, who: Sender): Promise<void> {
+  /** Links the chat with a valid code and confirms it; false for a code that is wrong, used or too old. */
+  private async claim(code: string, who: Sender): Promise<boolean> {
     const { db, globalDb, clock } = this.deps;
     const now = clock.now();
     // US-119: the code is found before any account is known (login-level look-up, ids only); the member who
-    // created it is linked in that member's account context. Links of this Telegram user in other accounts end.
-    const claimed = /^[A-Z0-9]{8}$/u.test(code)
+    // created it is linked in that member's account context. Links of this person in other accounts end.
+    const claimed = LINK_CODE.test(code)
       ? await globalDb.transaction(async (tx) => {
           const owner = await repo.claimCode(tx, this.codeHash(code), now);
           if (owner) await repo.endExternalLinks(tx, who.userId, owner.accountId, now);
           return owner;
         })
       : null;
-    if (claimed) {
-      const { accountId } = claimed;
-      await withAccountContext({ accountId, userId: claimed.userId, actor: 'channel' }, async () => {
-        await db.transaction((tx) => this.openLink(tx, accountId, who, false));
-        const settings = await repo.settings(db, accountId);
-        const lang = settings?.uiLanguage ?? who.lang;
-        const { text: body, buttons } = await this.withPlace<TelegramOutgoing>(accountId, {
-          chatId: who.chatId,
-          text: text(lang, 'linked'),
-          language: lang,
-        });
-        this.reply(who.chatId, body, lang, buttons);
+    if (!claimed) return false;
+    const { accountId } = claimed;
+    await withAccountContext({ accountId, userId: claimed.userId, actor: 'channel' }, async () => {
+      await db.transaction((tx) => this.openLink(tx, accountId, who, false));
+      const settings = await repo.settings(db, accountId, this.deps.channel);
+      const lang = settings?.uiLanguage ?? who.lang;
+      const { text: body, buttons } = await this.withPlace<TelegramOutgoing>(accountId, {
+        chatId: who.chatId,
+        text: this.t(lang, 'linked'),
+        language: lang,
       });
-      logger.info({ event: 'telegram.linked', accountId });
-      return;
-    }
+      this.reply(who.chatId, body, lang, buttons);
+    });
+    logger.info({ event: this.event('linked'), accountId });
+    return true;
+  }
+
+  private async linkWithCode(code: string, who: Sender): Promise<void> {
+    const { globalDb, clock } = this.deps;
+    if (await this.claim(code, who)) return;
     // EC-057: expired or used code. Replies are limited per sender so codes cannot be probed quickly.
     const allowed = await consumeToken(
       globalDb,
-      `tg:code:${this.userHash(who.userId)}`,
+      `${this.bucket}:code:${this.userHash(who.userId)}`,
       WRONG_CODE_REPLIES,
       clock,
     );
-    if (allowed.allowed) this.reply(who.chatId, text(who.lang, 'codeInvalid'), who.lang);
+    if (allowed.allowed) this.reply(who.chatId, this.t(who.lang, 'codeInvalid'), who.lang);
   }
 
   // --- Inbound processing (job `telegram.inbound`) ---------------------------------------------------------
@@ -481,14 +553,15 @@ export class ChannelService {
     const { db } = this.deps;
     const [row] = await db.query<repo.InboundRow>(
       `delete from ops.channel_inbound where account_id = $1 and id = $2
-       returning id, account_id, link_id, kind, text, callback_id, callback_data, telegram_message_id`,
+       returning id, account_id, link_id, kind, text, callback_id, callback_data,
+         coalesce(message_ref, telegram_message_id::text) as message_ref`,
       [accountId, inboundId],
     );
     if (!row) return;
     const link = await repo.findLink(db, accountId, row.link_id);
     if (!link || link.status !== 'active') return; // unlinked meanwhile: not processed (US-041)
     const chatId = await this.chatId(link);
-    const settings = await repo.settings(db, accountId);
+    const settings = await repo.settings(db, accountId, this.deps.channel);
     if (!chatId || !settings) return;
     const ctx: Ctx = { accountId, link, chatId, settings, lang: settings.uiLanguage };
     try {
@@ -502,11 +575,11 @@ export class ChannelService {
       if (row.kind === 'callback') await this.onCallback(ctx, row);
       else await this.onMessage(ctx, row.text ?? '');
     } catch (error) {
-      logger.error({ event: 'telegram.inbound_failed', errorType: (error as Error).name });
+      logger.error({ event: this.event('inbound_failed'), errorType: (error as Error).name });
       if (row.kind === 'callback' && row.callback_id) {
         await this.deps.transport?.answerCallback(row.callback_id).catch(() => undefined);
       }
-      await this.say(ctx, text(ctx.lang, 'failed'));
+      await this.say(ctx, this.t(ctx.lang, 'failed'));
     }
   }
 
@@ -522,13 +595,21 @@ export class ChannelService {
     }
   }
 
+  /** Every message to a linked chat. EC-352: a link remembers that the channel refuses our messages, until one gets through. */
+  private async deliver(link: repo.LinkRow, message: TelegramOutgoing): Promise<SendResult> {
+    const { transport, db, clock } = this.deps;
+    if (!transport || !(await this.open(db))) return { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
+    const result = await transport.send(await this.withPlace(link.account_id, message));
+    const blocked = result.status === 'permanent' && result.code === 'CHANNEL_BLOCKED';
+    if (blocked || (result.status === 'ok' && link.blocked_at))
+      await repo.setBlocked(db, link.account_id, link.id, blocked ? clock.now() : null);
+    return result;
+  }
+
   private async say(ctx: Ctx, body: string, buttons?: TelegramButton[][]): Promise<SendResult> {
-    const transport = this.deps.transport;
-    if (!transport) return { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
-    const result = await transport.send(
-      await this.withPlace(ctx.accountId, { chatId: ctx.chatId, text: body, language: ctx.lang, buttons }),
-    );
-    if (result.status !== 'ok') logger.warn({ event: 'telegram.send_failed', code: result.code });
+    const { chatId, lang: language } = ctx;
+    const result = await this.deliver(ctx.link, { chatId, text: body, language, buttons });
+    if (result.status !== 'ok') logger.warn({ event: this.event('send_failed'), code: result.code });
     return result;
   }
 
@@ -551,17 +632,17 @@ export class ChannelService {
     const { coordinator, reports } = this.deps;
     const { accountId, lang } = ctx;
     if (NEEDS_COORDINATOR.has(command.kind) && !(await this.deps.hasCoordinator(accountId))) {
-      await this.say(ctx, text(lang, 'noCoordinator')); // EC-287
+      await this.say(ctx, this.t(lang, 'noCoordinator')); // EC-287
       return;
     }
     switch (command.kind) {
       case 'start':
-        await this.say(ctx, text(lang, 'alreadyLinked'));
+        await this.say(ctx, this.t(lang, 'alreadyLinked'));
         return;
       case 'help':
         await this.say(
           ctx,
-          text(lang, (await this.deps.hasCoordinator(accountId)) ? 'help' : 'helpWithoutCoordinator'),
+          this.t(lang, (await this.deps.hasCoordinator(accountId)) ? 'help' : 'helpWithoutCoordinator'),
         );
         return;
       case 'remind':
@@ -571,9 +652,9 @@ export class ChannelService {
         // TC-103: the note is in the web app's Notes.
         await coordinator.createNote(accountId, {
           body: command.body.slice(0, 20_000),
-          createdVia: 'telegram',
+          createdVia: this.deps.channel,
         });
-        await this.say(ctx, text(lang, 'noteSaved'));
+        await this.say(ctx, this.t(lang, 'noteSaved'));
         return;
       case 'task': {
         const task = await coordinator.createTask(accountId, {
@@ -581,7 +662,7 @@ export class ChannelService {
           priority: 'medium',
           status: 'todo',
         });
-        await this.say(ctx, text(lang, 'taskSaved', { title: task.title }));
+        await this.say(ctx, this.t(lang, 'taskSaved', { title: task.title }));
         return;
       }
       case 'today':
@@ -590,11 +671,11 @@ export class ChannelService {
       case 'report':
         // TC-142: today's report is delivered in Telegram whatever the daily-report channels are.
         try {
-          await reports.sendNow(accountId, { channel: 'telegram' });
-          await this.say(ctx, text(lang, 'reportQueued'));
+          await reports.sendNow(accountId, { channel: this.deps.channel });
+          await this.say(ctx, this.t(lang, 'reportQueued'));
         } catch (error) {
           if (error instanceof AppError && error.code === 'CONFLICT')
-            await this.say(ctx, text(lang, 'reportBusy'));
+            await this.say(ctx, this.t(lang, 'reportBusy'));
           else throw error;
         }
         return;
@@ -616,19 +697,19 @@ export class ChannelService {
       parsed = await coordinator.parse(accountId, input, lang);
     } catch (error) {
       if (error instanceof AppError && error.code === 'NO_AI_CONNECTION') {
-        await this.say(ctx, text(lang, 'reminderUnreadable'));
+        await this.say(ctx, this.t(lang, 'reminderUnreadable'));
         return;
       }
       throw error;
     }
     if (!parsed.dueAt) {
-      await this.say(ctx, text(lang, 'reminderUnreadable'));
+      await this.say(ctx, this.t(lang, 'reminderUnreadable'));
       return;
     }
     const now = clock.now();
     if (!parsed.ambiguous) {
       if (parsed.inPast) {
-        await this.say(ctx, text(lang, 'reminderInPast'));
+        await this.say(ctx, this.t(lang, 'reminderInPast'));
         return;
       }
       await this.saveReminder(ctx, parsed.text, parsed.dueAt);
@@ -639,7 +720,7 @@ export class ChannelService {
       .filter((at, i, all) => all.indexOf(at) === i)
       .slice(0, 3);
     if (options.length === 0) {
-      await this.say(ctx, text(lang, 'reminderInPast'));
+      await this.say(ctx, this.t(lang, 'reminderInPast'));
       return;
     }
     const actionId = await repo.insertAction(db, {
@@ -656,8 +737,8 @@ export class ChannelService {
         data: callbackData('ca', actionId, String(i)),
       },
     ]);
-    buttons.push([{ text: text(lang, 'cancel'), data: callbackData('ca', actionId, 'x') }]);
-    await this.say(ctx, text(lang, 'reminderAmbiguous', { text: parsed.text }), buttons);
+    buttons.push([{ text: this.t(lang, 'cancel'), data: callbackData('ca', actionId, 'x') }]);
+    await this.say(ctx, this.t(lang, 'reminderAmbiguous', { text: parsed.text }), buttons);
   }
 
   private async saveReminder(ctx: Ctx, reminderText: string, dueAt: string): Promise<void> {
@@ -666,13 +747,13 @@ export class ChannelService {
       const saved = await coordinator.createReminder(
         ctx.accountId,
         { text: clipText(reminderText, 500), dueAt },
-        { createdVia: 'telegram' },
+        { createdVia: this.deps.channel },
       );
       const when = describeInstant(new Date(saved.dueAt), clock.now(), ctx.settings.timeZone, ctx.lang);
-      await this.say(ctx, text(ctx.lang, 'reminderSaved', { text: saved.text, when }));
+      await this.say(ctx, this.t(ctx.lang, 'reminderSaved', { text: saved.text, when }));
     } catch (error) {
       if (error instanceof AppError && error.code === 'REMINDER_IN_PAST') {
-        await this.say(ctx, text(ctx.lang, 'reminderInPast'));
+        await this.say(ctx, this.t(ctx.lang, 'reminderInPast'));
         return;
       }
       throw error;
@@ -683,13 +764,13 @@ export class ChannelService {
     const agenda = await this.deps.coordinator.today(ctx.accountId);
     const lines = agenda.items.map((item) => {
       const time = item.at ? hhmm(new Date(item.at), agenda.timeZone) : '';
-      const overdue = item.overdue ? ` (${text(ctx.lang, 'overdue')})` : '';
+      const overdue = item.overdue ? ` (${this.t(ctx.lang, 'overdue')})` : '';
       return `- ${time ? `${time} ` : ''}${item.title}${overdue}`;
     });
-    const header = `**${text(ctx.lang, 'todayTitle', { date: agenda.date })}**`;
+    const header = `**${this.t(ctx.lang, 'todayTitle', { date: agenda.date })}**`;
     await this.say(
       ctx,
-      [header, lines.length ? lines.join('\n') : text(ctx.lang, 'todayEmpty')].join('\n\n'),
+      [header, lines.length ? lines.join('\n') : this.t(ctx.lang, 'todayEmpty')].join('\n\n'),
     );
   }
 
@@ -702,20 +783,20 @@ export class ChannelService {
     const { kb, db } = this.deps;
     const { accountId, lang } = ctx;
     const reportId = await repo.latestReportWithProposals(db, accountId);
-    if (!reportId) return text(lang, 'noReport');
+    if (!reportId) return this.t(lang, 'noReport');
     const proposals = await kb.reportProposals(accountId, reportId);
     const reportLink = this.link(lang, `/reports/${reportId}`);
     if (numbers === 'all') {
       const out = await kb.bulkDecide(
         accountId,
         { decision: decision === 'accept' ? 'accept_all' : 'reject_all', dailyReportId: reportId },
-        'telegram',
+        this.deps.channel,
       );
       const numberOf = (id: string) => proposals.find((p) => p.id === id)?.number ?? '?';
       const lines: string[] = [];
       if (out.decided.length > 0) {
         lines.push(
-          text(lang, decision === 'accept' ? 'accepted' : 'rejected', {
+          this.t(lang, decision === 'accept' ? 'accepted' : 'rejected', {
             list: list(
               lang,
               out.decided.map(numberOf).sort((a, b) => Number(a) - Number(b)),
@@ -724,15 +805,15 @@ export class ChannelService {
         );
       }
       for (const id of out.needsResolution)
-        lines.push(text(lang, 'needsWeb', { n: numberOf(id), link: reportLink }));
-      return lines.length > 0 ? lines.join('\n') : text(lang, 'noReport');
+        lines.push(this.t(lang, 'needsWeb', { n: numberOf(id), link: reportLink }));
+      return lines.length > 0 ? lines.join('\n') : this.t(lang, 'noReport');
     }
     const done: number[] = [];
     const lines: string[] = [];
     for (const n of numbers) {
       const p = proposals.find((x) => x.number === n);
       if (!p) {
-        lines.push(text(lang, 'noProposal', { n }));
+        lines.push(this.t(lang, 'noProposal', { n }));
         continue;
       }
       const outcome = await this.decideOne(accountId, p, decision);
@@ -740,7 +821,9 @@ export class ChannelService {
       else lines.push(this.outcomeText(lang, outcome, n, reportLink));
     }
     if (done.length > 0) {
-      lines.unshift(text(lang, decision === 'accept' ? 'accepted' : 'rejected', { list: list(lang, done) }));
+      lines.unshift(
+        this.t(lang, decision === 'accept' ? 'accepted' : 'rejected', { list: list(lang, done) }),
+      );
     }
     return lines.join('\n');
   }
@@ -748,13 +831,13 @@ export class ChannelService {
   private outcomeText(lang: Lang, outcome: DecideOutcome, n: number | string, link: string): string {
     switch (outcome) {
       case 'accepted':
-        return text(lang, 'alreadyAccepted', { n });
+        return this.t(lang, 'alreadyAccepted', { n });
       case 'rejected':
-        return text(lang, 'alreadyRejected', { n });
+        return this.t(lang, 'alreadyRejected', { n });
       case 'expired':
-        return text(lang, 'alreadyExpired', { n });
+        return this.t(lang, 'alreadyExpired', { n });
       case 'needs_web':
-        return text(lang, 'needsWeb', { n, link });
+        return this.t(lang, 'needsWeb', { n, link });
       default:
         return '';
     }
@@ -770,7 +853,7 @@ export class ChannelService {
     if (p.status === 'accepted' || p.status === 'rejected') return p.status;
     if (p.status === 'expired') return 'expired';
     try {
-      await kb.decide(accountId, p.id, { decision }, 'telegram');
+      await kb.decide(accountId, p.id, { decision }, this.deps.channel);
       return 'done';
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
@@ -792,7 +875,7 @@ export class ChannelService {
             accountId,
             p.id,
             { decision: 'accept', conflictResolution: { action: 'keep_both' } },
-            'telegram',
+            this.deps.channel,
           );
           return 'done';
         }
@@ -812,7 +895,7 @@ export class ChannelService {
     const { lang } = ctx;
     const [agent] = await chat.mentionedAgents(ctx.accountId, input, lang);
     if (!agent) {
-      await this.say(ctx, text(lang, 'trackNoAgent'));
+      await this.say(ctx, this.t(lang, 'trackNoAgent'));
       return;
     }
     if (!ctx.settings.expertAccess && !agent.coordinator) {
@@ -836,28 +919,33 @@ export class ChannelService {
       expiresAt: new Date(now.getTime() + ACTION_TTL_MS),
       now,
     });
-    const days = text(lang, 'weekdays').split(/[,،]/u);
+    const days = this.t(lang, 'weekdays').split(/[,،]/u);
     const schedule =
       request.frequency === 'daily'
-        ? text(lang, 'everyDay')
+        ? this.t(lang, 'everyDay')
         : request.frequency === 'weekly'
-          ? text(lang, 'everyWeekdays', {
+          ? this.t(lang, 'everyWeekdays', {
               days: list(
                 lang,
                 request.weekdays.map((d) => days[d] ?? String(d)),
               ),
             })
-          : text(lang, 'monthly', { day: request.monthDay ?? 1 });
+          : this.t(lang, 'monthly', { day: request.monthDay ?? 1 });
     const card = [
-      text(lang, 'trackCard', { agent: agent.name, topic: payload.topic, schedule, time: request.localTime }),
-      request.timeGuessed ? text(lang, 'trackTimeGuessed') : '',
+      this.t(lang, 'trackCard', {
+        agent: agent.name,
+        topic: payload.topic,
+        schedule,
+        time: request.localTime,
+      }),
+      request.timeGuessed ? this.t(lang, 'trackTimeGuessed') : '',
     ]
       .filter(Boolean)
       .join('\n\n');
     await this.say(ctx, card, [
       [
-        { text: text(lang, 'trackCreate'), data: callbackData('ca', actionId, 'c') },
-        { text: text(lang, 'cancel'), data: callbackData('ca', actionId, 'x') },
+        { text: this.t(lang, 'trackCreate'), data: callbackData('ca', actionId, 'c') },
+        { text: this.t(lang, 'cancel'), data: callbackData('ca', actionId, 'x') },
       ],
     ]);
   }
@@ -866,18 +954,23 @@ export class ChannelService {
   private async toChat(ctx: Ctx, input: string): Promise<void> {
     const { chat, db } = this.deps;
     const { lang } = ctx;
-    const threadId = await chat.channelThread(ctx.accountId, ctx.link.thread_id, 'Telegram');
+    const threadId = await chat.channelThread(
+      ctx.accountId,
+      ctx.link.thread_id,
+      this.deps.channel === 'teams' ? 'Microsoft Teams' : 'Telegram',
+    );
     if (threadId !== ctx.link.thread_id) await repo.setLinkThread(db, ctx.accountId, ctx.link.id, threadId);
     try {
       const outcome = await chat.sendFromChannel(ctx.accountId, threadId, input, {
         expertAccess: ctx.settings.expertAccess,
         locale: lang,
+        channel: this.deps.channel,
       });
       if (outcome.status === 'expert_redirect') {
         // RULE-043 / EC-054: no expert AI call; the bot points to the web app.
         await this.say(ctx, await this.expertsOff(ctx, `/chat/${threadId}`));
       } else if (outcome.status === 'no_agent') {
-        await this.say(ctx, text(lang, 'mentionAgent')); // EC-286
+        await this.say(ctx, this.t(lang, 'mentionAgent')); // EC-286
       } else if (outcome.status === 'agent_notice') {
         await this.say(ctx, this.noticeText(lang, outcome.notices));
       }
@@ -885,11 +978,11 @@ export class ChannelService {
       if (!(error instanceof AppError)) throw error;
       const chatLink = this.link(lang, `/chat/${threadId}`);
       const map: Partial<Record<string, string>> = {
-        CONFIRMATION_REQUIRED: text(lang, 'tooManyAgents', { link: chatLink }),
-        NO_AI_CONNECTION: text(lang, 'noAi', { link: this.link(lang, '/settings/ai') }),
-        TRANSFER_NOTICE_REQUIRED: text(lang, 'noticeRequired', { link: this.link(lang, '/settings/ai') }),
-        MESSAGE_EMPTY: text(lang, 'emptyMessage'),
-        MESSAGE_TOO_LONG: text(lang, 'tooLong'),
+        CONFIRMATION_REQUIRED: this.t(lang, 'tooManyAgents', { link: chatLink }),
+        NO_AI_CONNECTION: this.t(lang, 'noAi', { link: this.link(lang, '/settings/ai') }),
+        TRANSFER_NOTICE_REQUIRED: this.t(lang, 'noticeRequired', { link: this.link(lang, '/settings/ai') }),
+        MESSAGE_EMPTY: this.t(lang, 'emptyMessage'),
+        MESSAGE_TOO_LONG: this.t(lang, 'tooLong'),
         NO_VALID_ADDRESSEE: this.noticeText(lang, (error.extensions?.notices as never) ?? []),
       };
       const reply = map[error.code];
@@ -900,7 +993,7 @@ export class ChannelService {
 
   private async expertsOff(ctx: Ctx, path: string): Promise<string> {
     const own = await this.deps.hasCoordinator(ctx.accountId);
-    return text(ctx.lang, own ? 'expertsOff' : 'expertsOffWithoutCoordinator', {
+    return this.t(ctx.lang, own ? 'expertsOff' : 'expertsOffWithoutCoordinator', {
       link: this.link(ctx.lang, path),
     });
   }
@@ -913,19 +1006,19 @@ export class ChannelService {
       suggestions: { name: string }[];
     }[],
   ): string {
-    if (notices.length === 0) return text(lang, 'emptyMessage');
+    if (notices.length === 0) return this.t(lang, 'emptyMessage');
     return notices
       .map((n) =>
         n.code !== 'AGENT_NOT_FOUND'
-          ? text(lang, n.code === 'AGENT_DISABLED' ? 'agentDisabled' : 'agentNotAvailable', {
+          ? this.t(lang, n.code === 'AGENT_DISABLED' ? 'agentDisabled' : 'agentNotAvailable', {
               name: n.suggestions[0]?.name ?? n.mention,
             })
           : [
-              text(lang, 'agentUnknown', {
+              this.t(lang, 'agentUnknown', {
                 mention: n.mention.startsWith('@') ? n.mention : `@${n.mention}`,
               }),
               n.suggestions.length > 0
-                ? text(lang, 'didYouMean', {
+                ? this.t(lang, 'didYouMean', {
                     names: list(
                       lang,
                       n.suggestions.map((s) => `@${s.name}`),
@@ -946,14 +1039,14 @@ export class ChannelService {
     const data = parseCallback(row.callback_data);
     const toast = async (message?: string) => {
       if (row.callback_id) await transport?.answerCallback(row.callback_id, message).catch(() => undefined);
+      else if (message) await this.say(ctx, message); // Teams has no short note at the button
     };
     const clear = async () => {
-      if (row.telegram_message_id !== null) {
-        await transport?.clearButtons(ctx.chatId, Number(row.telegram_message_id)).catch(() => undefined);
-      }
+      if (row.message_ref !== null)
+        await transport?.clearButtons(ctx.chatId, row.message_ref).catch(() => undefined);
     };
     if (!data) {
-      await toast(text(ctx.lang, 'expired'));
+      await toast(this.t(ctx.lang, 'expired'));
       return;
     }
     const reply = await this.callbackReply(ctx, data);
@@ -969,7 +1062,7 @@ export class ChannelService {
     const { coordinator, kb, clock, db, scheduler } = this.deps;
     const { accountId, lang } = ctx;
     if (data.kind === 'rm' && !(await this.deps.hasCoordinator(accountId))) {
-      return { message: text(lang, 'noCoordinator'), clear: true };
+      return { message: this.t(lang, 'noCoordinator'), clear: true };
     }
     switch (data.kind) {
       case 'sw': // handled in the webhook, before any account is known
@@ -985,35 +1078,35 @@ export class ChannelService {
               } as const);
         try {
           const r = await coordinator.actOnReminder(accountId, data.id, action);
-          if (action.action === 'done') return { toast: text(lang, 'reminderDone'), clear: true };
+          if (action.action === 'done') return { toast: this.t(lang, 'reminderDone'), clear: true };
           const when = describeInstant(new Date(r.snoozedUntil ?? r.dueAt), clock.now(), r.timeZone, lang);
-          return { message: text(lang, 'reminderSnoozed', { when }), clear: true };
+          return { message: this.t(lang, 'reminderSnoozed', { when }), clear: true };
         } catch (error) {
           if (error instanceof AppError && (error.code === 'CONFLICT' || error.code === 'NOT_FOUND')) {
-            return { toast: text(lang, 'reminderNotOpen') };
+            return { toast: this.t(lang, 'reminderNotOpen') };
           }
           throw error;
         }
       }
       case 'pp': {
         const p = await this.proposalById(accountId, data.id);
-        if (!p) return { toast: text(lang, 'expired') };
+        if (!p) return { toast: this.t(lang, 'expired') };
         const outcome = await this.decideOne(accountId, p, data.choice === 'r' ? 'reject' : 'accept');
         const n = p.number ?? '?';
         if (outcome === 'done') {
-          return { toast: text(lang, data.choice === 'r' ? 'rejected' : 'accepted', { list: String(n) }) };
+          return { toast: this.t(lang, data.choice === 'r' ? 'rejected' : 'accepted', { list: String(n) }) };
         }
         return { message: this.outcomeText(lang, outcome, n, this.link(lang, '/reports')) };
       }
       case 'pr': {
         const decision = data.choice === 'r' ? 'reject_all' : 'accept_all';
         const proposals = await kb.reportProposals(accountId, data.id);
-        const out = await kb.bulkDecide(accountId, { decision, dailyReportId: data.id }, 'telegram');
+        const out = await kb.bulkDecide(accountId, { decision, dailyReportId: data.id }, this.deps.channel);
         const numberOf = (id: string) => proposals.find((p) => p.id === id)?.number ?? '?';
         const lines: string[] = [];
         if (out.decided.length > 0) {
           lines.push(
-            text(lang, decision === 'accept_all' ? 'accepted' : 'rejected', {
+            this.t(lang, decision === 'accept_all' ? 'accepted' : 'rejected', {
               list: list(
                 lang,
                 out.decided.map(numberOf).sort((a, b) => Number(a) - Number(b)),
@@ -1022,22 +1115,22 @@ export class ChannelService {
           );
         }
         const link = this.link(lang, `/reports/${data.id}`);
-        for (const id of out.needsResolution) lines.push(text(lang, 'needsWeb', { n: numberOf(id), link }));
-        return { message: lines.join('\n') || text(lang, 'noReport'), clear: true };
+        for (const id of out.needsResolution) lines.push(this.t(lang, 'needsWeb', { n: numberOf(id), link }));
+        return { message: lines.join('\n') || this.t(lang, 'noReport'), clear: true };
       }
       case 'kq':
         return this.answerFromButton(ctx, data.id, data.choice);
       case 'ca': {
         const action = await repo.claimAction(db, accountId, data.id, clock.now());
-        if (!action) return { toast: text(lang, 'expired'), clear: true };
-        if (data.choice === 'x') return { message: text(lang, 'cancelled'), clear: true };
+        if (!action) return { toast: this.t(lang, 'expired'), clear: true };
+        if (data.choice === 'x') return { message: this.t(lang, 'cancelled'), clear: true };
         if (action.kind === 'reminder') {
           if (!(await this.deps.hasCoordinator(accountId))) {
-            return { message: text(lang, 'noCoordinator'), clear: true };
+            return { message: this.t(lang, 'noCoordinator'), clear: true };
           }
           const options = (action.payload.options as string[] | undefined) ?? [];
           const at = options[Number(data.choice)];
-          if (!at) return { toast: text(lang, 'expired'), clear: true };
+          if (!at) return { toast: this.t(lang, 'expired'), clear: true };
           await this.saveReminder(ctx, String(action.payload.text ?? ''), at);
           return { clear: true };
         }
@@ -1057,18 +1150,18 @@ export class ChannelService {
             localTime: p.localTime,
             ...(p.frequency === 'weekly' ? { weekdays: p.weekdays } : {}),
             ...(p.frequency === 'monthly' && p.monthDay ? { monthDay: p.monthDay } : {}),
-            channels: ['in_app', 'telegram'],
+            channels: ['in_app', this.deps.channel],
           });
           const next = created.nextRunAt
             ? formatDateTime(new Date(created.nextRunAt), lang, ctx.settings.timeZone)
             : '—';
-          return { message: text(lang, 'trackCreated', { next }), clear: true };
+          return { message: this.t(lang, 'trackCreated', { next }), clear: true };
         } catch (error) {
           if (!(error instanceof AppError)) throw error;
           const reason =
             messagesFor(lang).errors[error.code as keyof ReturnType<typeof messagesFor>['errors']] ??
             error.code;
-          return { message: text(lang, 'trackFailed', { reason }), clear: true };
+          return { message: this.t(lang, 'trackFailed', { reason }), clear: true };
         }
       }
     }
@@ -1085,19 +1178,19 @@ export class ChannelService {
     const card = await repo.findCard(db, accountId, cardId);
     const pick = parseLineChoice(value);
     const proposalId = card && pick ? card.payload.proposalIds[pick.line] : undefined;
-    if (!card || !pick || !proposalId) return { toast: text(lang, 'expired'), clear: true };
+    if (!card || !pick || !proposalId) return { toast: this.t(lang, 'expired'), clear: true };
     try {
-      await kb.answer(accountId, proposalId, pick.choice, 'telegram'); // the card is edited by the decision hook
-      return { toast: text(lang, 'kqSaved', { choice: choiceLabel(lang, pick.choice) }) };
+      await kb.answer(accountId, proposalId, pick.choice, this.deps.channel); // the card is edited by the decision hook
+      return { toast: this.t(lang, 'kqSaved', { choice: choiceLabel(lang, pick.choice) }) };
     } catch (error) {
       if (!(error instanceof AppError)) throw error;
       await this.refreshKnowledgeCard(accountId, card.payload.answerMessageId);
-      if (error.code === 'PROPOSAL_ALREADY_DECIDED') return { toast: text(lang, 'kqAlreadyDecided') };
+      if (error.code === 'PROPOSAL_ALREADY_DECIDED') return { toast: this.t(lang, 'kqAlreadyDecided') };
       if (error.code === 'PROPOSAL_EXPIRED' || error.code === 'NOT_FOUND') {
-        return { toast: text(lang, 'kqExpired') };
+        return { toast: this.t(lang, 'kqExpired') };
       }
       const reasons = messagesFor(lang).errors as Record<string, string>;
-      return { toast: reasons[error.code] ?? text(lang, 'failed') };
+      return { toast: reasons[error.code] ?? this.t(lang, 'failed') };
     }
   }
 
@@ -1115,11 +1208,11 @@ export class ChannelService {
   /** Engine hook: a finished turn whose owner message came from Telegram gets its replies delivered. */
   async afterTurn(accountId: string, turnId: string): Promise<void> {
     const { db, jobs, chat } = this.deps;
-    for (const messageId of await chat.channelReplies(accountId, turnId)) {
+    for (const messageId of await chat.channelReplies(accountId, turnId, this.deps.channel)) {
       const jobId = await jobs.enqueue(db, {
         accountId,
         kind: 'telegram.reply',
-        payload: { messageId },
+        payload: { messageId, channel: this.deps.channel },
         dedupeKey: `tg_reply:${messageId}:${turnId}`,
       });
       if (jobId) jobs.start(jobId);
@@ -1133,10 +1226,10 @@ export class ChannelService {
    */
   async deliverReply(accountId: string, messageId: string): Promise<SendResult> {
     const { db, chat } = this.deps;
-    const link = await repo.activeLink(db, accountId);
+    const link = await repo.activeLink(db, accountId, this.deps.channel);
     if (!link) return { status: 'ok' }; // unlinked: nothing goes to that account (US-041)
     const chatId = await this.chatId(link);
-    const settings = await repo.settings(db, accountId);
+    const settings = await repo.settings(db, accountId, this.deps.channel);
     const reply = await chat.channelReply(accountId, messageId);
     if (!chatId || !settings || !reply || !this.deps.transport) return { status: 'ok' };
     const lang = majorityLanguage(reply.content, settings.uiLanguage);
@@ -1151,7 +1244,7 @@ export class ChannelService {
     if (reply.status === 'failed' || !reply.content.trim()) {
       const reasons = messagesFor(lang).chat as Record<string, string>;
       const reason = (reply.systemCode && reasons[`system_${reply.systemCode}`]) || '';
-      body = [header, text(lang, 'replyFailed', { agent: name, reason, link: fullLink })]
+      body = [header, this.t(lang, 'replyFailed', { agent: name, reason, link: fullLink })]
         .filter(Boolean)
         .join('\n\n');
     } else {
@@ -1163,8 +1256,9 @@ export class ChannelService {
         accessedAt: c.accessedAt,
       }));
       const note =
-        reply.status === 'incomplete' || reply.status === 'stopped' ? text(lang, 'replyIncomplete') : null;
+        reply.status === 'incomplete' || reply.status === 'stopped' ? this.t(lang, 'replyIncomplete') : null;
       const draft = channelText({
+        limit: this.limit,
         lang,
         header,
         body: answer,
@@ -1174,10 +1268,10 @@ export class ChannelService {
         summary: null,
         note,
       });
-      const tooLong =
-        charLength([header, answer, note ?? '', disclaimer ?? ''].join('\n\n')) > CHANNEL_TEXT_LIMIT;
+      const tooLong = charLength([header, answer, note ?? '', disclaimer ?? ''].join('\n\n')) > this.limit;
       body = tooLong
         ? channelText({
+            limit: this.limit,
             lang,
             header,
             body: answer,
@@ -1189,7 +1283,7 @@ export class ChannelService {
           })
         : draft;
     }
-    return this.deps.transport.send(await this.withPlace(accountId, { chatId, text: body, language: lang }));
+    return this.deliver(link, { chatId, text: body, language: lang, ai: true });
   }
 
   // --- Knowledge questions after a reply (CR-009, RULE-078; job `telegram.kb_question`) --------------------
@@ -1235,26 +1329,24 @@ export class ChannelService {
   async sendKnowledgeCard(accountId: string, threadId: string, messageId: string): Promise<SendResult> {
     const { db, clock, transport } = this.deps;
     if (!transport) return { status: 'ok' };
-    if (await repo.cardForMessage(db, accountId, messageId)) return { status: 'ok' };
+    if (await repo.cardForMessage(db, accountId, this.deps.channel, messageId)) return { status: 'ok' };
     if (await repo.replyPending(db, accountId, messageId)) {
       return { status: 'retryable', code: 'REPLY_PENDING', retryAfterMs: 30_000 };
     }
-    const link = await repo.activeLink(db, accountId);
+    const link = await repo.activeLink(db, accountId, this.deps.channel);
     if (!link) return { status: 'ok' };
     const chatId = await this.chatId(link);
-    const settings = await repo.settings(db, accountId);
+    const settings = await repo.settings(db, accountId, this.deps.channel);
     if (!chatId || !settings) return { status: 'ok' };
     const cardId = randomUUID();
     const card = await this.renderCard(accountId, cardId, messageId, settings.uiLanguage);
     if (!card) return { status: 'ok' };
-    const result = await transport.send(
-      await this.withPlace(accountId, {
-        chatId,
-        text: card.text,
-        language: card.lang,
-        buttons: card.buttons,
-      }),
-    );
+    const result = await this.deliver(link, {
+      chatId,
+      text: card.text,
+      language: card.lang,
+      buttons: card.buttons,
+    });
     if (result.status !== 'ok') return result;
     const now = clock.now();
     await repo.insertCard(db, {
@@ -1265,7 +1357,7 @@ export class ChannelService {
         answerMessageId: messageId,
         threadId,
         proposalIds: card.ids,
-        telegramMessageId: Number((result.providerMessageId ?? '').replace(/^tg_/u, '')),
+        telegramMessageId: (result.providerMessageId ?? '').replace(/^(?:tg|teams)_/u, ''),
       },
       expiresAt: card.expiresAt > now ? card.expiresAt : new Date(now.getTime() + 1000),
       now,
@@ -1276,12 +1368,12 @@ export class ChannelService {
   /** After a decision on any channel: the Telegram card shows the result and the line loses its buttons. */
   async refreshKnowledgeCard(accountId: string, messageId: string): Promise<void> {
     const action = this.deps.transport
-      ? await repo.cardForMessage(this.deps.db, accountId, messageId)
+      ? await repo.cardForMessage(this.deps.db, accountId, this.deps.channel, messageId)
       : undefined;
     if (!action) return;
     const result = await this.editCard(accountId, action);
     if (result && result.status !== 'ok')
-      logger.warn({ event: 'telegram.card_edit_failed', code: result.code });
+      logger.warn({ event: this.event('card_edit_failed'), code: result.code });
   }
 
   /**
@@ -1298,6 +1390,7 @@ export class ChannelService {
     for (const action of await repo.cardsWithNewlyExpiredLines(
       db,
       accountId,
+      this.deps.channel,
       clock.now(),
       EXPIRY_EDITS_PER_RUN,
     )) {
@@ -1311,9 +1404,9 @@ export class ChannelService {
         edited += 1;
         continue;
       }
-      logger.warn({ event: 'telegram.card_expiry_edit_failed', code: result.code, status: result.status });
+      logger.warn({ event: this.event('card_expiry_edit_failed'), code: result.code, status: result.status });
       if (result.status === 'retryable') {
-        throw new Error(`telegram card edit failed: ${result.code}`);
+        throw new Error(`${this.deps.channel} card edit failed: ${result.code}`);
       }
       await repo.markCardExpiredShown(db, accountId, action.id, action.payload.proposalIds);
     }
@@ -1330,7 +1423,7 @@ export class ChannelService {
     const link = await repo.findLink(db, accountId, action.link_id);
     if (!link || link.status !== 'active') return null;
     const chatId = await this.chatId(link);
-    const settings = await repo.settings(db, accountId);
+    const settings = await repo.settings(db, accountId, this.deps.channel);
     if (!chatId || !settings) return null;
     const card = await this.renderCard(
       accountId,
@@ -1342,7 +1435,7 @@ export class ChannelService {
     const result = await transport.edit(
       await this.withPlace(accountId, {
         chatId,
-        messageId: action.payload.telegramMessageId,
+        messageId: String(action.payload.telegramMessageId),
         text: card.text,
         language: card.lang,
         buttons: card.buttons,
@@ -1371,7 +1464,7 @@ export class ChannelService {
       });
       return result.status === 'complete' && result.text.trim() ? result.text.trim() : null;
     } catch {
-      logger.warn({ event: 'telegram.summary_failed' });
+      logger.warn({ event: this.event('summary_failed') });
       return null;
     }
   }
@@ -1382,10 +1475,10 @@ export class ChannelService {
     await this.deps.notify({
       accountId,
       type: 'system_alert',
-      template: 'telegramReplyFailed',
+      template: this.deps.channel === 'teams' ? 'teamsReplyFailed' : 'telegramReplyFailed',
       link: reply ? `/chat/${reply.threadId}` : '/chat',
       dedupeKey: `tg_reply_failed:${messageId}`,
-      excludeChannels: ['telegram'],
+      excludeChannels: [this.deps.channel],
     });
   }
 
@@ -1394,23 +1487,23 @@ export class ChannelService {
   /** The Telegram adapter for NotificationService; retries and the e-mail fallback stay there (RULE-044). */
   notificationAdapter(): ChannelAdapter {
     return {
-      channel: 'telegram',
-      capabilities: { maxTextLength: 4_096, supportsButtons: true },
+      channel: this.deps.channel,
+      capabilities: {
+        maxTextLength: this.deps.channel === 'teams' ? TEAMS_TEXT_LIMIT : 4_096,
+        supportsButtons: true,
+      },
       send: async (message) => {
-        const transport = this.deps.transport;
-        if (!transport) return { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
-        const link = await repo.activeLink(this.deps.db, message.accountId);
+        const link = await repo.activeLink(this.deps.db, message.accountId, this.deps.channel);
         const chatId = link ? await this.chatId(link) : null;
         if (!chatId) return { status: 'permanent', code: 'CHANNEL_NOT_LINKED' };
         const { body, buttons } = await this.renderNotification(message);
-        return transport.send(
-          await this.withPlace(message.accountId, {
-            chatId,
-            text: body,
-            language: message.language,
-            buttons,
-          }),
-        );
+        return this.deliver(link as repo.LinkRow, {
+          chatId,
+          text: body,
+          language: message.language,
+          buttons,
+          ai: message.type === 'scheduled_report' || message.type === 'daily_report',
+        });
       },
     };
   }
@@ -1420,7 +1513,7 @@ export class ChannelService {
   ): Promise<{ body: string; buttons?: TelegramButton[][] }> {
     const lang = message.language;
     const title = `**${message.title}**`;
-    const open = message.link ? text(lang, 'open', { link: message.link }) : '';
+    const open = message.link ? this.t(lang, 'open', { link: message.link }) : '';
     const source = message.source;
     if (source?.type === 'daily_report') return this.renderReport(message, source.id);
     if (source?.type === 'reminder') {
@@ -1428,12 +1521,12 @@ export class ChannelService {
         body: [title, open].filter(Boolean).join('\n\n'),
         buttons: [
           [
-            { text: text(lang, 'done'), data: callbackData('rm', source.id, 'done') },
-            { text: text(lang, 'snooze10'), data: callbackData('rm', source.id, 's10') },
+            { text: this.t(lang, 'done'), data: callbackData('rm', source.id, 'done') },
+            { text: this.t(lang, 'snooze10'), data: callbackData('rm', source.id, 's10') },
           ],
           [
-            { text: text(lang, 'snooze60'), data: callbackData('rm', source.id, 's60') },
-            { text: text(lang, 'snoozeTomorrow'), data: callbackData('rm', source.id, 'tmr') },
+            { text: this.t(lang, 'snooze60'), data: callbackData('rm', source.id, 's60') },
+            { text: this.t(lang, 'snoozeTomorrow'), data: callbackData('rm', source.id, 'tmr') },
           ],
         ],
       };
@@ -1442,9 +1535,10 @@ export class ChannelService {
     if (message.type === 'scheduled_report' && content) {
       // A tracking report: an agent's answer with sources and disclaimer (RULE-045 when long).
       const { body, disclaimer } = splitDisclaimer(content, null);
-      const tooLong = charLength(`${title}\n\n${content}`) > CHANNEL_TEXT_LIMIT;
+      const tooLong = charLength(`${title}\n\n${content}`) > this.limit;
       return {
         body: channelText({
+          limit: this.limit,
           lang,
           header: title,
           body,
@@ -1466,10 +1560,10 @@ export class ChannelService {
     const lang = message.language;
     const report = await this.deps.reports.get(message.accountId, reportId);
     const pending = (report.proposals ?? []).filter((p) => p.status === 'pending' && p.number !== null);
-    const hint = pending.length > 0 ? text(lang, 'proposalsHint') : '';
-    const open = message.link ? text(lang, 'open', { link: message.link }) : '';
+    const hint = pending.length > 0 ? this.t(lang, 'proposalsHint') : '';
+    const open = message.link ? this.t(lang, 'open', { link: message.link }) : '';
     let body = [`**${message.title}**`, report.content, hint].filter(Boolean).join('\n\n');
-    if (charLength(body) > CHANNEL_TEXT_LIMIT) {
+    if (charLength(body) > this.limit) {
       // RULE-045: the summary line, the numbered proposals (so "accept 1,3" still works) and a link.
       const proposals = pending.map((p) => `${p.number}. ${clipText(p.text, 200)}`).join('\n');
       body = [`**${message.title}**`, clipText(message.body ?? '', SUMMARY_MAX_CHARS), proposals, hint, open]
@@ -1481,14 +1575,14 @@ export class ChannelService {
     for (let i = 0; i < pending.length; i += 2) {
       buttons.push(
         pending.slice(i, i + 2).flatMap((p) => [
-          { text: text(lang, 'acceptButton', { n: p.number ?? '' }), data: callbackData('pp', p.id, 'a') },
-          { text: text(lang, 'rejectButton', { n: p.number ?? '' }), data: callbackData('pp', p.id, 'r') },
+          { text: this.t(lang, 'acceptButton', { n: p.number ?? '' }), data: callbackData('pp', p.id, 'a') },
+          { text: this.t(lang, 'rejectButton', { n: p.number ?? '' }), data: callbackData('pp', p.id, 'r') },
         ]),
       );
     }
     buttons.push([
-      { text: text(lang, 'acceptAll'), data: callbackData('pr', reportId, 'a') },
-      { text: text(lang, 'rejectAll'), data: callbackData('pr', reportId, 'r') },
+      { text: this.t(lang, 'acceptAll'), data: callbackData('pr', reportId, 'a') },
+      { text: this.t(lang, 'rejectAll'), data: callbackData('pr', reportId, 'r') },
     ]);
     return { body, buttons };
   }
@@ -1499,13 +1593,7 @@ export class ChannelService {
   }
 }
 
-/** The Telegram user of an update. */
-interface Sender {
-  userId: string;
-  chatId: string;
-  lang: Lang;
-  from: { username?: string; first_name?: string };
-}
+type Sender = ChannelUpdate['sender'];
 
 type DecideOutcome = 'done' | 'accepted' | 'rejected' | 'expired' | 'needs_web';
 

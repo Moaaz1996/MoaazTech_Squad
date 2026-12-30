@@ -183,6 +183,7 @@ export class NotificationService {
     const started: string[] = [];
     for (const channel of [...chosen].sort()) {
       if (channel === 'telegram' && !who.telegramLinked) continue; // nothing to send to
+      if (channel === 'teams' && !who.teamsLinked) continue;
       if (channel === 'email' && !who.emailVerified) {
         // RULE-046: no e-mail until the address is verified; the reason is visible in the centre.
         await repo.insertDelivery(db, {
@@ -412,9 +413,15 @@ export class NotificationService {
   }
 
   /** For the preferences screen: can e-mail and Telegram be used now (RULE-046, RULE-038)? */
-  async channelStatus(accountId: string): Promise<{ emailVerified: boolean; telegramLinked: boolean }> {
+  async channelStatus(
+    accountId: string,
+  ): Promise<{ emailVerified: boolean; telegramLinked: boolean; teamsLinked: boolean }> {
     const who = await repo.recipient(this.deps.db, accountId);
-    return { emailVerified: who?.emailVerified ?? false, telegramLinked: who?.telegramLinked ?? false };
+    return {
+      emailVerified: who?.emailVerified ?? false,
+      telegramLinked: who?.telegramLinked ?? false,
+      teamsLinked: who?.teamsLinked ?? false,
+    };
   }
 
   unreadCount(accountId: string): Promise<number> {

@@ -444,7 +444,7 @@ export class TurnEngine {
       /** The owner's question (retrieval query). */
       question?: string;
       /** The owner message's channel (replies are stored with it). */
-      channel?: 'web' | 'telegram';
+      channel?: 'web' | 'telegram' | 'teams';
       /** RULE-164: the skill of the owner's message; only its agent uses it, and only in the first round. */
       skill?: repo.MessageSkill | null;
     },

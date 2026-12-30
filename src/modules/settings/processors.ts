@@ -4,7 +4,16 @@
  * Text is resolved from the message catalogs (`processors.*`) so it is localised.
  */
 export type ProcessorKey =
-  'supabase' | 'vercel' | 'r2' | 'supabaseStorage' | 'resend' | 'sentry' | 'telegram' | 'tavily' | 'brave';
+  | 'supabase'
+  | 'vercel'
+  | 'r2'
+  | 'supabaseStorage'
+  | 'resend'
+  | 'sentry'
+  | 'telegram'
+  | 'teams'
+  | 'tavily'
+  | 'brave';
 
 export interface ProcessorConfig {
   key: ProcessorKey;
@@ -20,6 +29,7 @@ export function configuredProcessors(env: {
   RESEND_API_KEY?: string;
   SENTRY_DSN?: string;
   TELEGRAM_BOT_TOKEN?: string;
+  TEAMS_APP_ID?: string;
   TAVILY_API_KEY?: string;
   BRAVE_SEARCH_API_KEY?: string;
 }): ProcessorConfig[] {
@@ -35,6 +45,7 @@ export function configuredProcessors(env: {
     { key: 'resend', enabled: Boolean(env.RESEND_API_KEY) },
     { key: 'sentry', enabled: Boolean(env.SENTRY_DSN) },
     { key: 'telegram', enabled: Boolean(env.TELEGRAM_BOT_TOKEN) },
+    { key: 'teams', enabled: Boolean(env.TEAMS_APP_ID) },
     { key: 'tavily', enabled: Boolean(env.TAVILY_API_KEY) },
     { key: 'brave', enabled: Boolean(env.BRAVE_SEARCH_API_KEY) },
   ].filter((p) => p.enabled) as ProcessorConfig[];

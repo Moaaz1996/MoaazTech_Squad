@@ -111,7 +111,7 @@ export class TelegramBotTransport implements TelegramTransport {
     return { status: 'ok', providerMessageId: lastId === null ? undefined : `tg_${lastId}` };
   }
 
-  async edit(message: TelegramOutgoing & { messageId: number }): Promise<SendResult> {
+  async edit(message: TelegramOutgoing & { messageId: string }): Promise<SendResult> {
     const [part = ''] = renderParts(message.text, message.language);
     const markup = {
       inline_keyboard: (message.buttons ?? []).map((row) =>
@@ -125,7 +125,7 @@ export class TelegramBotTransport implements TelegramTransport {
       if (pending !== null) return { status: 'retryable', code: 'RATE_LIMITED', retryAfterMs: pending };
       const result = await this.deps.api.call<unknown>('editMessageText', {
         chat_id: message.chatId,
-        message_id: message.messageId,
+        message_id: Number(message.messageId),
         text: plain ? htmlToPlain(part) : part,
         ...(plain ? {} : { parse_mode: 'HTML' }),
         link_preview_options: { is_disabled: true },
@@ -158,10 +158,10 @@ export class TelegramBotTransport implements TelegramTransport {
     });
   }
 
-  async clearButtons(chatId: string, messageId: number): Promise<void> {
+  async clearButtons(chatId: string, messageId: string): Promise<void> {
     await this.deps.api.call('editMessageReplyMarkup', {
       chat_id: chatId,
-      message_id: messageId,
+      message_id: Number(messageId),
       reply_markup: { inline_keyboard: [] },
     });
   }

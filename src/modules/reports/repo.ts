@@ -133,7 +133,9 @@ export async function page(
 export async function deliveries(
   db: Db,
   notificationIds: string[],
-): Promise<{ notification_id: string; channel: 'in_app' | 'email' | 'telegram'; status: string }[]> {
+): Promise<
+  { notification_id: string; channel: 'in_app' | 'email' | 'telegram' | 'teams'; status: string }[]
+> {
   if (notificationIds.length === 0) return [];
   return db.query(
     `select notification_id, channel, status from public.notification_delivery

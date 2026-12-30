@@ -16,14 +16,14 @@ import { useFormMessage } from './ui/toast';
 import { TOGGLE } from './ui/toggle';
 
 const TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
-const EXTERNAL = ['email', 'telegram'] as const;
+const EXTERNAL = ['email', 'telegram', 'teams'] as const;
 /** DEF-018: checkbox names never contain "email", so browsers never take them for an e-mail address field. */
 const fieldName = (type: string, channel: (typeof EXTERNAL)[number]) =>
   `${type}:${channel === 'email' ? 'inbox' : channel}`;
 
 export interface PreferenceItem {
   type: (typeof TYPES)[number];
-  channel: 'in_app' | 'email' | 'telegram';
+  channel: 'in_app' | 'email' | 'telegram' | 'teams';
   enabled: boolean;
 }
 
@@ -35,10 +35,15 @@ export interface PreferenceItem {
 export function NotificationPreferencesForm({
   initial,
   telegramLinked,
+  teamsLinked,
+  teamsOffered,
   emailVerified,
 }: {
   initial: PreferenceItem[];
   telegramLinked: boolean;
+  teamsLinked: boolean;
+  /** CR-036: customers can link Teams now; otherwise it is not shown. */
+  teamsOffered: boolean;
   emailVerified: boolean;
 }) {
   const t = useTranslations('notifications');
@@ -53,7 +58,11 @@ export function NotificationPreferencesForm({
     const form = new FormData(e.currentTarget);
     const items: PreferenceItem[] = TYPES.flatMap((type) => [
       { type, channel: 'in_app' as const, enabled: true },
-      ...EXTERNAL.map((channel) => ({ type, channel, enabled: form.get(fieldName(type, channel)) === 'on' })),
+      ...EXTERNAL.filter((c) => c !== 'teams' || teamsOffered).map((channel) => ({
+        type,
+        channel,
+        enabled: form.get(fieldName(type, channel)) === 'on',
+      })),
     ]);
     setBusy(true);
     const res = await api(locale, '/settings/notification-preferences', { method: 'PUT', body: { items } });
@@ -86,11 +95,12 @@ export function NotificationPreferencesForm({
               header: t('channel_in_app'),
               cell: () => <span className="text-mute">{t('alwaysOn')}</span>,
             },
-            ...EXTERNAL.map((channel) => ({
+            ...EXTERNAL.filter((c) => c !== 'teams' || teamsOffered).map((channel) => ({
               key: channel,
               header: t(`channel_${channel}`),
               cell: (type: (typeof TYPES)[number]) => {
-                const disabled = channel === 'telegram' && !telegramLinked;
+                const disabled =
+                  (channel === 'telegram' && !telegramLinked) || (channel === 'teams' && !teamsLinked);
                 return (
                   <input
                     {...nonCredentialInputProps}
@@ -109,6 +119,7 @@ export function NotificationPreferencesForm({
         />
       </div>
       {!telegramLinked ? <p className="mt-2 text-sm text-mute">{t('telegramNotLinked')}</p> : null}
+      {teamsOffered && !teamsLinked ? <p className="mt-2 text-sm text-mute">{t('teamsNotLinked')}</p> : null}
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
       <button
         type="submit"

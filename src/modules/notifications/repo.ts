@@ -34,6 +34,7 @@ export interface Recipient {
   emailVerified: boolean;
   language: 'ar' | 'en';
   telegramLinked: boolean;
+  teamsLinked: boolean;
   /** CR-028: the platform owner in the workspace; links open the portal and mails go to the staff address. */
   workspace: boolean;
 }
@@ -44,6 +45,7 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
     email_confirmed_at: Date | null;
     report_language: 'ar' | 'en';
     telegram: boolean;
+    teams: boolean;
     workspace_email: string | null;
   }>(
     `select u.email, case when app.current_user_email_verified() then now() end as email_confirmed_at,
@@ -51,7 +53,9 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
        case when app.current_member_role() = 'owner' then s.report_language
          else coalesce(app.current_ui_language(), s.report_language) end as report_language,
        exists (select 1 from public.channel_link l
-               where l.account_id = s.account_id and l.channel = 'telegram' and l.status = 'active') as telegram
+               where l.account_id = s.account_id and l.channel = 'telegram' and l.status = 'active') as telegram,
+       exists (select 1 from public.channel_link l where l.account_id = s.account_id and l.channel = 'teams'
+               and l.status = 'active' and app.teams_channel_open()) as teams
      from public.owner_settings s
      left join public.app_user u on u.id = app.current_user_id()
      where s.account_id = $1
@@ -65,6 +69,7 @@ export async function recipient(db: Db, accountId: string): Promise<Recipient | 
     emailVerified: row.workspace_email !== null || (row.email !== null && row.email_confirmed_at !== null),
     language: row.report_language,
     telegramLinked: row.telegram,
+    teamsLinked: row.teams,
     workspace: row.workspace_email !== null,
   };
 }

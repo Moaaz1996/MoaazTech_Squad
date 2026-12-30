@@ -16,6 +16,7 @@ const row = {
   daily_report_channels: ['in_app' as const],
   retention_days: 365,
   telegram_expert_access: false,
+  teams_expert_access: true,
   light_model_connection_id: null,
   light_model_id: null,
   budget_unit: null,

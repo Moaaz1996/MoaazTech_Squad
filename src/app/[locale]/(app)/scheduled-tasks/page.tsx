@@ -30,6 +30,7 @@ export default async function ScheduledTasksPage({ params }: { params: Promise<{
       timeZone={settings.timeZone}
       maxActive={activeTaskLimit}
       telegramLinked={channels.telegramLinked}
+      teamsLinked={channels.teamsLinked}
     />
   );
 }
