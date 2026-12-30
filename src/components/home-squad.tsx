@@ -93,7 +93,6 @@ export function HomeSquad({ greeting, agents }: { greeting: string; agents: Home
                   <button
                     type="button"
                     title={`${agent.name} · ${agent.role}`}
-                    aria-label={t('startWith', { name: agent.name })}
                     aria-busy={opening === agent.id || undefined}
                     disabled={opening !== null}
                     onClick={() => void start(agent.id)}
@@ -104,7 +103,11 @@ export function HomeSquad({ greeting, agents }: { greeting: string; agents: Home
                       size="lg"
                       className="shadow-pop transition-[scale] duration-300 ease-spring group-hover:scale-115"
                     />
-                    <span className="max-w-full truncate text-[11px] max-sm:in-data-crowded:hidden font-semibold text-mute group-hover:text-ink">
+                    <span className="sr-only">{t('startWith', { name: agent.name })}</span>
+                    <span
+                      aria-hidden="true"
+                      className="max-w-full truncate text-[11px] max-sm:in-data-crowded:hidden font-semibold text-mute group-hover:text-ink"
+                    >
                       {agent.name}
                     </span>
                   </button>

@@ -55,6 +55,7 @@
 | 1.41 | 2026-12-26 | developer | US-133: backup codes for customers who use the authenticator app (DEF-043 fixed; §3bq, DEV-268). Migration `20270117000000_wave_c_customer_backup_codes.sql` (staging: see staging-status.md); in review |
 | 1.42 | 2026-12-30 | developer | CR-032: skills of the agents, agent memory, check in Arabic and English (US-161..US-163); US-111: the numbered guide to connect an AI key or OpenRouter (§3br, DEV-269). Migration `20270118000000_wave_c_agent_skills_memory.sql` (staging: see staging-status.md); in review |
 | 1.43 | 2026-12-30 | developer | CR-033: public price page, demo, free and lifetime plans (US-164..US-166; §3bs, DEV-270). Migration `20270119000000_wave_c_public_plans.sql` (staging: see staging-status.md) |
+| 1.44 | 2026-12-30 | developer | CR-034: seven more themes, movement, shorter menu with tabs, phone bar, new Home (US-167..US-170; §3bt, DEV-271). Migration `20270120000000_wave_c_more_themes.sql` (staging: see staging-status.md) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -2037,6 +2038,7 @@ Tests: integration `document-names.test.ts` TC-290 (replaces the old EC-023 test
 | DEV-268 Backup codes for customers (CR-020 rev 3c; API-219, API-220) | "`login_activity`"; metadata holds host, count and reason; no word on the page after such a sign-in and on tries in the password reset | RULE-136, FR-150, ADR-004 amendment | (1) The two events are written like every other sign-in event: in the activity log of the open account, and in `identity.login_activity` when no account is open. They hold only the codes left or the reason; the host is left out, because customer codes work on one host only. (2) After a sign-in with a backup code the page Settings → Security opens, where the codes left are shown and the app can be set up again. An open invitation goes first. (3) In a password reset or change a backup code counts towards the same five tries as an app code. (4) Code form, keyed hashes and the page part are shared with the staff side (`src/lib/backup-codes.ts`, `src/lib/crypto/keyed-hash.ts`, `src/components/backup-codes.tsx`); the two sets keep separate key purposes, so a customer code never opens the portal | Developer; owner reads it in the PR |
 | DEV-269 Skills, memory, language check, guide (CR-032, US-111; API-041, API-188, API-190, API-239, API-240, API-250..API-256) | "No path for the guide"; "This account has no working AI connection." with a link | RULE-164..RULE-166, EC-328..EC-337, ADR-046, US-111, TC-420 | (1) A draft that is saved without the field `skills` keeps the skills it has, so the code deployed before the migration does not remove them. (2) The memory is written only for the agents that answered with text. (3) The guide is part of Settings → AI connections; it is open while the account has no connection and when the link of a chat opens it. It names the pages and buttons of the providers as they were on 2026-12-29 (billing and keys pages of Claude, Gemini, Groq and OpenRouter; those of OpenAI) and says that they can change. (4) The check in two languages does not stop a publication: the dialog says when the check is missing, old or failed, and the platform owner decides | None | Accepted (P) |
 | DEV-270 Price page, demo, free and lifetime plans (CR-033; API-207) | The order of the plans on the page; what a storage limit of 0 shows; how the demo moves | RULE-167..RULE-169, EC-338..EC-343, ADR-047 | (1) The default trial is first, then plans for one person and for teams, each from the lowest monthly price; a plan without a monthly price is last. (2) A plan without storage shows no line for it. (3) In the demo the answer comes after about a second and the visitor presses the next question; with less movement or without scripts everything is there. (4) "Free until" and "For life" are given in the form "Change the plan" of an account, not while activating it. (5) The new link names Demo and Prices are in the header; on a phone, where the header is short, they are at the end of the landing page | None | Accepted (P) |
+| DEV-271 Modern design (CR-034) | How movement can be switched off without a flash; how the pictures of the themes stay true; what happens to the ring of agents on a small phone | RULE-170..RULE-172, EC-344..EC-347, ADR-048 | (1) `<html data-movement>` comes from the server (cookie `msq_motion`). (2) The pictures use the real tokens of each theme, because a theme is a block that works on any element. (3) More than five agents on a phone: letters without names. (4) The pages before sign-in have the same background with two rings. (5) In the portal, the bar on phones has Dashboard, Accounts, Agents, Plans and Chat | None | Accepted (P) |
 | DEV-254 Agents for chosen members (CR-026; API-161, API-162; TC-423 step 2 said "Agent not found") | New notice code `AGENT_NOT_AVAILABLE` (chat and Telegram); direct requests (picker, tracking task, retry) answer `AGENT_DISABLED`; API-043 (retry) now also refuses an agent that is off | RULE-114, RULE-068 | A mention can say what to do (ask the owner); one existing code is enough for the others | - | Accepted (P) |
 | DEV-255 Own knowledge in a team (CR-026; API-163, API-164) | Checks for duplicates and conflicts, and "Replace", look only at the person's own knowledge. Replacing keeps the sharing. File names are unique per person, and among the files shared with the whole team. A file that is added again after deletion, or restored while its name is taken in the team, is private. The list of people shows their name or e-mail. Owner and admins get only "Stop sharing". No entry in the activity log. A member's export holds the own knowledge only | RULE-158, RULE-076, RULE-118 | A check against private knowledge of others would show that it exists | An own choice in every case that keeps the private side closed | - | Accepted (P) |
 | DEV-256 New endpoint API-247 `POST /kb/unavailable-agents` | The question "keep or delete?" of EC-312 needs an answer that is remembered | RULE-158, EC-312 | One call for one or more agents; "delete" moves the knowledge to the Trash | Not in the design of CR-026 | - | Accepted (P) |
@@ -3426,3 +3428,24 @@ before the merge; without it the price page says "coming soon".
 
 Tests: `public-plans.test.ts` (TC-559, TC-560), `plan-prices.test.ts` (TC-562), `34-landing.spec.ts` (TC-559, TC-561), `33-admin.spec.ts` (TC-559, TC-562).
 Decisions: DEV-270 (§4).
+
+## 3bt. Modern design (CR-034, US-167..US-170), 2026-12-30
+
+**Themes.** Sky, Sand, Blossom, Midnight blue, Deep ocean, Sunset, Black and gold, next to Auto, Light and Dark (`src/lib/theme.ts`, token blocks in
+`src/styles/globals.css`). Chosen from pictures in Settings or round samples in the profile menu, also in the portal.
+
+**Movement** (`src/styles/motion.css`): background, pages, cards, menu mark, buttons, numbers of the dashboard, ring of agents. Off with the switch
+"Movement" or when the device asks for less.
+
+**Menu.** Nine entries (`nav-items.ts`). Settings and Reports show their pages as tabs (`section-tabs.tsx`); addresses and rights are unchanged. On phones a bar
+with five pages (`QuickBar` in `shell-frame.tsx`).
+
+**Home** (`home-squad.tsx`): the agents around the logo, new conversation, next step, last conversations. A press on an agent opens a conversation with
+the mention already written (`/chat/{id}?with={agentId}`).
+
+Migration `20270120000000_wave_c_more_themes.sql`: two wider checks, no change of rows. Apply it before the merge; without it a new theme is not saved.
+
+Names of the agents in the ring are read as "Start a conversation with …" and the short name is only shown (NFR-009).
+
+Tests: `tokens.test.ts` (TC-564), `theme.test.ts`, `owner-settings-ui-theme.test.ts` (TC-563), `nav-items.test.ts` (TC-566), `36-modern-design.spec.ts` (TC-563,
+TC-565..TC-568). Decisions: DEV-271 (§4).

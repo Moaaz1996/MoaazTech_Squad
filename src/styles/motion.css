@@ -42,6 +42,37 @@
   }
 }
 
+/* Two rings with a point of light, behind the card of the pages before sign-in. */
+.halo {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: min(44rem, 150vw);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
+  border-radius: 50%;
+  animation: orbit-turn 60s linear infinite;
+}
+.halo + .halo {
+  width: min(62rem, 210vw);
+  border-style: dashed;
+  animation-duration: 90s;
+  animation-direction: reverse;
+}
+.halo::after {
+  content: '';
+  position: absolute;
+  top: 14.64%;
+  left: 14.64%;
+  width: 0.875rem;
+  height: 0.875rem;
+  translate: -50% -50%;
+  border-radius: 50%;
+  background: var(--brand-gradient);
+  box-shadow: 0 0 1.5rem var(--accent);
+}
+
 /* ---- A new page: its parts come in one after the other. The two names restart the movement on each page. ---------- */
 .stage[data-step='0'] > * {
   animation: stage-a 460ms var(--ease-smooth) backwards;
@@ -195,12 +226,13 @@ a[aria-current='page'] > .menu-icon {
     display: none;
   }
   .stage > *,
+  .halo,
   .orbit-turn,
   .orbit-face > * {
     animation: none !important;
   }
 }
-[data-movement='off'] :is(.stage > *, .orbit-turn, .orbit-face > *),
+[data-movement='off'] :is(.stage > *, .halo, .orbit-turn, .orbit-face > *),
 [data-movement='off'] .glow::before,
 [data-movement='off'] .glow::after {
   animation: none !important;

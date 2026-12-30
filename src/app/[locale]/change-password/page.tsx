@@ -6,6 +6,7 @@ import { loginUser } from '@/app/_server/session';
 import { ChangePasswordForm } from '@/components/change-password-form';
 import { ForcedChangeSignOut } from '@/components/forced-change-sign-out';
 import { LanguageSwitch } from '@/components/language-switch';
+import { Backdrop } from '@/components/ui/backdrop';
 import { CARD } from '@/components/ui/card';
 import { Logo } from '@/components/ui/logo';
 
@@ -24,7 +25,8 @@ export default async function ForcedChangePasswordPage({ params }: { params: Pro
   const t = await getTranslations('changePassword');
   const savePending = await container().auth.passwordSavePending(user.userId);
   return (
-    <div className="min-h-dvh bg-[radial-gradient(60rem_30rem_at_50%_-10%,var(--accent-soft),transparent_70%)]">
+    <div className="min-h-dvh">
+      <Backdrop />
       <header className="mx-auto flex max-w-md items-center justify-between px-4 pt-6">
         <p>
           <Logo size={44} />

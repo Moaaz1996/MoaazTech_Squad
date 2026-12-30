@@ -81,8 +81,9 @@ test('US-168 FR-188 TC-565 movement can be switched off on this device; the wish
   await movement.click();
   await expect(html(page)).toHaveAttribute('data-movement', 'on');
 
-  const calm = await signedInContext(browser, { reducedMotion: 'reduce' });
+  const calm = await signedInContext(browser);
   const p = await calm.newPage();
+  await p.emulateMedia({ reducedMotion: 'reduce' });
   await p.goto('/en');
   await expect(p.getByTestId('home-orbit')).toBeVisible();
   expect(await longMovements(p)).toBe(0);
