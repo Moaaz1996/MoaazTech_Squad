@@ -1,6 +1,6 @@
 'use client';
 
-import { useTranslations } from 'next-intl';
+import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 
 import { Link } from '@/lib/i18n/navigation';
@@ -44,6 +44,9 @@ export function PublicShell({
   const t = useTranslations('landing');
   const shell = useTranslations('shell');
   const app = useTranslations('app');
+  // On the landing page itself: to its top. Else over `/home`, which takes the cookie of an ended session away (EC-325).
+  const locale = useLocale();
+  const home = page === 'home' ? '#main' : `/${locale}/home`;
   const allowed = useMotionAllowed();
   const [paused, setPaused] = useState(false);
   const state = useMemo(() => ({ motion: allowed, running: allowed && !paused }), [allowed, paused]);
@@ -68,24 +71,14 @@ export function PublicShell({
           {shell('skipToContent')}
         </a>
         <header className="ld-header">
-          {page === 'home' ? (
-            <a href="#main" aria-label={app('home')}>
-              <Logo size={40} />
-            </a>
-          ) : (
-            <Link href="/" aria-label={app('home')}>
-              <Logo size={40} />
-            </Link>
-          )}
+          <a href={home} aria-label={app('home')}>
+            <Logo size={40} />
+          </a>
           <nav aria-label={t('nav.label')} className="ld-nav">
-            {page === 'home'
-              ? (['how', 'squad', 'day', 'privacy'] as const).map((id) => (
-                  <a key={id} href={`#${id}`} className="ld-nav-link">
-                    {t(`nav.${id}`)}
-                  </a>
-                ))
-              : null}
-            {(['demo', 'prices'] as const).map((id) => (
+            <a href={home} className="ld-nav-link" aria-current={page === 'home' ? 'page' : undefined}>
+              {t('nav.home')}
+            </a>
+            {(['prices', 'demo'] as const).map((id) => (
               <Link
                 key={id}
                 href={`/${id}`}
@@ -107,7 +100,7 @@ export function PublicShell({
 
         <main id="main">{children}</main>
 
-        <Footer contactEmail={contactEmail} home={page === 'home'} />
+        <Footer contactEmail={contactEmail} home={home} />
 
         <BackToTop />
         {allowed && page === 'home' ? (

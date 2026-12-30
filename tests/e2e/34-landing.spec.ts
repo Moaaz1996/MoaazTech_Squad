@@ -201,8 +201,8 @@ test('US-159 TC-552 EC-325 the logo of the signed-out pages opens the landing pa
     await expect(page).toHaveURL(/\/en$/);
   }
   // The links inside the page leave the address clean.
-  await page.getByRole('navigation', { name: en.landing.nav.label }).getByText(en.landing.nav.day).click();
-  await expect(page.locator('#day')).toBeInViewport({ ratio: 0.5 });
+  await page.locator('main a[href="#how"]').click();
+  await expect(page.locator('#how')).toBeInViewport();
   await page.getByRole('banner').getByRole('link', { name: en.app.home }).click();
   await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
   const top = page.getByTestId('landing-top');
@@ -248,6 +248,29 @@ async function expectQuietPage(page: Page, path: string) {
   }
   return asked;
 }
+
+test('US-164 US-165 the header is the same on every public page, also on a phone', async ({ page }) => {
+  const nav = page.getByRole('navigation', { name: en.landing.nav.label });
+  const { home, prices, demo } = en.landing.nav;
+  for (const width of [1440, 360]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto('/en');
+    const places: unknown[] = [];
+    for (const [name, address] of [
+      [prices, /\/en\/prices$/],
+      [demo, /\/en\/demo$/],
+      [home, /\/en$/],
+    ] as const) {
+      await nav.getByRole('link', { name, exact: true }).click();
+      await expect(page).toHaveURL(address);
+      await expect(nav.getByRole('link')).toHaveText([home, prices, demo]);
+      await expect(nav.locator('[aria-current="page"]')).toHaveText(name);
+      places.push(await nav.boundingBox());
+    }
+    expect(places[1]).toEqual(places[0]);
+    expect(places[2]).toEqual(places[0]);
+  }
+});
 
 test('US-164 TC-559 the price page shows the trial and starts the sign-up', async ({ page }) => {
   await fakeTurnstile(page);

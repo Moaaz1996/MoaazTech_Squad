@@ -3675,13 +3675,10 @@
     "metaTitle": "MoaazTech Squad: a private team of AI experts",
     "metaDescription": "Ask one question and let several AI experts answer, check each other and give you one clear answer. In Arabic and English.",
     "nav": {
-      "label": "Page sections",
-      "how": "How it works",
-      "squad": "The squad",
-      "day": "Your day",
-      "privacy": "Privacy",
-      "demo": "Demo",
-      "prices": "Prices"
+      "label": "Pages",
+      "home": "Home",
+      "prices": "Prices",
+      "demo": "Demo"
     },
     "signIn": "Sign in",
     "cta": "Start free trial",
