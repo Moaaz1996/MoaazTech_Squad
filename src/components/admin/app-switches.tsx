@@ -13,7 +13,14 @@ import { HINT } from '../ui/field';
 import { Toggle } from '../ui/toggle';
 import { useSingleRun } from './use-single-run';
 
-const APPS = ['microsoft_files', 'microsoft_calendar', 'google_files', 'google_calendar'] as const;
+/** The same names as `APP_NAMES` in the staff module. */
+const APPS = [
+  'microsoft_files',
+  'microsoft_calendar',
+  'microsoft_mail',
+  'google_files',
+  'google_calendar',
+] as const;
 type App = (typeof APPS)[number];
 
 /** RULE-155: an app opens for customers only when its provider has approved the platform. Saved at once. */

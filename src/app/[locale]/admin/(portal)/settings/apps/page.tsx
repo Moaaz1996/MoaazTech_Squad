@@ -25,6 +25,7 @@ export default async function AppSettingsPage({ params }: { params: Promise<{ lo
         registered={{
           microsoft_files: microsoft,
           microsoft_calendar: microsoft,
+          microsoft_mail: microsoft,
           google_files: google,
           google_calendar: google,
         }}
