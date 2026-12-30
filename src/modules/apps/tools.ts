@@ -135,6 +135,9 @@ export function calendarTools(ctx: CalendarContext): AnswerTools {
       return (
         wrapUntrusted('app', `calendar ${from} to ${to}`, body) +
         (left > 0 ? `\n${left} more events are not shown: ask for fewer days.` : '') +
+        (answer.cut.length
+          ? `\nNOT ALL EVENTS READ: ${answer.cut.join(', ')} has more events in these days. Say so and ask for fewer days.`
+          : '') +
         missing(answer)
       );
     },
@@ -154,6 +157,9 @@ export function calendarTools(ctx: CalendarContext): AnswerTools {
     execute: async ({ from, to, minutes, dayStart, dayEnd }) => {
       const answer = await load(from, to);
       if (typeof answer === 'string') return answer;
+      // DEF-049: events that were not read could stand in a time that looks free.
+      if (answer.cut.length)
+        return 'TOO_MANY_EVENTS: not all events of these days could be read, so no free times are given. Ask again for fewer days.';
       const free = freeTimes(
         answer.events.map((e) => e.event),
         { from, to, dayStart, dayEnd, minutes, zone, now },

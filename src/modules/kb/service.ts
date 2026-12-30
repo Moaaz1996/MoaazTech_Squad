@@ -21,7 +21,7 @@ import {
 import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
-import type { ModelGateway } from '@/modules/ai';
+import { SHORT_ANSWER_OUTPUT_TOKENS, type ModelGateway } from '@/modules/ai';
 
 import { isQuestion, MAX_STATEMENTS, parseStatements, sentences, STATEMENTS_PROMPT } from './chat-statements';
 
@@ -310,13 +310,13 @@ export class KbService {
       messages: [
         { role: 'user', content: `Statement A:\n${a.slice(0, 2000)}\n\nStatement B:\n${b.slice(0, 2000)}` },
       ],
-      maxOutputTokens: 5,
+      maxOutputTokens: SHORT_ANSWER_OUTPUT_TOKENS,
     });
     if (result.status !== 'complete') return null;
-    const word = result.text.trim().toUpperCase();
-    if (word.startsWith('SAME')) return 'same';
-    if (word.startsWith('CONFLICT')) return 'conflict';
-    return 'different';
+    const word = /\b(SAME|CONFLICT|DIFFERENT)\b/u.exec(result.text.toUpperCase())?.[1];
+    // DEF-048: an answer without one of the words is no judgement, never "different".
+    if (!word) return null;
+    return word === 'SAME' ? 'same' : word === 'CONFLICT' ? 'conflict' : 'different';
   }
 
   /**
@@ -758,9 +758,9 @@ export class KbService {
       preferred: await gateway.lightModel(accountId),
       system: STATEMENTS_PROMPT,
       messages: [{ role: 'user', content: text.slice(0, 8_000) }],
-      maxOutputTokens: 800,
+      maxOutputTokens: SHORT_ANSWER_OUTPUT_TOKENS,
     });
-    if (result.status !== 'complete') return null;
+    if (result.status !== 'complete' || !result.text.trim()) return null;
     return parseStatements(result.text, text);
   }
 

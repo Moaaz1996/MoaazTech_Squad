@@ -62,7 +62,22 @@ describe('CR-035 adapters of Microsoft and Google', () => {
     await expect(google({ content: [{ type: 'text', text: 'Hello' }] })).rejects.toBeInstanceOf(
       AppProviderError,
     );
-    expect(await google({ structuredContent: { events: [] } })).toEqual([]);
+    expect(await google({ structuredContent: { events: [] } })).toEqual({ events: [], more: false });
+  });
+
+  it('DEF-049 says when the calendar has more events than were read', async () => {
+    const days = [new Date('2026-11-22'), new Date('2026-12-22')] as const;
+    const ms = (body: unknown) => new MicrosoftApps(config(answer(body))).listEvents('t', ...days);
+    expect((await ms({ value: [] })).more).toBe(false);
+    expect((await ms({ value: [], '@odata.nextLink': 'https://graph.test/next' })).more).toBe(true);
+    expect((await ms({ value: Array(200).fill({}) })).more).toBe(true);
+    const google = (events: unknown[], nextPageToken?: string) =>
+      new GoogleApps(config(answer({ result: { structuredContent: { events, nextPageToken } } }))).listEvents(
+        't',
+        ...days,
+      );
+    expect((await google([], 'next')).more).toBe(true);
+    expect((await google(Array(200).fill({}))).more).toBe(true);
   });
 
   it('TC-570 RULE-152 mail of Microsoft is only searched, read and sent: no other call exists', () => {

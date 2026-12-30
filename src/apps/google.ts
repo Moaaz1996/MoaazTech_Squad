@@ -100,7 +100,10 @@ const fileSchema = z.looseObject({
   trashed: z.boolean().optional(),
 });
 const contentSchema = z.looseObject({ content: z.string() });
-const listSchema = z.looseObject({ events: z.array(z.unknown()).default([]) });
+const listSchema = z.looseObject({
+  events: z.array(z.unknown()).default([]),
+  nextPageToken: z.string().nullish(),
+});
 
 /** We ask in UTC, so a time without an offset is UTC. */
 const instant = (value: string) =>
@@ -258,7 +261,7 @@ export class GoogleApps implements AppProvider {
     }
   }
 
-  async listEvents(token: string, from: Date, to: Date): Promise<AppEvent[]> {
+  async listEvents(token: string, from: Date, to: Date): Promise<{ events: AppEvent[]; more: boolean }> {
     const list = listSchema.safeParse(
       await this.call(token, 'list_events', {
         startTime: local(from.toISOString()),
@@ -269,7 +272,11 @@ export class GoogleApps implements AppProvider {
       }),
     );
     if (!list.success) throw new AppProviderError('unavailable');
-    return list.data.events.map(toEvent).filter((e) => e !== null);
+    const { events, nextPageToken } = list.data;
+    return {
+      events: events.map(toEvent).filter((e) => e !== null),
+      more: Boolean(nextPageToken) || events.length >= MAX_EVENTS,
+    };
   }
 
   async getEvent(token: string, id: string): Promise<AppEvent> {

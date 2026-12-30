@@ -45,6 +45,13 @@ const PROVIDER_INPUT_TOKENS: Record<AiProvider, number> = {
 
 const PROVIDER_OUTPUT_TOKENS: Partial<Record<AiProvider, number>> = { groq: 2_048 };
 
+/**
+ * DEF-025, DEF-048: reply room for the light model, also when its answer is one word or a short list. Reasoning models (Groq
+ * `openai/gpt-oss-20b`) spend output tokens on hidden reasoning first; with a small cap they use all of it and the answer is
+ * empty, while the call counts as complete. Only what is used is metered.
+ */
+export const SHORT_ANSWER_OUTPUT_TOKENS = 1_024;
+
 /** Room kept free in a small context window (tool definitions, message framing). */
 const WINDOW_MARGIN = 256;
 const MIN_INPUT_TOKENS = 1_000;
