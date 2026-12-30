@@ -27,6 +27,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-15 | Accounts, organizations and the admin portal (CR-019, Release: Wave C) | US-103..US-124 (US-106 partly superseded by Q-14; CR-020: US-104 deferred), US-125..US-129 (CR-020), US-136, US-137 (CR-021; US-109 withdrawn), US-138..US-141 (CR-022), US-142..US-145 (CR-023), US-146 (CR-024), US-154, US-155 (CR-026), US-156, US-157 (CR-027), US-158 (CR-028), US-159 (CR-029, Wave D), US-160 (CR-030), US-130..US-132 (CR-020 rev 3b), US-133, US-134 (CR-020 rev 3c), US-135 (CR-020 rev 3d) |
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-17 | Agent skills and memory (CR-032) | US-161, US-162, US-163 |
+| E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4377,4 +4378,69 @@ Scenario: Publish without a check
   Given this version was not checked
   When I publish it
   Then I see a warning, and I can still publish
+```
+
+## Epic E-18 — Sales: prices, demo, special plans (CR-033)
+
+### US-164 — See the plans and their prices (CR-033, owner decision 2026-12-29)
+**As a** visitor **I want** to see every plan with its price and limits **so that** I can decide before I sign up.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-184, RULE-167, RULE-159, RULE-160, EC-338..EC-340 |
+
+```gherkin
+Scenario: Every plan is there
+  Given the platform owner has made a trial and a paid plan with 20 USD a month and 200 USD a year
+  When I open "Prices" without signing in
+  Then I see both plans with their limits
+  And I can switch between month and year, and the year says how much I save
+
+Scenario: A new plan shows by itself
+  When the platform owner makes a plan
+  Then the next visitor sees it, and nobody had to publish it
+
+Scenario: Start
+  When I press "Start free trial" on any plan
+  Then I come to the free sign-up
+```
+
+### US-165 — Try a sample conversation (CR-033, owner decision 2026-12-29)
+**As a** visitor **I want** to look at sample conversations **so that** I understand what the agents do without an account.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-185, RULE-168, RULE-113, EC-341 |
+
+```gherkin
+Scenario: Read a sample
+  When I open "Demo" and choose "Check a contract"
+  Then I see the question and the recorded answer of Legal, marked "Example"
+  And I can choose the next question
+
+Scenario: Nothing is sent
+  When I use the demo
+  Then no AI is called and nothing I do is stored
+```
+
+### US-166 — Give a free or lifetime plan (CR-033, owner decision 2026-12-29)
+**As the** platform owner **I want** to give a customer a plan free until a day or for life **so that** I can thank partners and first customers.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-186, RULE-169, RULE-120, EC-342, EC-343 |
+
+```gherkin
+Scenario: For life
+  When I give "Pro" to an account "For life" with a reason
+  Then the account has Pro without a last day and the customer sees "For life"
+  And the audit log has the entry
+
+Scenario: Free until a day
+  When I give "Pro" free until 30 June
+  Then the plan ends after 30 June like every plan
+
+Scenario: Only me (EC-342)
+  When a sub-admin opens the same form
+  Then these two choices are not there, and a direct request is refused
 ```
