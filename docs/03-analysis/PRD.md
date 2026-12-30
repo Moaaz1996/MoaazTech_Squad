@@ -34,6 +34,7 @@
 | 0.27 | 2026-12-30 | business-analyst (CR-032) | Owner (2026-12-29 in chat) | Agent skills, agent memory and the check in Arabic and English: **FR-181**, **FR-182**, **FR-183** added |
 | 0.28 | 2026-12-30 | business-analyst (CR-033) | Owner (2026-12-29 in chat) | Price page, demo, free and lifetime plans: **FR-184**, **FR-185**, **FR-186** added |
 | 0.29 | 2026-12-30 | business-analyst (CR-034) | Owner (2026-12-29 in chat) | Modern design: **FR-187**..**FR-191** added; NFR-022 noted |
+| 0.30 | 2026-12-30 | business-analyst (CR-035) | Owner (2026-12-29 in chat) | App links: built before online payment; design in ADR-049 |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -294,7 +295,7 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-190 | (CR-034, owner decision of 2026-12-29) The system shall show on phones a **bar at the bottom** with the five most used pages, in the customer app and in the admin portal; no page scrolls sideways | BR-016 | Should | RULE-172 | After Wave C |
 | FR-191 | (CR-034, owner decision of 2026-12-29) The system shall show on **Home** a greeting, a button for a new conversation, the person's agents (one press starts a conversation with that agent), the last conversations, and the next step while something is missing | BR-016 | Should | RULE-172, EC-347 | After Wave C |
 
-### 5.4 App links (CR-025, Release: App links, after online payment and teams)
+### 5.4 App links (CR-025, Release: App links; CR-035: built now, before online payment)
 Technology-neutral; the design is a separate change request before the build.
 
 | ID | Requirement | Feature | Priority | Linked BR/RULE | Acceptance summary |

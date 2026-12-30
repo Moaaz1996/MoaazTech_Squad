@@ -365,13 +365,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-016 | FR-189 (CR-034) | RULE-172, RULE-107, EC-346 | — | US-169 | — (UI) | ADR-048 | — | TC-566 | Not run | ENH-013 | CR-034 |
 | BR-016 | FR-190 (CR-034) | RULE-172 | — | US-169 | — (UI) | ADR-048 | — | TC-567 | Not run | ENH-010 | CR-034 |
 | BR-016 | FR-191 (CR-034) | RULE-172, EC-347 | — | US-170 | — (UI) | ADR-048 | — | TC-568 | Not run | ENH-010 | CR-034 |
-| BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | — (own design CR) | — (own design CR) | — | TC-525, TC-526 | Not run | | CR-025 |
-| BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | — (own design CR) | — (own design CR) | — | TC-527 | Not run | | CR-025 |
-| BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | — (own design CR) | — (own design CR) | — | TC-528 | Not run | | CR-025 |
-| BR-054 | FR-169 (CR-025, App links) | RULE-153, EC-297, EC-298, EC-299, EC-300, EC-303 | UC-049 | US-150 | — (own design CR) | — (own design CR) | — | TC-529 | Not run | | CR-025 |
-| BR-054 | FR-170 (CR-025, App links) | RULE-152, RULE-156, EC-296, EC-305 | UC-048 | US-151 | — (own design CR) | — (own design CR) | — | TC-530, TC-532 | Not run | | CR-025 |
-| BR-054 | FR-171 (CR-025, App links) | RULE-153, RULE-156, EC-296, EC-297, EC-298, EC-300, EC-304 | UC-049 | US-152 | — (own design CR) | — (own design CR) | — | TC-531, TC-532 | Not run | | CR-025 |
-| BR-054 | FR-172 (CR-025, App links) | RULE-154, RULE-155, RULE-116, RULE-117, EC-302, EC-306 | UC-048 | US-153 | — (own design CR) | — (own design CR) | — | TC-533, TC-534 | Not run | | CR-025 |
+| BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-169 (CR-025, App links) | RULE-153, EC-297, EC-298, EC-299, EC-300, EC-303 | UC-049 | US-150 | API-257..API-268 | ADR-049 | — | TC-529 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-170 (CR-025, App links) | RULE-152, RULE-156, EC-296, EC-305 | UC-048 | US-151 | API-257..API-268 | ADR-049 | — | TC-530, TC-532 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-171 (CR-025, App links) | RULE-153, RULE-156, EC-296, EC-297, EC-298, EC-300, EC-304 | UC-049 | US-152 | API-257..API-268 | ADR-049 | — | TC-531, TC-532 | Not run | | CR-025, CR-035 |
+| BR-054 | FR-172 (CR-025, App links) | RULE-154, RULE-155, RULE-116, RULE-117, EC-302, EC-306 | UC-048 | US-153 | API-257..API-268 | ADR-049 | — | TC-533, TC-534 | Not run | | CR-025, CR-035 |
 | BR-051 | NFR-027 (CR-019, Wave C) | — | — | — | API-001..API-213 (capacity of every endpoint; Wave E load test) | ADR-035, ADR-037, ADR-022 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051 | NFR-028 (CR-019, Wave C) | RULE-101 | UC-028 | — | API-002, API-003, API-130, API-131 | ADR-035, ADR-039, ADR-038 | — (Wave C slices C1..C7, CR-020) | TC-449 | Not run | | CR-019, CR-020 |
 | BR-051, BR-045 | NFR-029 (CR-019, Wave C) | RULE-113 | UC-034 | US-110 | API-040..API-044 (replies and live updates) | ADR-035, ADR-017 (amended), ADR-031 | — (Wave C slices C1..C7, CR-020) | TC-450, TC-419 | Not run | | CR-019, CR-020 |
@@ -910,6 +910,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-345 | No opening circle, or cookies blocked (CR-034) | FR-187, FR-188 | TC-565 | Not run |
 | EC-346 | A former address of a page that is a tab now (CR-034) | FR-189 | TC-566 | Not run |
 | EC-347 | Home of a new customer (CR-034) | FR-191 | TC-568 | Not run |
+| EC-348 | Files from Google Drive when Google is disconnected (CR-035) | FR-166, FR-167 | TC-569 | Not run |
+| EC-349 | Google's daily quota is used up (CR-035) | FR-168 | TC-528 | Not run |
+| EC-350 | Calendar and web in one question (CR-035) | FR-168, FR-170 | TC-571 | Not run |
+| EC-351 | The provider changes its operations (CR-035) | FR-166 | TC-570 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1230,6 +1234,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-046 | Skills in the version of an agent; memory as an own private table filled by a job; check in two languages | Proposed (CR-032, 2026-12-30); accepted when CR-032 is merged | [ADR-046-agent-skills-and-memory.md](04-design/adr/ADR-046-agent-skills-and-memory.md) |
 | ADR-047 | Price page from the plans of the portal through one public function; recorded demo in the app; free and lifetime as a kind of period | Proposed (CR-033, 2026-12-30); accepted when CR-033 is merged | [ADR-047-prices-demo-special-plans.md](04-design/adr/ADR-047-prices-demo-special-plans.md) |
 | ADR-048 | Themes as token blocks, movement in CSS with a device cookie, sections as tabs over unchanged addresses | Proposed (CR-034, 2026-12-30); accepted when CR-034 is merged | [ADR-048-themes-movement-shorter-menu.md](04-design/adr/ADR-048-themes-movement-shorter-menu.md) |
+| ADR-049 | App links: Microsoft Graph and Google's service for agents behind one adapter; fixed list of operations; confirm cards as own rows | Proposed (CR-035, 2026-12-30); accepted when CR-035 is merged | [ADR-049-app-links.md](04-design/adr/ADR-049-app-links.md) |
 
 ## 6. Phase 04 coverage check
 
