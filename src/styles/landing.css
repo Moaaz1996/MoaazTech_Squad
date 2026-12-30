@@ -201,18 +201,21 @@
 .ld-header .ld-lean {
   margin-inline-start: 8px;
 }
-@media (width < 1000px) {
-  .ld-nav {
-    display: none;
-  }
-}
-@media (width < 640px) {
+@media (width < 760px) {
   .ld-header .ld-lean {
     display: none;
   }
+  /* The pages get a row of their own, so a phone shows them too. */
   .ld-header {
-    gap: 8px;
-    padding: 0 14px;
+    flex-wrap: wrap;
+    gap: 0 8px;
+    height: auto;
+    padding: 10px 14px 4px;
+  }
+  .ld-nav {
+    order: 1;
+    justify-content: center;
+    width: 100%;
   }
   .ld-header img {
     width: 32px;

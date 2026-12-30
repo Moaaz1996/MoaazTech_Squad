@@ -190,6 +190,7 @@ gitleaks already run. **No workflow is changed in phase 04.** (Slice 0 added `ja
 | Supabase Storage S3 access key id and secret, S3 endpoint and region, bucket names (exact names per PR `feat/supabase-storage`) | Vercel (secret) | Object storage when `STORAGE_PROVIDER=supabase`: private buckets in the environment's own Supabase project. The S3 keys are project-wide and bypass RLS, so they are server-only and different per environment (CR-008) |
 | `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET`, `EMAIL_FROM` | Vercel (secret) | Email sending and bounce webhook |
 | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_WEBHOOK_SECRET`, `TELEGRAM_BOT_USERNAME` | Vercel (secret) | Telegram bot (different per environment) |
+| `TEAMS_APP_ID`, `TEAMS_APP_SECRET`, `TEAMS_TENANT_ID` | Vercel (secret) | Our app at Microsoft's bot service (CR-036, ADR-050); optional, without them Teams is not shown |
 | `TAVILY_API_KEY`, `BRAVE_SEARCH_API_KEY` | Vercel (secret) | Web search (an owner key in settings is not built; TD-028) |
 | `SPEECH_VOCABULARY_AR` | Vercel (per environment; not a secret, but kept out of the public repository) | CR-015, RULE-084: the owner's recurring words for the Arabic vocabulary hint, separated by commas or new lines (Arabic, or English terms in English letters). Optional; empty or unset = no owner words. A change takes effect at the next deploy. Never logged |
 | `OPENROUTER_CALLBACK_URL` | Vercel | PKCE callback URL |

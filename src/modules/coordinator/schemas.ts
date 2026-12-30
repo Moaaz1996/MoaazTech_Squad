@@ -12,7 +12,7 @@ const advanceNotices = z
   .array(z.union([z.literal(15), z.literal(60), z.literal(1440)]))
   .max(3)
   .refine((list) => new Set(list).size === list.length, { message: 'Each notice once.' });
-const channels = z.array(z.enum(['in_app', 'email', 'telegram'])).max(3);
+const channels = z.array(z.enum(['in_app', 'email', 'telegram', 'teams'])).max(4);
 
 export const idSchema = z.uuid();
 

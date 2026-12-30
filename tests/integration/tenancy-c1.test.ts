@@ -335,6 +335,7 @@ describe('US-119 roles catalogue (ADR-022 §1, SEC-069, SEC-075)', () => {
       'staff_view.set_login_state',
       'staff_view.set_platform_ai_status',
       'staff_view.set_platform_setting',
+      'staff_view.set_teams_channel',
       'staff_view.start_agent_test',
       'staff_view.start_knowledge_access',
       'staff_view.start_language_check',

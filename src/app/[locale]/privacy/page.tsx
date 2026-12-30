@@ -26,6 +26,7 @@ const SECTIONS = [
   ['useTitle', ['use1', 'use2', 'use3', 'use4']],
   ['processorsTitle', ['processors']],
   ['telegramTitle', ['telegram']],
+  ['teamsTitle', ['teams']],
   ['retentionTitle', ['retention']],
   ['rightsTitle', ['rights']],
   ['securityTitle', ['security']],

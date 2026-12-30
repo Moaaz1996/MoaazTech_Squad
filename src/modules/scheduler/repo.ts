@@ -5,7 +5,7 @@ import { one, toNumber } from '@/lib/db/types';
 
 export type TaskStatus = 'active' | 'paused';
 export type RunStatus = 'pending' | 'running' | 'succeeded' | 'retrying' | 'failed' | 'skipped';
-export type Channel = 'in_app' | 'email' | 'telegram';
+export type Channel = 'in_app' | 'email' | 'telegram' | 'teams';
 
 export interface TaskRow {
   id: string;
@@ -193,14 +193,6 @@ export async function ownerSettings(
     [accountId],
   );
   return { zone: row?.time_zone ?? 'Asia/Riyadh', language: row?.report_language ?? 'ar' };
-}
-
-export async function telegramLinked(db: Db, accountId: string): Promise<boolean> {
-  const rows = await db.query(
-    `select 1 from public.channel_link where account_id = $1 and channel = 'telegram' and status = 'active'`,
-    [accountId],
-  );
-  return rows.length > 0;
 }
 
 export async function activeTasks(db: Db, accountId: string): Promise<TaskRow[]> {

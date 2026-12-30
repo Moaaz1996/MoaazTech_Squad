@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { UI_THEMES } from '@/lib/theme';
 import { isValidTimeZone } from '@/lib/time/zones';
 
-const channel = z.enum(['in_app', 'email', 'telegram']);
+const channel = z.enum(['in_app', 'email', 'telegram', 'teams']);
 
 export const dailyReportSchema = z.strictObject({
   enabled: z.boolean(),
@@ -53,6 +53,7 @@ export const settingsPatchSchema = z
     dailyReport: dailyReportSchema.optional(),
     retentionDays: z.number().int().min(30).max(730).optional(), // RULE-018
     telegramExpertAccess: z.boolean().optional(), // RULE-043
+    teamsExpertAccess: z.boolean().optional(), // RULE-043, RULE-173
     lightModel: modelRefSchema.nullable().optional(),
     budget: budgetSchema.nullable().optional(),
     semanticKbSearch: z.boolean().optional(),
@@ -69,7 +70,7 @@ export function isPersonalPatch(patch: SettingsPatch): boolean {
 
 /** API-011/012 NotificationPreferences (RULE-038). */
 export const PREFERENCE_TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
-export const PREFERENCE_CHANNELS = ['in_app', 'email', 'telegram'] as const;
+export const PREFERENCE_CHANNELS = ['in_app', 'email', 'telegram', 'teams'] as const;
 
 export const notificationPreferencesSchema = z.strictObject({
   items: z

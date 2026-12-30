@@ -6678,6 +6678,124 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /channels/teams/link-codes:
+    post:
+      tags: [channels]
+      operationId: createTeamsLinkCode
+      summary: Create a one-time Microsoft Teams linking code (10 minutes, single use)
+      x-id: API-271
+      x-stories: [US-171]
+      x-requirements: [FR-192]
+      x-rules: [RULE-173, RULE-042]
+      x-rate-limit: 5 per 10 min per session
+      x-idempotent: false
+      description: 'CR-036 (ADR-050). As API-098, for a private chat with the bot in Microsoft Teams. `deepLink` opens that chat. `503` while Teams is closed (RULE-173).'
+      parameters:
+      - {$ref: '#/components/parameters/ReauthToken'}
+      responses:
+        '201':
+          description: Code and deep link
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/LinkCode'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, REAUTH_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /channels/teams/package:
+    get:
+      tags: [channels]
+      operationId: getTeamsPackage
+      summary: The app package for Microsoft Teams, for the company's administrator
+      x-id: API-270
+      x-stories: [US-171]
+      x-requirements: [FR-192]
+      x-rules: [RULE-173]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-036 (ADR-050). The same file for everybody; it holds no personal data and no key. `503` while Teams is closed.'
+      responses:
+        '200':
+          description: The package
+          content:
+            application/zip:
+              schema: {type: string, format: binary}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /channels/teams/webhook:
+    post:
+      tags: [channels]
+      operationId: receiveTeamsActivity
+      summary: Microsoft Teams webhook (called by Microsoft only)
+      x-id: API-269
+      x-stories: [US-171, US-172]
+      x-requirements: [FR-192]
+      x-rules: [RULE-173, RULE-042, RULE-043, RULE-044, RULE-045]
+      x-rate-limit: Microsoft only; 60/s global
+      x-idempotent: false
+      description: >-
+        CR-036 (ADR-050, SEC-105). Called by Microsoft's bot service. The signature, issuer, app, time and answer address of the bearer token are checked
+        before the message is used. The same message twice counts once. Not linked: one fixed answer per 24 h, nothing stored. Always `200` after the checks.
+      security:
+      - teamsToken: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/TeamsActivity'}
+      responses:
+        '200': {description: 'Acknowledged (always, after verification)'}
+        '401':
+          description: 'Problem details. Codes: WEBHOOK_SIGNATURE_INVALID'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /webhooks/email:
     post:
       tags: [channels]
@@ -13578,7 +13696,7 @@ paths:
       x-host: admin
       security:
       - staffCookieAuth: []
-      description: 'CR-021. Admin host. Platform owner only. Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). `dailySummary` (DEV-261) is always sent whole and counts from the next job tick. Audit `setting.change` with before/after and the reason. `contactEmail` needs no reason (CR-031, ADR-040 §12). ADR-040 §7.'
+      description: 'CR-021. Admin host. Platform owner only. Applies to accounts created afterwards; waiting, running and staff-set accounts do not change (EC-253). `dailySummary` (DEV-261) is always sent whole and counts from the next job tick. Audit `setting.change` with before/after and the reason. `contactEmail` (CR-031, ADR-040 §12) and `teamsChannel` (CR-036, ADR-050) need no reason. ADR-040 §7.'
       requestBody:
         required: true
         content:
@@ -14247,6 +14365,7 @@ components:
         password and TOTP (RULE-065); revoking the row ends the session at once. CR-007 (owner decisions D-1 and D-3, 2026-11-28): the name was `msq_session`
         and there was no maximum lifetime; both built in the phase 08 fixes (TD-057, TD-059).'}
     telegramSecret: {type: apiKey, in: header, name: X-Telegram-Bot-Api-Secret-Token, description: Secret set with setWebhook; compared in constant time.}
+    teamsToken: {type: http, scheme: bearer, description: 'Token signed by the bot service of Microsoft (RS256, published keys), CR-036.'}
     svixSignature: {type: apiKey, in: header, name: svix-signature, description: Email provider webhook signature (with svix-id and svix-timestamp headers).}
     standardWebhookSignature: {type: apiKey, in: header, name: webhook-signature, description: 'CR-017 (API-123): Supabase Auth hook signature (Standard Webhooks:
         webhook-id, webhook-timestamp, webhook-signature), checked with the hook secret; timestamp skew ≤ 5 min.'}
@@ -14758,7 +14877,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
     Budget:
       type: object
       required: [unit, hardStop]
@@ -14782,7 +14901,7 @@ components:
         modelId: {type: string, maxLength: 200}
     Settings:
       type: object
-      required: [uiLanguage, reportLanguage, answerLanguage, timeZone, dailyReport, retentionDays, telegramExpertAccess]
+      required: [uiLanguage, reportLanguage, answerLanguage, timeZone, dailyReport, retentionDays, telegramExpertAccess, teamsExpertAccess]
       properties:
         uiLanguage:
           type: string
@@ -14797,6 +14916,7 @@ components:
         dailyReport: {$ref: '#/components/schemas/DailyReportSettings'}
         retentionDays: {type: integer, minimum: 30, maximum: 730, default: 365}
         telegramExpertAccess: {type: boolean, default: false}
+        teamsExpertAccess: {type: boolean, default: true, description: 'CR-036 (RULE-173): expert agents answer in Microsoft Teams'}
         lightModel:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -14828,6 +14948,7 @@ components:
         dailyReport: {$ref: '#/components/schemas/DailyReportSettings'}
         retentionDays: {type: integer, minimum: 30, maximum: 730}
         telegramExpertAccess: {type: boolean}
+        teamsExpertAccess: {type: boolean}
         lightModel:
           oneOf:
           - {$ref: '#/components/schemas/ModelRef'}
@@ -14856,7 +14977,7 @@ components:
                 enum: [reminder, daily_report, scheduled_report, system_alert]
               channel:
                 type: string
-                enum: [in_app, email, telegram]
+                enum: [in_app, email, telegram, teams]
               enabled: {type: boolean}
     Processor:
       type: object
@@ -15231,7 +15352,7 @@ components:
           - {type: 'null'}
         channel:
           type: string
-          enum: [web, telegram]
+          enum: [web, telegram, teams]
         content: {type: string, minLength: 0, maxLength: 100000}
         status:
           type: string
@@ -15673,7 +15794,7 @@ components:
           format: date-time
         decidedVia:
           type: [string, 'null']
-          enum: [web, telegram, null]
+          enum: [web, telegram, teams, null]
     ProposalDecisionRequest:
       type: object
       required: [decision]
@@ -15741,7 +15862,7 @@ components:
           description: Channels whose delivery of the report notification succeeded (CR-005, DEV-71)
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
     ScheduledTask:
       type: object
       required: [id, agentId, topic, frequency, localTime, channels, status]
@@ -15764,7 +15885,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
         status:
           type: string
           enum: [active, paused]
@@ -15799,7 +15920,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
         sourceMessageId: {type: string, format: uuid}
     UpdateScheduledTaskRequest:
       type: object
@@ -15818,7 +15939,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
         status:
           type: string
           enum: [active, paused]
@@ -15857,7 +15978,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
         status:
           type: string
           enum: [scheduled, delivered, done, cancelled]
@@ -15866,7 +15987,7 @@ components:
           format: date-time
         createdVia:
           type: string
-          enum: [web, telegram, chat]
+          enum: [web, telegram, chat, teams]
     ParseReminderRequest:
       type: object
       required: [text]
@@ -15902,7 +16023,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
         sourceMessageId: {type: string, format: uuid}
     UpdateReminderRequest:
       type: object
@@ -15919,7 +16040,7 @@ components:
           type: array
           items:
             type: string
-            enum: [in_app, email, telegram]
+            enum: [in_app, email, telegram, teams]
     ReminderActionRequest:
       type: object
       required: [action]
@@ -16025,7 +16146,7 @@ components:
         body: {type: string, minLength: 1, maxLength: 20000}
         createdVia:
           type: string
-          enum: [web, telegram, voice, chat]
+          enum: [web, telegram, voice, chat, teams]
         createdAt: {type: string, format: date-time}
         updatedAt: {type: string, format: date-time}
     CreateNoteRequest:
@@ -16224,7 +16345,7 @@ components:
       properties:
         channel:
           type: string
-          enum: [in_app, email, telegram]
+          enum: [in_app, email, telegram, teams]
         status:
           type: string
           enum: [pending, sent, retrying, failed, fallback_used]
@@ -16254,18 +16375,19 @@ components:
           items: {$ref: '#/components/schemas/Delivery'}
     ChannelLink:
       type: object
-      required: [id, channel, status, linkedAt]
+      required: [id, channel, status, linkedAt, blocked]
       properties:
         id: {type: string, format: uuid}
         channel:
           type: string
-          enum: [telegram]
+          enum: [telegram, teams]
         displayName:
           type: [string, 'null']
         status:
           type: string
           enum: [active, unlinked]
         linkedAt: {type: string, format: date-time}
+        blocked: {type: boolean, description: 'CR-036 (EC-352): the channel refuses our messages; other channels are used until the person writes again'}
     LinkCode:
       type: object
       required: [code, deepLink, expiresAt]
@@ -16273,6 +16395,17 @@ components:
         code: {type: string, pattern: '^[A-Z0-9]{8}$'}
         deepLink: {type: string, format: uri}
         expiresAt: {type: string, format: date-time}
+    TeamsActivity:
+      type: object
+      required: [type, id, serviceUrl, channelId, conversation]
+      properties:
+        type: {type: string}
+        id: {type: string}
+        serviceUrl: {type: string}
+        channelId: {type: string, enum: [msteams]}
+        conversation: {type: object}
+      additionalProperties: true
+      description: Activity of Microsoft's Bot Framework (messages, button presses and installation are read)
     TelegramUpdate:
       type: object
       required: [update_id]
@@ -17874,7 +18007,7 @@ components:
         reason: {type: string, minLength: 1, maxLength: 500}
     PlatformSettings:
       type: object
-      required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday, dailySummary, contactEmail]
+      required: [automaticTrialStart, automaticTrialsPerDay, automaticTrialsToday, dailySummary, contactEmail, teamsChannel]
       description: 'CR-021 (RULE-120, ADR-040 §7). Settings of the whole platform.'
       properties:
         automaticTrialStart: {type: boolean, description: New accounts start their trial by themselves}
@@ -17882,6 +18015,7 @@ components:
         automaticTrialsToday: {type: integer, minimum: 0}
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, description: 'CR-031 (RULE-162): the contact address on the landing page; null: none'}
+        teamsChannel: {type: boolean, description: 'CR-036 (RULE-173): customers can use Microsoft Teams'}
     DailySummarySettings:
       type: object
       required: [enabled, time, topics, language]
@@ -17906,7 +18040,8 @@ components:
         automaticTrialsPerDay: {type: integer, minimum: 0, maximum: 10000}
         dailySummary: {$ref: '#/components/schemas/DailySummarySettings'}
         contactEmail: {type: [string, 'null'], format: email, maxLength: 254, description: 'CR-031: null takes the address away'}
-        reason: {type: string, minLength: 1, maxLength: 500, description: 'Needed for everything but `contactEmail` (RULE-117)'}
+        teamsChannel: {type: boolean, description: 'CR-036: customers see Teams only when our app is registered at Microsoft too'}
+        reason: {type: string, minLength: 1, maxLength: 500, description: 'Needed for everything but `contactEmail` and `teamsChannel` (RULE-117)'}
     SubscriptionSummary:
       type: object
       required: [status]

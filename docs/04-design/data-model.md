@@ -48,6 +48,7 @@
 | 0.42 | 2026-12-30 | developer (CR-032) | `public.agent_memory`, `membership.agent_memory`, `message.skill` (§2.12.1); `catalogue_agent_version.skills`, `platform.catalogue_language_check` (§2.12.2) **built**. Migration `20270118000000_wave_c_agent_skills_memory.sql` (RULE-164..RULE-166, ADR-046) |
 | 0.43 | 2026-12-30 | developer (CR-033) | `account_subscription.billing_period` also `free` and `lifetime` (price 0; `lifetime` without `ends_at`: check `account_subscription_special`); function `app.public_plans()` for the price page, only for `msq_global`. Migration `20270119000000_wave_c_public_plans.sql` (RULE-167, RULE-169, ADR-047) |
 | 0.44 | 2026-12-30 | developer (CR-034) | `owner_settings.ui_theme` and `member_settings.ui_theme` also `sky`, `sand`, `blossom`, `midnight`, `ocean`, `sunset`, `gold`. Migration `20270120000000_wave_c_more_themes.sql` (RULE-170, ADR-048) |
+| 0.45 | 2026-12-30 | developer (CR-036) | `teams` accepted in every channel column; `channel_link.blocked_at`, `owner_settings.teams_expert_access`, `ops.channel_inbound.message_ref`, `platform.setting.teams_channel`; external id of a Teams person `teams:` + keyed hash. Migration `20270121000000_wave_c_teams_channel.sql` (RULE-173, ADR-050) |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -143,6 +144,7 @@ erDiagram
     text_array daily_report_channels
     int retention_days "30 to 730"
     bool telegram_expert_access
+    bool teams_expert_access
     uuid light_model_connection_id FK
     text light_model_id
     text budget_unit
@@ -246,7 +248,7 @@ erDiagram
     uuid turn_id FK
     text author_type "owner agent system"
     uuid agent_id FK
-    text channel "web telegram"
+    text channel "web telegram teams"
     text content
     text status
     text mode "single multi review consolidated"
@@ -354,7 +356,7 @@ erDiagram
     text status "pending accepted rejected expired"
     timestamptz expires_at
     timestamptz decided_at
-    text decided_via "web telegram"
+    text decided_via "web telegram teams"
     uuid resulting_kb_item_id FK
     uuid_array agent_ids "CR-005: agents for scope agents"
     text title "CR-005"
@@ -441,7 +443,7 @@ erDiagram
     text status "scheduled delivered done cancelled"
     timestamptz snoozed_until
     bool resent
-    text created_via "web telegram chat"
+    text created_via "web telegram chat teams"
     uuid source_message_id FK "CR-005"
     timestamptz last_fired_at "CR-005"
   }
@@ -563,7 +565,8 @@ erDiagram
   channel_link {
     uuid id PK
     uuid account_id FK
-    text channel "telegram (whatsapp teams in v2)"
+    text channel "telegram teams"
+    timestamptz blocked_at
     text external_user_id UK "per channel when active"
     uuid chat_secret_id FK "encrypted chat id"
     text display_name
@@ -764,6 +767,7 @@ erDiagram
     text callback_id
     text callback_data
     bigint telegram_message_id
+    text message_ref
   }
   channel_action {
     uuid id PK

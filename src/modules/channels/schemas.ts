@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import type { ChannelUpdate } from './types';
+
 /** API-099 path parameter. */
 export const linkIdSchema = z.uuid();
 
@@ -35,3 +37,25 @@ export const telegramUpdateSchema = z.looseObject({
     .optional(),
 });
 export type TelegramUpdate = z.infer<typeof telegramUpdateSchema>;
+
+/** Group chats and bots are ignored (null); so is an update without a sender. */
+export function telegramChannelUpdate(update: TelegramUpdate): ChannelUpdate | null {
+  const callback = update.callback_query;
+  const message = callback ? callback.message : update.message;
+  const from = callback ? callback.from : update.message?.from;
+  if (!from || from.is_bot) return null;
+  if (message && message.chat.type !== 'private') return null;
+  const name = from.username ? `@${from.username}` : (from.first_name ?? null);
+  return {
+    eventId: String(update.update_id),
+    sender: {
+      userId: String(from.id),
+      chatId: String(message?.chat.id ?? from.id),
+      lang: from.language_code?.toLowerCase().startsWith('ar') ? 'ar' : 'en',
+      displayName: name ? name.slice(0, 100) : null,
+    },
+    text: callback ? null : (update.message?.text ?? null),
+    button: callback ? { callbackId: callback.id, data: callback.data ?? null } : null,
+    messageRef: message ? String(message.message_id) : null,
+  };
+}

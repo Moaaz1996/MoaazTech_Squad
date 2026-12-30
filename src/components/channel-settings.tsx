@@ -21,40 +21,46 @@ import { PasswordField } from './ui/password-field';
 /** API ChannelLink. */
 export interface ChannelLinkView {
   id: string;
-  channel: 'telegram';
+  channel: 'telegram' | 'teams';
   displayName: string | null;
   status: 'active' | 'unlinked';
   linkedAt: string;
+  blocked: boolean;
 }
 
 const field = 'mt-1 block w-full max-w-xs rounded-control border border-line px-3 py-2';
 const primaryButton =
   'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:opacity-60';
 const secondaryButton =
-  'rounded-control press border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-accent';
+  'inline-block rounded-control press border border-line bg-surface px-4 py-2 font-semibold text-ink hover:border-accent';
 
 /**
- * Telegram on the settings page (US-041, US-043; RULE-042, RULE-043): link with a one-time code (10 minutes,
+ * Telegram or Microsoft Teams (CR-036, RULE-173) on the settings page (US-041, US-043; RULE-042, RULE-043): link with a one-time code (10 minutes,
  * single use; the code needs a re-authentication first, CR-007 D-2) and see the link confirmed here once the bot
  * has it; unlink after re-authentication; the expert
  * access switch (off by default) with a short terms notice the owner confirms before switching it on.
  */
-export function TelegramSettings({
+export function ChannelSettings({
+  channel,
   initialLinks,
   expertAccess,
   configured,
 }: {
+  channel: ChannelLinkView['channel'];
   initialLinks: ChannelLinkView[];
   expertAccess: boolean;
   configured: boolean;
 }) {
-  const t = useTranslations('telegram');
+  const t = useTranslations<'telegram' | 'teams'>(channel);
+  const telegram = useTranslations('telegram');
+  const tt = useTranslations('teams');
+  const teams = channel === 'teams';
   const isAdmin = useIsAdmin(); // CR-020 C2b: the expert access is a setting of the account
   const trc = useTranslations('reauthCode');
   const locale = useLocale() as Locale;
   const router = useRouter();
   const ids = useId();
-  const [links, setLinks] = useState(initialLinks);
+  const [links, setLinks] = useState(initialLinks.filter((l) => l.channel === channel));
   const [code, setCode] = useState<{ code: string; deepLink: string; expiresAt: string } | null>(null);
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const [busy, setBusy] = useState(false);
@@ -71,11 +77,12 @@ export function TelegramSettings({
     if (!code) return;
     const timer = setInterval(() => {
       void api<ChannelLinkView[]>(locale, '/channels').then((res) => {
-        if (res.ok && res.data.length > 0) {
-          setLinks(res.data);
+        const mine = res.ok ? res.data.filter((l) => l.channel === channel) : [];
+        if (mine.length > 0) {
+          setLinks(mine);
           setCode(null);
           setMessage({ kind: 'success', text: t('linked') });
-          router.refresh(); // Telegram becomes selectable in the notification preferences
+          router.refresh(); // Telegram (or Teams) becomes selectable in the notification preferences
         }
       });
       if (new Date(code.expiresAt).getTime() <= Date.now()) {
@@ -84,7 +91,7 @@ export function TelegramSettings({
       }
     }, 3000);
     return () => clearInterval(timer);
-  }, [code, locale, router, t, setMessage]);
+  }, [channel, code, locale, router, t, setMessage]);
 
   /** API-098 with a re-authentication (CR-007 D-2): asks for password and code unless a recent one is usable. */
   async function createCode(withGrant: ReauthGrant | null = grant) {
@@ -96,7 +103,7 @@ export function TelegramSettings({
     setBusy(true);
     const res = await api<{ code: string; deepLink: string; expiresAt: string }>(
       locale,
-      '/channels/telegram/link-codes',
+      `/channels/${channel}/link-codes`,
       { method: 'POST', headers: { 'X-Reauth-Token': withGrant.token } },
     );
     setBusy(false);
@@ -140,7 +147,10 @@ export function TelegramSettings({
 
   async function saveExperts(on: boolean) {
     setBusy(true);
-    const res = await api(locale, '/settings', { method: 'PATCH', body: { telegramExpertAccess: on } });
+    const res = await api(locale, '/settings', {
+      method: 'PATCH',
+      body: teams ? { teamsExpertAccess: on } : { telegramExpertAccess: on },
+    });
     setBusy(false);
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     setExperts(on);
@@ -149,7 +159,7 @@ export function TelegramSettings({
   }
 
   return (
-    <section className="mt-10" aria-labelledby={`${ids}-title`} data-testid="telegram-settings">
+    <section className="mt-10" aria-labelledby={`${ids}-title`} data-testid={`${channel}-settings`}>
       <h2 id={`${ids}-title`} className={SECTION_TITLE}>
         {t('title')}
       </h2>
@@ -157,14 +167,39 @@ export function TelegramSettings({
 
       {!configured ? <p className="mt-3 text-sm text-warn">{t('notConfigured')}</p> : null}
 
+      {teams ? (
+        <>
+          <h3 className="mt-4 font-semibold">{tt('installTitle')}</h3>
+          <p className="mt-1 max-w-2xl text-sm text-mute">{tt('installHelp')}</p>
+          <a
+            href="/api/v1/channels/teams/package"
+            download
+            className={`mt-2 ${secondaryButton}`}
+            data-testid="teams-package"
+          >
+            {tt('getPackage')}
+          </a>
+          <h3 className="mt-6 font-semibold">{tt('linkTitle')}</h3>
+          <p className="mt-1 text-sm text-mute">{tt('adminNotice')}</p>
+        </>
+      ) : null}
+
       {link ? (
-        <div className="mt-3 rounded-control border border-line bg-surface p-3" data-testid="telegram-link">
+        <div
+          className="mt-3 rounded-control border border-line bg-surface p-3"
+          data-testid={`${channel}-link`}
+        >
           <p className="text-sm">
             {t('linkedAs')}{' '}
             <bdi dir="ltr" className="font-semibold">
               {link.displayName ?? t('noName')}
             </bdi>
           </p>
+          {link.blocked && teams ? (
+            <p className="mt-1 text-sm text-warn" data-testid="teams-blocked">
+              {tt('blocked')}
+            </p>
+          ) : null}
           <button type="button" className={`mt-2 ${secondaryButton}`} onClick={() => setReauth(link)}>
             {t('unlink')}
           </button>
@@ -176,13 +211,13 @@ export function TelegramSettings({
             className={primaryButton}
             disabled={busy || linkReauth}
             onClick={() => void createCode()}
-            data-testid="telegram-link-button"
+            data-testid={`${channel}-link-button`}
           >
             {code ? t('newCode') : t('link')}
           </button>
           {linkReauth ? (
             <ReauthForm
-              testId="telegram-link-reauth"
+              testId={`${channel}-link-reauth`}
               labels={{
                 title: t('reauthTitle'),
                 help: t('linkReauthHelp'),
@@ -200,11 +235,11 @@ export function TelegramSettings({
           {code ? (
             <div
               className="mt-3 rounded-control border border-accent bg-surface p-3"
-              data-testid="telegram-code"
+              data-testid={`${channel}-code`}
             >
               <p className="text-sm">{t('codeHelp')}</p>
               <p className="mt-2 text-2xl font-bold tracking-widest">
-                <bdi dir="ltr" data-testid="telegram-code-value">
+                <bdi dir="ltr" data-testid={`${channel}-code-value`}>
                   {code.code}
                 </bdi>
               </p>
@@ -258,9 +293,9 @@ export function TelegramSettings({
       ) : null}
 
       {isAdmin ? (
-        <div className="mt-6" data-testid="telegram-experts">
+        <div className="mt-6" data-testid={`${channel}-experts`}>
           <h3 className="font-semibold">{t('expertsTitle')}</h3>
-          <p className="mt-1 text-sm" data-testid="telegram-experts-state">
+          <p className="mt-1 text-sm" data-testid={`${channel}-experts-state`}>
             {experts ? t('expertsStateOn') : t('expertsStateOff')}
           </p>
           {experts ? (
@@ -272,12 +307,21 @@ export function TelegramSettings({
             >
               {t('expertsTurnOff')}
             </button>
+          ) : teams ? (
+            <button
+              type="button"
+              className={`mt-2 ${secondaryButton}`}
+              disabled={busy}
+              onClick={() => void saveExperts(true)}
+            >
+              {t('expertsTurnOn')}
+            </button>
           ) : (
             <div className="mt-2 rounded-control border border-line bg-surface p-3">
-              <p className="text-sm text-mute">{t('terms')}</p>
+              <p className="text-sm text-mute">{telegram('terms')}</p>
               <p className="mt-1 text-sm">
                 <Link href="/privacy" className="text-accent underline">
-                  {t('privacyLink')}
+                  {telegram('privacyLink')}
                 </Link>
               </p>
               <label className="mt-2 flex items-center gap-2 text-sm">
@@ -287,14 +331,14 @@ export function TelegramSettings({
                   checked={termsRead}
                   onChange={(e) => setTermsRead(e.target.checked)}
                 />
-                {t('termsRead')}
+                {telegram('termsRead')}
               </label>
               <button
                 type="button"
                 className={`mt-2 ${primaryButton}`}
                 disabled={busy || !termsRead}
                 onClick={() => void saveExperts(true)}
-                data-testid="telegram-experts-on"
+                data-testid={`${channel}-experts-on`}
               >
                 {t('expertsTurnOn')}
               </button>

@@ -14,6 +14,7 @@ export async function reportPageData(accountId: string) {
     ...settings.dailyReport,
     timeZone: settings.timeZone,
     telegramLinked: channels.telegramLinked,
+    teamsLinked: channels.teamsLinked,
   };
   return { reports: page.items, settings: reportSettings, agents };
 }

@@ -2295,6 +2295,18 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Side effects:** Inserts `inbound_event`; for a linked chat stores the text or button data in `ops.channel_inbound` and enqueues a `telegram.inbound` job (job payloads hold ids only); `/start <code>` and unlinked senders are handled in the webhook invocation after the response (CR-005, DEV-79, DEV-80).  
 **Sequence diagram:** [api-sequence-diagrams.md#telegram-inbound](api-sequence-diagrams.md#telegram-inbound)
 
+#### API-269..API-271 — Microsoft Teams (CR-036, ADR-050)
+
+| API | Call | Who | What it does |
+|---|---|---|---|
+| API-269 | `POST /channels/teams/webhook` | Microsoft's bot service only | Checks size (256 KB), signature (RS256, published keys), issuer, our app, time and the signed address for answers, then takes the message. `401` when a check fails, `404` while our app is not set up, `503` when the keys cannot be read (Microsoft sends it again), otherwise `200` |
+| API-270 | `GET /channels/teams/package` | Signed-in customer | The app as a zip file for the administrator of the company; the same for everybody. `503` while Teams is closed |
+| API-271 | `POST /channels/teams/link-codes` | Signed-in customer with `X-Reauth-Token` | As API-098. The code is sent alone in the chat. `503` while Teams is closed |
+
+**Rules:** RULE-042..RULE-045 as on Telegram, RULE-173. The same message twice counts once; one that comes more than 10 minutes late is not answered
+(EC-355). A group gets one fixed sentence (EC-354). `403` or `404` from Teams marks the link as blocked (`blocked` in API-097) until a message gets through (EC-352).
+The switch is `teamsChannel` in API-226 and API-227.
+
 #### API-101 — Email provider event webhook (bounces, complaints) — `POST /webhooks/email`
 
 | Field | Value |
@@ -4591,6 +4603,9 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-098 | POST | `/channels/telegram/link-codes` | US-041 |
 | API-099 | DELETE | `/channels/{linkId}` | US-041 |
 | API-100 | POST | `/channels/telegram/webhook` | US-041, US-043, US-027, US-032, US-033, US-034, US-045 |
+| API-269 | POST | `/channels/teams/webhook` | US-171, US-172 |
+| API-270 | GET | `/channels/teams/package` | US-171 |
+| API-271 | POST | `/channels/teams/link-codes` | US-171 |
 | API-101 | POST | `/webhooks/email` | US-040 |
 | API-102 | POST | `/privacy/exports` | US-055 |
 | API-103 | GET | `/privacy/exports/{exportId}` | US-055 |

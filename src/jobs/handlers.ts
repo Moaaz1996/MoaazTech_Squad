@@ -34,6 +34,7 @@ export interface HandlerServices {
   reports: ReportService;
   scheduler: SchedulerService;
   channels: ChannelService;
+  teams: ChannelService;
   dataRights: DataRightsService;
   /** CR-020 C2b: an alert of a login without an account, by e-mail only. */
   loginAlert: (userId: string, template: 'lockout', key: string) => Promise<void>;
@@ -83,10 +84,12 @@ const reminderPayload = z.object({
   minutes: z.number().int().min(0).max(1440).optional(),
 });
 const meetingPayload = z.object({ meetingId: z.uuid() });
-const inboundPayload = z.object({ inboundId: z.uuid() });
-const replyPayload = z.object({ messageId: z.uuid() });
+/** CR-036: a job without a channel is from before Microsoft Teams. */
+const chatChannel = z.enum(['telegram', 'teams']).default('telegram');
+const inboundPayload = z.object({ inboundId: z.uuid(), channel: chatChannel });
+const replyPayload = z.object({ messageId: z.uuid(), channel: chatChannel });
 const turnPayload = z.object({ turnId: z.uuid() });
-const cardPayload = z.object({ threadId: z.uuid(), messageId: z.uuid() });
+const cardPayload = z.object({ threadId: z.uuid(), messageId: z.uuid(), channel: chatChannel });
 const exportPayload = z.object({ exportId: z.uuid() });
 const deletionPayload = z.object({ deletionId: z.uuid() });
 const chunkPayload = z.object({ meetingId: z.uuid(), seq: z.number().int().min(0).max(35) });
@@ -116,8 +119,10 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
     reports,
     scheduler,
     channels,
+    teams,
     dataRights,
   } = services;
+  const service = (channel: 'telegram' | 'teams') => (channel === 'teams' ? teams : channels);
   return {
     'notification.deliver': {
       retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,
@@ -265,11 +270,11 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
         }
         for (const messageId of result.askedIn) {
           await chat.publishKnowledge(turn.threadId, messageId);
-          if (turn.channel !== 'telegram') continue;
+          if (turn.channel === 'web') continue;
           await ctx.followUp({
             accountId: ctx.accountId,
             kind: 'telegram.kb_question',
-            payload: { threadId: turn.threadId, messageId },
+            payload: { threadId: turn.threadId, messageId, channel: turn.channel },
             dedupeKey: `tg_kbq:${messageId}`,
             maxAttempts: 8,
           });
@@ -375,7 +380,8 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       retryDelaysMs: [30_000],
       alertWhenDead: false,
       async run(ctx) {
-        await channels.processInbound(ctx.accountId, payload(inboundPayload, ctx).inboundId);
+        const { inboundId, channel } = payload(inboundPayload, ctx);
+        await service(channel).processInbound(ctx.accountId, inboundId);
       },
     },
     // US-043 / US-045: an agent reply delivered to Telegram, with the RULE-044 retry delays; after the last
@@ -384,13 +390,13 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       retryDelaysMs: DELIVERY_RETRY_DELAYS_MS,
       alertWhenDead: false,
       async run(ctx) {
-        const { messageId } = payload(replyPayload, ctx);
-        const result = await channels.deliverReply(ctx.accountId, messageId);
+        const { messageId, channel } = payload(replyPayload, ctx);
+        const result = await service(channel).deliverReply(ctx.accountId, messageId);
         if (result.status === 'ok') return;
         if (result.status === 'retryable' && !ctx.lastAttempt) {
           throw new RetryableJobError(result.code, result.retryAfterMs);
         }
-        await channels.replyUndelivered(ctx.accountId, messageId);
+        await service(channel).replyUndelivered(ctx.accountId, messageId);
         throw new PermanentJobError(result.code);
       },
     },
@@ -400,8 +406,8 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       retryDelaysMs: [30_000, MINUTE, 4 * MINUTE, 9 * MINUTE],
       alertWhenDead: false, // the questions stay on the web card and the Suggestions tab
       async run(ctx) {
-        const { threadId, messageId } = payload(cardPayload, ctx);
-        const result = await channels.sendKnowledgeCard(ctx.accountId, threadId, messageId);
+        const { threadId, messageId, channel } = payload(cardPayload, ctx);
+        const result = await service(channel).sendKnowledgeCard(ctx.accountId, threadId, messageId);
         if (result.status === 'ok') return;
         if (result.status === 'retryable') throw new RetryableJobError(result.code, result.retryAfterMs);
         throw new PermanentJobError(result.code);

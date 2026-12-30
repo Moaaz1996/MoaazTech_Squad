@@ -46,6 +46,7 @@ describe('settings (API-009, API-010)', () => {
       dailyReport: { enabled: true, time: '21:00', channels: ['in_app'] },
       retentionDays: 365,
       telegramExpertAccess: false,
+      teamsExpertAccess: true,
       lightModel: null,
       budget: null,
       semanticKbSearch: false,

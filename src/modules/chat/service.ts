@@ -58,7 +58,7 @@ export interface Message {
   threadId: string;
   authorType: 'owner' | 'agent' | 'system';
   agent: AgentRef | null;
-  channel: 'web' | 'telegram';
+  channel: 'web' | 'telegram' | 'teams';
   content: string;
   status: repo.MessageStatus;
   mode: repo.MessageMode | null;
@@ -81,7 +81,7 @@ export interface Message {
 export interface TurnForCheck {
   threadId: string;
   messageId: string;
-  channel: 'web' | 'telegram';
+  channel: 'web' | 'telegram' | 'teams';
   /** The owner's own words, without mentions (RULE-069: attachments are never part of it). */
   text: string;
   replies: { messageId: string; agentId: string }[];
@@ -465,7 +465,7 @@ export class ChatService {
     threadId: string,
     input: SendMessageInput,
     locale: Locale,
-    options: { channel?: 'telegram' } = {},
+    options: { channel?: 'telegram' | 'teams' } = {},
   ): Promise<SendMessageAccepted> {
     const { db, clock, gateway, notices } = this.deps;
     await this.liveThread(accountId, threadId);
@@ -705,7 +705,7 @@ export class ChatService {
     accountId: string,
     threadId: string,
     content: string,
-    options: { expertAccess: boolean; locale: Locale },
+    options: { expertAccess: boolean; locale: Locale; channel: 'telegram' | 'teams' },
   ): Promise<
     | { status: 'accepted'; accepted: SendMessageAccepted }
     | { status: 'expert_redirect' }
@@ -736,7 +736,7 @@ export class ChatService {
       return {
         status: 'accepted',
         accepted: await this.send(accountId, threadId, { content, discuss: false }, options.locale, {
-          channel: 'telegram',
+          channel: options.channel,
         }),
       };
     }
@@ -753,7 +753,7 @@ export class ChatService {
         threadId,
         { content, discuss: false, agentIds: addressees },
         options.locale,
-        { channel: 'telegram' },
+        { channel: options.channel },
       ),
     };
   }
@@ -794,9 +794,9 @@ export class ChatService {
     await this.deps.live?.publish(threadId, 'message.knowledge', { messageId });
   }
 
-  /** Agent replies of a finished turn whose owner message came from Telegram (to deliver them there). */
-  async channelReplies(accountId: string, turnId: string): Promise<string[]> {
-    return repo.channelReplies(this.deps.db, accountId, turnId, 'telegram');
+  /** Agent replies of a finished turn whose owner message came from the channel (to deliver them there). */
+  async channelReplies(accountId: string, turnId: string, channel: 'telegram' | 'teams'): Promise<string[]> {
+    return repo.channelReplies(this.deps.db, accountId, turnId, channel);
   }
 
   /** One agent reply as a channel shows it: text, sources, status, its agent and thread. */

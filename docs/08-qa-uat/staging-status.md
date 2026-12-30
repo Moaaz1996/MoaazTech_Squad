@@ -68,6 +68,7 @@ Last updated: 2026-12-25 (CR-026 build 1: team limits migration applied)
 - `20270117000000_wave_c_customer_backup_codes.sql` (CR-020 rev 3c, DEF-043, PR #147) was applied to staging on 2026-12-26 (20:54 UTC, stored version `20261226205444`) through the Supabase connector with the owner's approval, **before** PR #147 was merged. Verified: columns, constraints, policies and triggers of all schemas and the new function equal the PostgreSQL 16 rehearsal; the table has row security, rights only for `msq_global`, and no rows. The other differences are the known ones of the earlier migrations.
 - `20270118000000_wave_c_agent_skills_memory.sql` (CR-032, PR #149) was applied to staging on 2026-12-30 (11:05 UTC, stored version `20261230110525`) through the Supabase connector with the owner's approval, **before** PR #149 was merged. Verified: columns, constraints, policies and triggers of all schemas, the 12 new or changed functions and the three skills of each of the 8 built-in agents equal the PostgreSQL 16 rehearsal. The other differences are the known ones of the earlier migrations.
 - `20270119000000_wave_c_public_plans.sql` (CR-033, PR #154) was applied to staging on 2026-12-30 (11:43 UTC, stored version `20261230114342`) through the Supabase connector with the owner's approval, **before** PR #154 was merged. Verified: columns, constraints, policies and triggers of all schemas, the three functions and the two checks equal the PostgreSQL 16 rehearsal; `app.public_plans()` answers with the trial and the paid plan. The other differences are the known ones of the earlier migrations.
+- `20270120000000_wave_c_more_themes.sql` (CR-034, PR #155) was applied to staging on 2026-12-30 (12:07 UTC, stored version `20261230120723`) through the Supabase connector with the owner's approval, **before** PR #155 was merged. Verified: all columns and constraints of the schema `public` equal the PostgreSQL 16 rehearsal, both checks are validated.
 - **Any new file in `supabase/migrations/` must be applied to staging by hand** (with owner approval), until phase 09 adds the migration step to the deploy pipeline.
 - One-off staging correction (2026-11-29, owner-approved): `app.normalize_alias` was re-created to match `main` exactly, after a copy error during the first apply. Verified with 7 checks.
 
@@ -148,6 +149,11 @@ merge (names only, never values in chat or in the repo):
    the addresses in its CORS policy. Cloudflare → R2 → bucket `msq-staging` → Settings → CORS policy: add `https://<ADMIN_HOST>` to
    `AllowedOrigins`, next to the app address. Without it, adding a file in the portal ends with "The upload did not finish"; texts and
    the test chat work. Production needs both addresses from the start.
+
+**Microsoft Teams (CR-036), later and optional.** Without these steps nothing about Teams is shown to customers.
+1. A free app and bot registration at Microsoft (Azure Bot), message address `https://<APP_HOST>/api/v1/channels/teams/webhook`, channel Microsoft Teams on.
+2. Vercel environment variables (Production, as Secret): `TEAMS_APP_ID`, `TEAMS_APP_SECRET`, `TEAMS_TENANT_ID`; then deploy.
+3. Admin portal → Settings → Channels: switch on "Microsoft Teams for customers". Test with one company account before customers use it (R-55).
 
 ## 3. Settings in place (names only)
 | Where | Names |

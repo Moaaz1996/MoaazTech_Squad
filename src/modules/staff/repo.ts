@@ -358,6 +358,7 @@ export interface PlatformSettingRow {
   summary_topics: DailySummaryTopic[];
   summary_language: 'en' | 'ar';
   contact_email: string | null;
+  teams_channel: boolean;
 }
 
 export async function platformSetting(db: StaffDb): Promise<PlatformSettingRow> {
@@ -415,6 +416,18 @@ export async function setContactEmail(
   await db.query(`select staff_view.set_contact_email($1, $2, $3)`, [
     input.staffId,
     input.email,
+    input.requestId,
+  ]);
+}
+
+/** CR-036 (RULE-173): opens or closes Microsoft Teams for everybody. */
+export async function setTeamsChannel(
+  db: Db,
+  input: { staffId: string; open: boolean; requestId: string },
+): Promise<void> {
+  await db.query(`select staff_view.set_teams_channel($1, $2, $3)`, [
+    input.staffId,
+    input.open,
     input.requestId,
   ]);
 }

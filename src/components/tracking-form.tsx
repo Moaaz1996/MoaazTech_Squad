@@ -24,6 +24,7 @@ export interface TrackingDraft {
   localTime: string;
   email: boolean;
   telegram: boolean;
+  teams: boolean;
 }
 
 /** API-064 body from the form (RULE-026). */
@@ -35,7 +36,12 @@ export function draftToBody(d: TrackingDraft) {
     localTime: d.localTime,
     ...(d.frequency === 'weekly' ? { weekdays: [...d.weekdays].sort((a, b) => a - b) } : {}),
     ...(d.frequency === 'monthly' ? { monthDay: d.monthDay } : {}),
-    channels: ['in_app', ...(d.email ? ['email'] : []), ...(d.telegram ? ['telegram'] : [])],
+    channels: [
+      'in_app',
+      ...(d.email ? ['email'] : []),
+      ...(d.telegram ? ['telegram'] : []),
+      ...(d.teams ? ['teams'] : []),
+    ],
   };
 }
 
@@ -59,12 +65,14 @@ export function TrackingFields({
   agents,
   timeZone,
   telegramLinked,
+  teamsLinked,
 }: {
   draft: TrackingDraft;
   onChange: (next: TrackingDraft) => void;
   agents: TrackingAgent[];
   timeZone: string;
   telegramLinked: boolean;
+  teamsLinked: boolean;
 }) {
   const t = useTranslations('tracking');
   const locale = useLocale() as Locale;
@@ -214,6 +222,17 @@ export function TrackingFields({
             />
             {t('telegram')}
           </label>
+          {teamsLinked ? (
+            <label className="flex items-center gap-1">
+              <input
+                {...nonCredentialInputProps}
+                type="checkbox"
+                checked={draft.teams}
+                onChange={(e) => set({ teams: e.target.checked })}
+              />
+              {t('teams')}
+            </label>
+          ) : null}
         </div>
       </fieldset>
     </div>

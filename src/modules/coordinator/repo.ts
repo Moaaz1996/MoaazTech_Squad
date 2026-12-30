@@ -2,7 +2,7 @@ import type { Db } from '@/lib/db/types';
 
 /** SQL for reminders, tasks and notes (parameterised; every statement is scoped to the account). */
 export type ReminderStatus = 'scheduled' | 'delivered' | 'done' | 'cancelled';
-export type Channel = 'in_app' | 'email' | 'telegram';
+export type Channel = 'in_app' | 'email' | 'telegram' | 'teams';
 
 export interface ReminderRow {
   id: string;
@@ -15,7 +15,7 @@ export interface ReminderRow {
   status: ReminderStatus;
   snoozed_until: Date | null;
   resent: boolean;
-  created_via: 'web' | 'telegram' | 'chat';
+  created_via: 'web' | 'telegram' | 'teams' | 'chat';
   last_fired_at: Date | null;
   created_at: Date;
 }
@@ -32,7 +32,7 @@ export async function insertReminder(
     timeZone: string;
     advanceNotices: number[];
     channels: Channel[];
-    createdVia: 'web' | 'chat' | 'telegram';
+    createdVia: 'web' | 'chat' | 'telegram' | 'teams';
     sourceMessageId: string | null;
     now: Date;
   },
@@ -159,15 +159,6 @@ export async function reminderChannels(db: Db, accountId: string): Promise<Chann
     [accountId],
   );
   return rows.map((r) => r.channel);
-}
-
-export async function telegramLinked(db: Db, accountId: string): Promise<boolean> {
-  const [row] = await db.query<{ linked: boolean }>(
-    `select exists (select 1 from public.channel_link
-       where account_id = $1 and channel = 'telegram' and status = 'active') as linked`,
-    [accountId],
-  );
-  return row?.linked ?? false;
 }
 
 export async function ownerZone(db: Db, accountId: string): Promise<{ zone: string; language: 'ar' | 'en' }> {
@@ -324,7 +315,7 @@ export async function agendaTasks(db: Db, accountId: string, start: Date, end: D
 export interface NoteRow {
   id: string;
   body: string;
-  created_via: 'web' | 'telegram' | 'voice' | 'chat';
+  created_via: 'web' | 'telegram' | 'teams' | 'voice' | 'chat';
   trashed_at: Date | null;
   purge_at: Date | null;
   created_at: Date;

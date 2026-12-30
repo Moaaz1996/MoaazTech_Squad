@@ -5,7 +5,7 @@ import { withApi } from '@/lib/http';
 import { logger } from '@/lib/logger';
 import { enforceRateLimit, RATE_LIMITS } from '@/lib/rate-limit';
 import { readTextCapped } from '@/lib/request';
-import { telegramUpdateSchema } from '@/modules/channels';
+import { telegramChannelUpdate, telegramUpdateSchema } from '@/modules/channels';
 
 // API-100 (US-041, US-043, US-045; ADR-012): called by Telegram only. The secret token set with setWebhook is
 // compared in constant time; then the update is de-duplicated by update_id and queued. Always 200 after
@@ -29,7 +29,8 @@ export const POST = withApi('POST /api/v1/channels/telegram/webhook', async (req
     // ignored below
   }
   const update = telegramUpdateSchema.safeParse(json);
-  if (update.success) await c.channels.receive(update.data);
-  else logger.warn({ event: 'telegram.update_ignored' });
+  const message = update.success ? telegramChannelUpdate(update.data) : null;
+  if (message) await c.channels.receive(message);
+  if (!update.success) logger.warn({ event: 'telegram.update_ignored' });
   return new Response(null, { status: 200, headers: { 'Cache-Control': 'private, no-store' } });
 });

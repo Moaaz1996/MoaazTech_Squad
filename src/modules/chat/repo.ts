@@ -37,7 +37,7 @@ export interface MessageRow {
   turn_id: string | null;
   author_type: 'owner' | 'agent' | 'system';
   agent_id: string | null;
-  channel: 'web' | 'telegram';
+  channel: 'web' | 'telegram' | 'teams';
   content: string;
   status: MessageStatus;
   mode: MessageMode | null;
@@ -357,7 +357,7 @@ export async function channelReplies(
   db: Db,
   accountId: string,
   turnId: string,
-  channel: 'telegram',
+  channel: 'telegram' | 'teams',
 ): Promise<string[]> {
   const rows = await db.query<{ id: string }>(
     `select r.id from public.message r
@@ -385,7 +385,7 @@ export async function insertMessage(
     round: number | null;
     systemCode?: string | null;
     /** Where the owner wrote (US-043: Telegram messages are saved in a web thread); replies follow it. */
-    channel?: 'web' | 'telegram';
+    channel?: 'web' | 'telegram' | 'teams';
     skill?: MessageSkill | null;
   },
 ): Promise<string> {

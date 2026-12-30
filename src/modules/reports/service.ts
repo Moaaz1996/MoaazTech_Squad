@@ -37,7 +37,7 @@ export interface DailyReportApi {
   aiUsed: boolean;
   content: string;
   proposals?: Proposal[];
-  deliveredChannels: ('in_app' | 'email' | 'telegram')[];
+  deliveredChannels: ('in_app' | 'email' | 'telegram' | 'teams')[];
 }
 
 export interface ProposalDraft {
@@ -145,7 +145,10 @@ export class ReportService {
   }
 
   /** API-062: today's report now, stored as `on_demand`; the schedule does not move (RULE-021). */
-  async sendNow(accountId: string, options: { channel?: 'telegram' } = {}): Promise<{ jobId: string }> {
+  async sendNow(
+    accountId: string,
+    options: { channel?: 'telegram' | 'teams' } = {},
+  ): Promise<{ jobId: string }> {
     const { db, jobs } = this.deps;
     const jobId = await jobs.enqueue(db, {
       accountId,
@@ -321,7 +324,10 @@ export class ReportService {
 
   private async toApi(rows: repo.ReportRow[]): Promise<DailyReportApi[]> {
     const ids = rows.flatMap((r) => (r.notification_id ? [r.notification_id] : []));
-    const byNotification = new Map<string, { channel: 'in_app' | 'email' | 'telegram'; status: string }[]>();
+    const byNotification = new Map<
+      string,
+      { channel: 'in_app' | 'email' | 'telegram' | 'teams'; status: string }[]
+    >();
     for (const d of await repo.deliveries(this.deps.db, ids)) {
       byNotification.set(d.notification_id, [...(byNotification.get(d.notification_id) ?? []), d]);
     }

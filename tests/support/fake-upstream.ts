@@ -13,6 +13,7 @@ import { createHash } from 'node:crypto';
  * Arabic text, "en" → English, none → a mixed Arabic/English sentence (EC-041). Keys as above ("sk-busy" → 429).
  * The `prompt` and `temperature` fields are recorded; "sk-valid-echo…" answers a silent clip with the prompt (EC-094).
  */
+import { FakeBotService } from './fake-bot-service';
 import { FakeBotApi } from './fake-telegram';
 
 export interface UpstreamCall {
@@ -374,6 +375,8 @@ export const broadcasts: { topic: string; event: string }[] = [];
 
 /** Telegram Bot API (slice 8, e2e): `/bot<token>/<method>` answered by one shared fake. */
 export const telegramBot = new FakeBotApi();
+/** CR-036: the bot service of Microsoft. */
+export const teamsBot = new FakeBotService();
 
 /** E-mails accepted by the fake Resend API (e2e). Subjects starting with "Monthly AI budget reached" are refused. */
 export const emails: { to: string[]; subject: string; text: string }[] = [];
@@ -409,6 +412,8 @@ export function upstreamResponse(
   const range = /^\/range\/([0-9A-F]{5})$/u.exec(path);
   if (range && method === 'GET') return pwnedRange(range[1]!);
   if (/^\/bot[^/]+\/\w+$/u.test(path) && method === 'POST') return telegramBot.handle(url, body);
+  const teams = teamsBot.handle(url, method, headers, body);
+  if (teams) return teams;
   if (path.endsWith('/api/v1/auth/keys') && method === 'POST') {
     const parsed = JSON.parse(body ?? '{}') as { code?: string; code_verifier?: string };
     return parsed.code === 'good-code' && parsed.code_verifier

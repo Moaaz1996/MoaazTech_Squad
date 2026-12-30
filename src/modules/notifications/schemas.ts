@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 /** RULE-038: notification types and v1 channels (API-011/012, API-094). */
 export const NOTIFICATION_TYPES = ['reminder', 'daily_report', 'scheduled_report', 'system_alert'] as const;
-export const CHANNELS = ['in_app', 'email', 'telegram'] as const;
+export const CHANNELS = ['in_app', 'email', 'telegram', 'teams'] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export type Channel = (typeof CHANNELS)[number];
 export type ExternalChannel = Exclude<Channel, 'in_app'>;

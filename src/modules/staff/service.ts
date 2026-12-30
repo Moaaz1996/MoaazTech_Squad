@@ -580,16 +580,17 @@ export class StaffService {
         language: row.summary_language,
       },
       contactEmail: row.contact_email,
+      teamsChannel: row.teams_channel,
     };
   }
 
   /**
    * API-227: the trial start, for accounts created from now on (EC-253), the daily summary, and the contact address of the
-   * landing page (CR-031). The database checks the person again and writes an audit entry for each of the three.
+   * landing page (CR-031), and Microsoft Teams (CR-036). The database checks the person again and writes an audit entry for each.
    */
   async changeSettings(
     call: StaffCall,
-    { dailySummary, contactEmail, reason = '', ...trials }: PlatformSettingsPatch,
+    { dailySummary, contactEmail, teamsChannel, reason = '', ...trials }: PlatformSettingsPatch,
   ) {
     const by = { staffId: call.staffId, requestId: call.requestId, reason };
     await this.db.transaction(async (tx) => {
@@ -597,6 +598,7 @@ export class StaffService {
         await repo.setPlatformSetting(tx, { ...trials, ...by });
       if (dailySummary) await repo.setDailySummary(tx, { ...dailySummary, ...by });
       if (contactEmail !== undefined) await repo.setContactEmail(tx, { ...by, email: contactEmail });
+      if (teamsChannel !== undefined) await repo.setTeamsChannel(tx, { ...by, open: teamsChannel });
     });
     return this.settings();
   }

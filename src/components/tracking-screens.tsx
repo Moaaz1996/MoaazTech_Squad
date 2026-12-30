@@ -30,7 +30,7 @@ export interface TaskView {
   localTime: string;
   weekdays?: number[];
   monthDay?: number | null;
-  channels: ('in_app' | 'email' | 'telegram')[];
+  channels: ('in_app' | 'email' | 'telegram' | 'teams')[];
   status: 'active' | 'paused';
   pausedReason?: 'owner' | 'agent_disabled' | null;
   nextRunAt?: string | null;
@@ -80,6 +80,7 @@ const EMPTY: TrackingDraft = {
   localTime: '08:00',
   email: false,
   telegram: false,
+  teams: false,
 };
 
 /**
@@ -92,12 +93,14 @@ export function TrackingScreen({
   agents,
   timeZone,
   telegramLinked,
+  teamsLinked,
   maxActive,
 }: {
   initial: TaskView[];
   agents: TrackingAgent[];
   timeZone: string;
   telegramLinked: boolean;
+  teamsLinked: boolean;
   maxActive: number;
 }) {
   const t = useTranslations('tracking');
@@ -217,6 +220,7 @@ export function TrackingScreen({
           agents={agents}
           timeZone={timeZone}
           telegramLinked={telegramLinked}
+          teamsLinked={teamsLinked}
         />
         <button
           type="submit"
