@@ -29,6 +29,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-17 | Agent skills and memory (CR-032) | US-161, US-162, US-163 |
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
+| E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4524,4 +4525,53 @@ Scenario: Start with an expert
 Scenario: A new customer (EC-347)
   Given I have not connected an AI account yet
   Then Home shows this step with a button to the guide
+```
+
+## Epic E-20 — Microsoft Teams (CR-036)
+
+### US-171 — Install and link Microsoft Teams (CR-036, owner decision 2026-12-29)
+**As a** customer whose company uses Microsoft Teams **I want** to link my Teams account **so that** I can reach my agents where I work.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-192, RULE-173, RULE-042, EC-352..EC-354 |
+
+```gherkin
+Scenario: The administrator installs the app
+  Given I open Settings, Channels, Microsoft Teams
+  When I press "Get the app for your administrator"
+  Then I get the app package and a one-page guide in my language
+
+Scenario: Link
+  Given the app is installed in my company
+  When I create a code on the web and send it to the app in Teams within 10 minutes
+  Then the app says which place it is linked to
+  And I get a security notice
+
+Scenario: Not linked
+  When somebody without a link writes to the app
+  Then they get one fixed text, and no AI is called
+```
+
+### US-172 — Chat with my agents in Microsoft Teams (CR-036, owner decision 2026-12-29)
+**As a** customer **I want** to ask my agents in Teams **so that** I do not have to change the window.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-192, RULE-173, RULE-043, RULE-045, RULE-105, EC-355 |
+
+```gherkin
+Scenario: Ask an expert
+  Given my Teams account is linked
+  When I write "@Finance what is VAT?"
+  Then Finance answers in Teams, marked as AI generated
+  And the conversation is in the web app too
+
+Scenario: Reminder
+  When a reminder is due and Teams is chosen for reminders
+  Then it arrives in Teams with "Done" and "Snooze"
+
+Scenario: In a group
+  When somebody mentions the app in a group chat
+  Then it answers only that it works in the private chat
 ```
