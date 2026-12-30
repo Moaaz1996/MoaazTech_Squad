@@ -235,6 +235,8 @@ test('US-171 TC-572 the platform owner opens Teams; a customer gets the app, lin
   await page.reload();
   const section = page.getByTestId('teams-settings');
   await expect(section.getByText(en.teams.adminNotice)).toBeVisible();
+  const file = await page.request.get('/api/v1/channels/teams/package');
+  expect(file.status(), await file.text()).toBe(200);
   const download = page.waitForEvent('download');
   await page.getByTestId('teams-package').click();
   expect((await download).suggestedFilename()).toBe('moaaztech-squad-teams.zip');
