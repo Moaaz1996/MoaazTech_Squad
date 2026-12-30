@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 import { defineConfig, devices } from '@playwright/test';
 
 import { E2E, upstreamOrigin } from './tests/e2e/support/config';
+import { TEAMS_APP } from './tests/support/fake-bot-service';
 
 /**
  * E2E tests (project-structure.md §5): Chromium desktop and a 360 px phone viewport against the production
@@ -49,6 +50,8 @@ const appEnv = {
   TELEGRAM_BOT_TOKEN: `e2e-fake-${randomBytes(4).toString('hex')}`,
   TELEGRAM_WEBHOOK_SECRET: randomBytes(24).toString('hex'),
   TELEGRAM_BOT_USERNAME: 'MsqE2eBot',
+  // CR-036: our app at the test double of Microsoft's bot service (tests/support/fake-bot-service.ts).
+  ...TEAMS_APP,
   // CR-020 C2: the sign-up's bot check. The page's widget script is a fake of the spec; the fake stack verifies.
   TURNSTILE_SITE_KEY: 'e2e-site-key',
   TURNSTILE_SECRET_KEY: `e2e-fake-${randomBytes(4).toString('hex')}`,

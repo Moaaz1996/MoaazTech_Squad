@@ -38,9 +38,11 @@ import { PGLiteSocketServer } from '@electric-sql/pglite-socket';
 import { createOwner } from '../../../src/modules/auth/owner-setup';
 import { pgliteDb } from '../../integration/support/pglite-db';
 import { signedHeaders } from '../../../src/lib/crypto/request-signature';
+import { teamsActivity } from '../../support/fake-bot-service';
 import {
   broadcasts,
   emails,
+  teamsBot,
   telegramBot,
   transcriptionResponse,
   upstreamResponse,
@@ -418,6 +420,21 @@ async function main() {
             'x-telegram-bot-api-secret-token': process.env.TELEGRAM_WEBHOOK_SECRET ?? '',
           },
           body: JSON.stringify(update),
+        });
+        return send(res, 200, { status: answer.status });
+      }
+      // CR-036: what the app sent to Teams, and a message of a person there, signed as Microsoft's service does.
+      if (url.pathname === '/__test/teams') return send(res, 200, { texts: teamsBot.texts });
+      if (url.pathname === '/__test/teams/message' && req.method === 'POST') {
+        const { text } = JSON.parse(await readBody(req)) as { text: string };
+        const now = new Date();
+        const answer = await fetch(`http://127.0.0.1:${E2E.appPort}/api/v1/channels/teams/webhook`, {
+          method: 'POST',
+          headers: {
+            'content-type': 'application/json',
+            authorization: `Bearer ${await teamsBot.token({ now })}`,
+          },
+          body: JSON.stringify(teamsActivity({ at: now, id: `e2e-${now.getTime()}`, text })),
         });
         return send(res, 200, { status: answer.status });
       }

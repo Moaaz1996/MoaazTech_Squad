@@ -341,6 +341,25 @@ describe('US-159 TC-551 the contact address of the landing page (API-226, API-22
     expect(await changes()).toEqual([]);
   });
 
+  it('US-171 RULE-173 the platform owner opens and closes Teams without a reason, with an audit entry; nobody else can', async () => {
+    const opened = await change(owner, { teamsChannel: true });
+    expect(opened.status).toBe(200);
+    const settings = (await opened.json()) as { teamsChannel: boolean };
+    expect(settings.teamsChannel).toBe(true);
+    expect(contractErrors('PlatformSettings', settings)).toEqual([]);
+    await change(owner, { teamsChannel: true }); // no change, no second entry
+    await change(owner, { teamsChannel: false });
+    expect(await changes()).toEqual([
+      { before: { teamsChannel: false }, after: { teamsChannel: true } },
+      { before: { teamsChannel: true }, after: { teamsChannel: false } },
+    ]);
+    const { cookie, staffId } = await subAdmin('huda.staff@example.test');
+    expect((await change(cookie, { teamsChannel: true })).status).toBe(403);
+    await expect(
+      app.db.query(`select staff_view.set_teams_channel($1, true, null)`, [staffId]),
+    ).rejects.toThrow(/FORBIDDEN/u);
+  });
+
   it('EC-326 when the database does not answer, the page is shown without a contact', async () => {
     const down = { ...app.container.globalDb, query: () => Promise.reject(new Error('down')) };
     expect(await publicContactEmail(down)).toBeNull();

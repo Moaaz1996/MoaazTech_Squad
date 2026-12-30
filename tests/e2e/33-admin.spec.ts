@@ -9,6 +9,8 @@ import {
   expectNoSeriousA11yViolations,
   fakeTurnstile,
   resetEmailCodes,
+  confirmWithApp,
+  signedInContext,
 } from './support/helpers';
 
 /**
@@ -210,6 +212,59 @@ test('US-159 TC-551 the platform owner sets the contact address; the landing pag
   await page.reload();
   await expect(page.getByTestId('landing-contact')).toHaveCount(0);
   await visitor.close();
+});
+
+test('US-171 TC-572 the platform owner opens Teams; a customer gets the app, links with a code, writes and unlinks', async ({
+  browser,
+}) => {
+  const shared = await signedInContext(browser);
+  const page = await shared.newPage();
+  await page.goto('/en/settings');
+  await expect(page.getByTestId('telegram-settings')).toBeVisible();
+  await expect(page.getByTestId('teams-settings')).toHaveCount(0);
+
+  await openItem(en.admin.nav.settings);
+  await staff.getByRole('link', { name: en.admin.settings.tabChannels, exact: true }).click();
+  await expect(staff).toHaveURL(/\/en\/admin\/settings\/channels$/);
+  await expect(staff.getByText(en.admin.settings.whatsappHelp)).toBeVisible();
+  const toggle = staff.getByRole('switch', { name: en.admin.settings.teamsSwitch });
+  await toggle.click();
+  await expect(staff.getByText(en.admin.settings.teamsOn)).toBeVisible();
+  await expectNoSeriousA11yViolations(staff);
+
+  await page.reload();
+  const section = page.getByTestId('teams-settings');
+  await expect(section.getByText(en.teams.adminNotice)).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByTestId('teams-package').click();
+  expect((await download).suggestedFilename()).toBe('moaaztech-squad-teams.zip');
+  await page.getByTestId('teams-link-button').click();
+  const confirm = page.getByTestId('teams-link-reauth');
+  await confirm.locator('input[name=password]').fill(E2E.ownerPassword);
+  await confirmWithApp(confirm, page);
+  const code = (await page.getByTestId('teams-code-value').textContent())!.trim();
+  await expectNoSeriousA11yViolations(page);
+  const write = async (text: string, answer: string) => {
+    await page.request.post(`${upstreamOrigin}/__test/teams/message`, { data: { text } });
+    await expect
+      .poll(async () => (await page.request.get(`${upstreamOrigin}/__test/teams`)).text(), {
+        timeout: 30_000,
+      })
+      .toContain(answer);
+  };
+  await write(code, 'Linked to MoaazTech Squad');
+  await expect(page.getByTestId('teams-link')).toContainText('Test Person', { timeout: 15_000 });
+  await expect(page.locator('input[name="reminder:teams"]')).toBeEnabled();
+  await write('note: written in Teams', 'Note saved');
+  await page.goto('/ar/settings');
+  await expect(page.getByTestId('teams-settings')).toContainText(ar.teams.adminNotice);
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+
+  await toggle.click(); // the later specs start without Teams
+  await expect(staff.getByText(en.admin.settings.teamsOff)).toBeVisible();
+  await shared.close();
 });
 
 test('US-113 US-128 TC-421 the platform owner makes an agent: draft, publish with password and code, switch on', async () => {
@@ -975,6 +1030,7 @@ test('NFR-009 the portal in Arabic, and on a 360 px phone without sideways scrol
     '/ar/admin/audit-log',
     '/ar/admin/settings',
     '/ar/admin/settings/contact',
+    '/ar/admin/settings/channels',
     '/ar/admin/security',
     '/ar/admin/sign-in',
     '/ar/admin/forgot-password',
