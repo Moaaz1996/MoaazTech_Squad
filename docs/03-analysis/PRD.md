@@ -32,6 +32,7 @@
 | 0.25 | 2026-12-26 | business-analyst (CR-030) | Owner (2026-12-26 in chat) | The form of a plan: **FR-180** added |
 | 0.26 | 2026-12-26 | business-analyst (CR-031) | Owner (2026-12-26 in chat) | FR-179: the contact address comes from the admin portal; the scenes play by themselves; the logo of the signed-out pages opens the landing page |
 | 0.27 | 2026-12-30 | business-analyst (CR-032) | Owner (2026-12-29 in chat) | Agent skills, agent memory and the check in Arabic and English: **FR-181**, **FR-182**, **FR-183** added |
+| 0.28 | 2026-12-30 | business-analyst (CR-033) | Owner (2026-12-29 in chat) | Price page, demo, free and lifetime plans: **FR-184**, **FR-185**, **FR-186** added |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -283,6 +284,9 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-181 | (CR-032, owner decision of 2026-12-29) The system shall let platform staff give each version of an agent up to 6 **skills** with names, descriptions and a hint in Arabic and English and a confidential method; let a customer choose one skill of an own agent for a message; and use the method in that agent's answer only, below the safety rules | BR-014, BR-046 | Must | RULE-164, RULE-114, RULE-085, EC-328, EC-329, EC-330 | After Wave C |
 | FR-182 | (CR-032, owner decision of 2026-12-29) The system shall **remember** lasting facts and preferences from the person's own messages for each agent, privately, use the fitting ones in later answers, and let the person see, change, delete and switch off this memory; it shall export and delete it with the person's data | BR-007, BR-014, BR-048 | Must | RULE-165, RULE-016, RULE-069, EC-331, EC-332, EC-333, EC-334, EC-335, EC-336 | After Wave C |
 | FR-183 | (CR-032, owner decision of 2026-12-29) The system shall **check a version of an agent in Arabic and English** with the same questions in both languages, show the answers and the result for each language, keep the result, and warn before an unchecked version is published | BR-016, BR-046 | Should | RULE-166, RULE-143, EC-337 | After Wave C |
+| FR-184 | (CR-033, owner decision of 2026-12-29) The system shall show a public **price page** in Arabic and English with every plan the platform owner made (not internal, archived, or a trial nobody gets), its prices, running discount and limits, and a button that starts the free trial | BR-030, BR-049 | Must | RULE-167, RULE-159, RULE-160, RULE-162, EC-338, EC-339, EC-340 | After Wave C |
+| FR-185 | (CR-033, owner decision of 2026-12-29) The system shall show visitors a **demo** with recorded, marked sample conversations in Arabic and English, without an account, an AI call or stored data | BR-030 | Should | RULE-168, RULE-113, RULE-162, EC-341 | After Wave C |
+| FR-186 | (CR-033, owner decision of 2026-12-29) The system shall let the platform owner give an account a plan **free until a day** or **for life**, with a reason and in the audit log | BR-049 | Must | RULE-169, RULE-120, RULE-159, RULE-117, EC-342, EC-343 | After Wave C |
 
 ### 5.4 App links (CR-025, Release: App links, after online payment and teams)
 Technology-neutral; the design is a separate change request before the build.
