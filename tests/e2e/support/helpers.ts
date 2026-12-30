@@ -106,7 +106,11 @@ export async function expectNoSeriousA11yViolations(
       await page.evaluate(async () => {
         const frame = () => new Promise((resolve) => requestAnimationFrame(resolve));
         for (let quiet = 0; quiet < 2;) {
-          const running = document.getAnimations().filter((a) => a instanceof CSSTransition);
+          // What is not shown is left out: a transition inside a closed <details> never ends, and axe skips it too.
+          const running = document
+            .getAnimations()
+            .filter((a) => a instanceof CSSTransition)
+            .filter((a) => (a.effect as KeyframeEffect).target?.checkVisibility());
           quiet = running.length === 0 ? quiet + 1 : 0;
           await Promise.all(running.map((a) => a.finished.catch(() => undefined)));
           await frame();
