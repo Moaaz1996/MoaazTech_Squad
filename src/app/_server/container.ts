@@ -923,6 +923,14 @@ export function buildContainer(parts: ContainerParts): Container {
           }
         : {}),
     },
+    files: {
+      get maxBytes() {
+        return documents.maxBytes;
+      },
+      add: (accountId, input, bytes, onNew) => documents.addFile(accountId, input, bytes, onNew),
+      get: (accountId, id) => documents.get(accountId, id),
+      deleteStored: (keys) => documents.deleteStored(keys),
+    },
     activity: (accountId, event, meta, metadata) => auth.activity(db, accountId, event, meta, metadata),
     notify: async (accountId, template, params, dedupeKey) => {
       await notifications.notify({
@@ -1309,7 +1317,7 @@ export function buildContainer(parts: ContainerParts): Container {
         if (sent) await deletionReminderSent(systemDb, due);
       }
       await purgeDeleted(systemDb, store, parts.authProvider, clock.now());
-      await cleanUpAppLinks(systemDb, clock.now());
+      await cleanUpAppLinks(systemDb, store, clock.now());
     },
   });
   // SEC-079 (DEV-261): one e-mail a day to the platform owner, none on a day without news.

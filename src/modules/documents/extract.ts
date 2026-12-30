@@ -40,6 +40,12 @@ export function typeAllowed(filename: string, mimeType: string): mimeType is Doc
   return ext !== undefined && (DOCUMENT_TYPES[mimeType].ext as readonly string[]).includes(ext);
 }
 
+/** The allowed type that fits the ending of a file name. */
+export function mimeOf(filename: string): DocumentMime | null {
+  const types = Object.keys(DOCUMENT_TYPES) as DocumentMime[];
+  return types.find((mime) => typeAllowed(filename, mime)) ?? null;
+}
+
 const startsWith = (bytes: Uint8Array, signature: number[]) => signature.every((b, i) => bytes[i] === b);
 const PDF = [0x25, 0x50, 0x44, 0x46, 0x2d]; // %PDF-
 const ZIP = [0x50, 0x4b, 0x03, 0x04];

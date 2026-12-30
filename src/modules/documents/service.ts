@@ -26,6 +26,7 @@ import {
   chunkText,
   cleanText,
   extractText,
+  mimeOf,
   typeAllowed,
   type DocumentMime,
   type RejectionReason,
@@ -57,6 +58,8 @@ export interface DocumentApi extends Partial<KnowledgeRights> {
   /** CR-009: knowledge files only. */
   access?: KnowledgeAccess;
   kbItemCount?: number;
+  /** CR-035: the person's own copy of a file from a connected app. */
+  source?: 'microsoft' | 'google' | null;
   createdAt: string;
 }
 
@@ -175,7 +178,12 @@ export function documentToApi(
     purpose: row.purpose,
     threadId: row.thread_id ?? null,
     ...(knowledge
-      ? { access: accessToApi(row), kbItemCount: Number(row.kb_item_count ?? 0), ...rightsOf(row, names) }
+      ? {
+          access: accessToApi(row),
+          kbItemCount: Number(row.kb_item_count ?? 0),
+          source: row.source ?? null,
+          ...rightsOf(row, names),
+        }
       : {}),
     createdAt: new Date(row.created_at).toISOString(),
   };
@@ -232,13 +240,56 @@ export class DocumentService {
    * (RULE-077) and an agent access (RULE-076).
    */
   async createUploadUrl(accountId: string, input: UploadUrlInput): Promise<UploadUrlResult> {
+    const { row, reused } = await this.slot(accountId, input);
+    if (reused) {
+      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
+    }
+    const upload = await this.signedUpload(row, input.mimeType, input.sizeBytes);
+    return {
+      status: 201,
+      body: { document: documentToApi(row), duplicate: false, upload: this.uploadApi(upload) },
+    };
+  }
+
+  /**
+   * CR-035 (RULE-150): a file that the server fetched from a connected app. The same rules as an upload: type, size, name,
+   * identical file, agents, storage. `onNew` runs before the file is checked, only when a new copy was made.
+   */
+  async addFile(
+    accountId: string,
+    input: Omit<UploadUrlInput, 'mimeType' | 'sizeBytes' | 'sha256'>,
+    bytes: Uint8Array,
+    onNew: (documentId: string) => Promise<void>,
+  ): Promise<{ document: DocumentApi; duplicate: boolean }> {
+    const mimeType = mimeOf(input.filename) ?? '';
+    const { row, reused } = await this.slot(accountId, {
+      ...input,
+      mimeType,
+      sizeBytes: bytes.byteLength,
+      sha256: createHash('sha256').update(bytes).digest('hex'),
+    });
+    if (reused) return { document: documentToApi(row), duplicate: true };
+    await this.requireStore().put(row.storage_key, bytes, mimeType);
+    await onNew(row.id);
+    return { document: await this.complete(accountId, row.id), duplicate: false };
+  }
+
+  /** The largest file that can be stored (RULE-011, CR-008). */
+  get maxBytes(): number {
+    return effectiveMaxBytes(MAX_DOCUMENT_BYTES, this.deps.storageMaxFileBytes);
+  }
+
+  private async slot(
+    accountId: string,
+    input: UploadUrlInput,
+  ): Promise<{ row: repo.DocumentRow; reused: boolean }> {
     if (!typeAllowed(input.filename, input.mimeType)) {
       throw new AppError('FILE_TYPE_NOT_ALLOWED', {
         detail: 'Allowed: PDF, DOCX, XLSX, PPTX, TXT, MD, CSV, PNG, JPG.',
       });
     }
     // RULE-011, and the store's per-file limit (CR-008) when it is lower; refused before any upload URL.
-    const maxBytes = effectiveMaxBytes(MAX_DOCUMENT_BYTES, this.deps.storageMaxFileBytes);
+    const { maxBytes } = this;
     if (input.sizeBytes > maxBytes) {
       throw new AppError('FILE_TOO_LARGE', {
         ...(maxBytes < MAX_DOCUMENT_BYTES
@@ -249,18 +300,9 @@ export class DocumentService {
     }
     await this.assertNotice(accountId);
     this.requireStore();
-    const { row, reused } =
-      input.purpose === 'context'
-        ? await this.attachmentSlot(accountId, input, input.threadId as string)
-        : await this.knowledgeSlot(accountId, input);
-    if (reused) {
-      return { status: 200, body: { document: documentToApi(row), duplicate: true, upload: null } };
-    }
-    const upload = await this.signedUpload(row, input.mimeType, input.sizeBytes);
-    return {
-      status: 201,
-      body: { document: documentToApi(row), duplicate: false, upload: this.uploadApi(upload) },
-    };
+    return input.purpose === 'context'
+      ? this.attachmentSlot(accountId, input, input.threadId as string)
+      : this.knowledgeSlot(accountId, input);
   }
 
   /**
@@ -873,6 +915,11 @@ export class DocumentService {
         if (key) await this.deps.store?.delete(key).catch(() => undefined);
       }
     }
+  }
+
+  /** Files whose rows are gone. One that cannot be deleted now is deleted by the nightly step (EC-348). */
+  async deleteStored(keys: string[]): Promise<void> {
+    for (const key of keys) await this.deps.store?.delete(key).catch(() => undefined);
   }
 
   /**

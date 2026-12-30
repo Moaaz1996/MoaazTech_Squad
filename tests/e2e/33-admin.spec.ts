@@ -286,7 +286,7 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
   await expectNoSeriousA11yViolations(staff);
 
   await page.reload();
-  await page.getByRole('button', { name: `${en.apps.connect}: ${en.apps.app_google}` }).click();
+  await page.getByRole('button', { name: `${en.apps.connect}: ${en.apps.app_google_calendar}` }).click();
   await expect(page.getByTestId('app-notice')).toContainText(en.apps.notice_ai);
   const goOn = page.getByRole('button', { name: en.apps.goOn, exact: true });
   await expect(goOn).toBeDisabled();
@@ -383,6 +383,94 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
 
   await toggle.click(); // the later specs start without apps
   await expect(staff.getByText(en.admin.settings.appOff)).toBeVisible();
+  await shared.close();
+});
+
+test('US-148 TC-527 TC-569 files from OneDrive and Google Drive become knowledge; ending Google removes its copies', async ({
+  browser,
+}) => {
+  const shared = await signedInContext(browser);
+  const page = await shared.newPage();
+  const store = (provider: string, files: unknown[]) =>
+    page.request.post(`${upstreamOrigin}/__test/calendar`, { data: { provider, files } });
+  await store('microsoft', [
+    { id: 'dir', name: 'Work folder' },
+    { id: 'one', name: 'Holiday rules.txt', parent: 'dir', text: 'Everybody has 30 days.' },
+    { id: 'film', name: 'Film.mp4', parent: 'dir', text: 'x' },
+  ]);
+  await store('google', [{ id: 'drive-1', name: 'Price list', mimeType: 'text/plain', text: 'Ten each.' }]);
+
+  await openItem(en.admin.nav.settings);
+  await staff.getByRole('link', { name: en.admin.settings.tabApps, exact: true }).click();
+  const names = { microsoft: en.apps.app_microsoft_files, google: en.apps.app_google_files };
+  for (const name of Object.values(names)) {
+    const toggle = staff.getByRole('switch', { name });
+    await toggle.click();
+    await expect(toggle).toBeChecked();
+  }
+
+  for (const provider of ['microsoft', 'google'] as const) {
+    await page.goto('/en/settings/apps');
+    await page.getByRole('button', { name: `${en.apps.connect}: ${names[provider]}` }).click();
+    await expect(page.getByTestId('app-notice')).toContainText(en.apps[`notice_files_${provider}`]);
+    await page.getByLabel(en.apps.agree).check();
+    await page.getByRole('button', { name: en.apps.goOn, exact: true }).click();
+    const confirm = page.getByTestId('app-reauth');
+    await confirm.locator('input[name=password]').fill(E2E.ownerPassword);
+    await confirmWithApp(confirm, page);
+    await expect(
+      page.getByText(fill(en.apps.result_connected, { provider: en.apps[provider] })),
+    ).toBeVisible();
+  }
+
+  // OneDrive: folder by folder, only what can be added.
+  await page.goto('/en/knowledge');
+  await page.getByTestId('cloud-files').click();
+  const dialog = page.locator('dialog[open]');
+  await dialog.getByRole('button', { name: 'Work folder' }).click();
+  await expect(dialog.getByLabel('Film.mp4')).toBeDisabled();
+  await dialog.getByLabel('Holiday rules.txt').check();
+  await expectNoSeriousA11yViolations(page);
+  await dialog.getByTestId('cloud-files-add').click();
+  const row = (name: string) => page.getByTestId('documents').getByRole('listitem').filter({ hasText: name });
+  await expect(row('Holiday rules.txt')).toContainText(en.knowledgeFiles.from_microsoft);
+  await expect(
+    row('Holiday rules.txt').getByRole('button', { name: en.knowledgeFiles.getNewest }),
+  ).toBeVisible();
+
+  // Google Drive: its own window, then back here.
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/ar/knowledge');
+  await page.getByTestId('cloud-files').click();
+  await dialog.getByRole('radio', { name: ar.cloudFiles.google }).check();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await dialog.getByRole('button', { name: ar.cloudFiles.openGoogle, exact: true }).click();
+  await expect(page).toHaveURL(/\/ar\/knowledge/);
+  await dialog.getByTestId('cloud-files-add').click();
+  await expect(row('Price list.txt')).toContainText(ar.knowledgeFiles.from_google);
+
+  await page.goto('/en/settings/apps');
+  for (const [provider, address] of [
+    ['google', 'person@google.test'],
+    ['microsoft', 'person@microsoft.test'],
+  ] as const) {
+    const mine = page.getByTestId('app-connections').getByRole('listitem').filter({ hasText: address });
+    await mine.getByRole('button', { name: en.apps.disconnect, exact: true }).click();
+    if (provider === 'google') await expect(dialog).toContainText('Google Drive');
+    await dialog.getByRole('button', { name: en.apps.disconnect, exact: true }).click();
+    await expect(mine).toHaveCount(0);
+  }
+  await page.goto('/en/knowledge');
+  await expect(row('Holiday rules.txt')).toBeVisible();
+  await expect(row('Price list.txt')).toHaveCount(0);
+
+  for (const name of Object.values(names)) {
+    const toggle = staff.getByRole('switch', { name }); // the later specs start without apps
+    await toggle.click();
+    await expect(toggle).not.toBeChecked();
+  }
   await shared.close();
 });
 

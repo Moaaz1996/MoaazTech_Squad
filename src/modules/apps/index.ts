@@ -5,6 +5,7 @@ export {
   type AppConnection,
   type AppOverview,
   type CardEvent,
+  type LinkAnswer,
   type LinkResult,
 } from './service';
 export { changeOf, draftFrom, freeTimes, type EventInput } from './draft';

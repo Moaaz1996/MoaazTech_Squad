@@ -1,5 +1,5 @@
 /**
- * ADR-049 §2: one interface for the calendars of Microsoft and Google. Nothing else of a connected account exists in our code:
+ * ADR-049 §2: one interface for the calendars and files of Microsoft and Google. Nothing else of a connected account exists in our code:
  * no list of people, no deletion of mails or files, no sharing.
  */
 export const PROVIDERS = ['microsoft', 'google'] as const;
@@ -44,8 +44,21 @@ export interface EventDraft {
 /** Only what changes; `guests` is the whole new list, with the old one to compare. */
 export type EventChange = Partial<EventDraft>;
 
+/** One entry of a folder (RULE-150: names are shown and never kept). */
+export interface FolderEntry {
+  id: string;
+  name: string;
+  folder: boolean;
+  size: number | null;
+}
+export interface PickedFile {
+  /** With the ending that fits its type; Google's own formats become Office files. */
+  name: string;
+  bytes: Uint8Array;
+}
+
 /** `none`: it is certain that nothing was done. `unclear`: it may have been done (EC-298). */
-export type AppFailure = 'reconnect' | 'unavailable' | 'not_found' | 'refused';
+export type AppFailure = 'reconnect' | 'unavailable' | 'not_found' | 'refused' | 'too_large';
 export class AppProviderError extends Error {
   constructor(
     readonly failure: AppFailure,
@@ -66,7 +79,7 @@ export interface Tokens {
   person: { id: string; address: string } | null;
 }
 
-export interface CalendarProvider {
+export interface AppProvider {
   readonly id: AppProviderId;
   /** The scopes for a part; the test of the fixed list compares them (TC-570). */
   authUrl(args: {
@@ -87,6 +100,12 @@ export interface CalendarProvider {
   createEvent(token: string, event: EventDraft, onceKey: string): Promise<void>;
   updateEvent(token: string, before: AppEvent, change: EventChange): Promise<void>;
   cancelEvent(token: string, event: AppEvent): Promise<void>;
+  /** Google: the address of its own window to choose files. Null: we show the folders ourselves. */
+  windowUrl(args: { state: string; redirectUri: string; address: string }): string | null;
+  /** One folder, the top one without an id. `more`: not everything fits. */
+  listFolder(token: string, folderId: string | null): Promise<{ entries: FolderEntry[]; more: boolean }>;
+  /** The newest version of one file that the person chose. */
+  downloadFile(token: string, id: string, maxBytes: number): Promise<PickedFile>;
 }
 
 export interface ProviderConfig {

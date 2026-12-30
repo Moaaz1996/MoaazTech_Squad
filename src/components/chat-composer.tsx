@@ -1,7 +1,16 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+  type RefObject,
+} from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { parseTrackingRequest, type TrackingRequest } from '@/lib/tracking-request';
@@ -15,6 +24,7 @@ import {
 } from './chat-types';
 import { api } from './api-client';
 import { FileStatus } from './file-status';
+import { useCloudFiles, type CloudFile, type CloudFiles } from './cloud-files';
 import { ACCEPT, MAX_FILES, precheck, uploadFile, type DocumentView } from './file-upload';
 import { isReminderRequest, ReminderConfirm, type ParsedReminder } from './reminder-confirm';
 import { SkillPicker, skillText } from './skill-picker';
@@ -93,6 +103,7 @@ export function ChatComposer({
   onSend,
   sentCount,
   uploadNotice,
+  cloud,
   initialText = '',
 }: {
   /** CR-009 (RULE-074): files attached here are chat attachments of this conversation. */
@@ -110,6 +121,7 @@ export function ChatComposer({
   /** DEF-035: counts accepted messages of this thread, whichever way they were sent (Send, dialog or picker). */
   sentCount: number;
   uploadNotice: UploadNoticeInfo | null;
+  cloud: CloudFiles;
   /** CR-034 (FR-191): the expert chosen on Home is already called. */
   initialText?: string;
 }) {
@@ -155,9 +167,40 @@ export function ChatComposer({
     setFiles((list) => list.map((f) => (f.key === key ? { ...f, ...values } : f)));
   }
 
-  async function attach(list: FileList | null) {
+  const attach = (list: FileList | null) =>
+    attachFiles(
+      [...(list ?? [])].map((file) => ({
+        name: file.name,
+        problem: precheck(file),
+        send: (target) => uploadFile(locale, file, target),
+      })),
+    );
+  /** The message that is not sent yet survives the way to Google's window and back (US-148). */
+  const draftKey = `draft:${threadId}`;
+  const cloudFiles = useCloudFiles({
+    cloud,
+    place: threadId,
+    size: 'sm',
+    limit: Math.max(0, MAX_FILES - files.length),
+    onChosen: (chosen) => void attachFiles(chosen),
+    onLeave: () => window.sessionStorage.setItem(draftKey, JSON.stringify({ text, files })),
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const saved = window.sessionStorage.getItem(draftKey);
+      if (!saved) return;
+      window.sessionStorage.removeItem(draftKey);
+      const draft = JSON.parse(saved) as { text: string; files: Attachment[] };
+      setText(draft.text);
+      setFiles(draft.files);
+    });
+    return () => clearTimeout(timer);
+  }, [draftKey]);
+
+  async function attachFiles(
+    picked: (CloudFile & { problem?: 'FILE_TYPE_NOT_ALLOWED' | 'FILE_TOO_LARGE' | null })[],
+  ) {
     setFileError(null);
-    const picked = [...(list ?? [])];
     if (picked.length === 0) return;
     if (files.length + picked.length > MAX_FILES) {
       setFileError(tf('tooManyFiles')); // RULE-011, EC-020
@@ -165,7 +208,7 @@ export function ChatComposer({
     }
     if (!(await notice.ensure())) return; // RULE-012
     const added = picked.map((file) => {
-      const problem = precheck(file);
+      const problem = file.problem ?? null;
       return {
         file,
         item: {
@@ -184,9 +227,10 @@ export function ChatComposer({
       added
         .filter((a) => a.item.status === 'uploading')
         .map(async ({ file, item }) => {
-          const result = await uploadFile(locale, file, { purpose: 'context', threadId });
+          const result = await file.send({ purpose: 'context', threadId });
           if (result.ok) {
             patch(item.key, {
+              name: result.document.filename,
               status: result.document.status,
               documentId: result.document.id,
               rejectionReason: result.document.rejectionReason,
@@ -567,6 +611,7 @@ export function ChatComposer({
             <Icon name="attach" size={16} />
             {tf('attach')}
           </label>
+          {cloudFiles.button}
           <Button type="submit" size="sm" disabled={busy || uploading} className="min-w-24">
             <Icon name="send" size={16} className="rtl:-scale-x-100" />
             {busy ? t('sending') : t('send')}
@@ -584,6 +629,7 @@ export function ChatComposer({
         }}
       />
       {notice.dialog}
+      {cloudFiles.dialog}
     </form>
   );
 }

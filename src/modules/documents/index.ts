@@ -20,6 +20,7 @@ export {
   cleanText,
   extractText,
   isDocumentMime,
+  mimeOf,
   typeAllowed,
   type DocumentMime,
   type Extraction,

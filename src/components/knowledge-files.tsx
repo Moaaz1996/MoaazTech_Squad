@@ -7,11 +7,13 @@ import type { Locale } from '@/lib/i18n/config';
 
 import { AccessPicker, accessBody, accessComplete } from './access-picker';
 import { api } from './api-client';
+import { useCloudFiles, type CloudFile, type CloudFiles } from './cloud-files';
 import { FileStatus } from './file-status';
 import {
   ACCEPT,
   MAX_FILES,
   precheck,
+  refreshFile,
   uploadFile,
   type DocumentView,
   type KnowledgeAccessView,
@@ -62,10 +64,12 @@ export function KnowledgeFiles({
   agents,
   team = null,
   uploadNotice,
+  cloud,
 }: {
   agents: KbAgentChoice[];
   team?: Team;
   uploadNotice: UploadNoticeInfo | null;
+  cloud: CloudFiles;
 }) {
   const t = useTranslations('knowledgeFiles');
   const tf = useTranslations('files');
@@ -149,8 +153,38 @@ export function KnowledgeFiles({
     }
   }
 
-  async function upload(files: FileList | null) {
-    const picked = [...(files ?? [])];
+  const cloudFiles = useCloudFiles({
+    cloud,
+    place: 'knowledge',
+    size: 'md',
+    disabled: busy,
+    onChosen: (files) => void addFiles(files),
+  });
+
+  /** API-264 (EC-295): the copy stays as it is when the original cannot be read. */
+  async function newest(d: DocumentView) {
+    setBusy(true);
+    setMessage(null);
+    const result = await refreshFile(locale, d.id);
+    setBusy(false);
+    if (!result.ok) setMessage({ kind: 'error', text: result.title });
+    else if (result.duplicate) toast(t('alreadyNewest', { name: d.filename }));
+    else if (result.document.status === 'ready' || result.document.status === 'no_text')
+      toast(t('refreshed', { name: d.filename }));
+    else setMessage({ kind: 'error', text: t('notRefreshed', { name: d.filename }) });
+    await load();
+  }
+
+  const upload = (files: FileList | null) =>
+    addFiles(
+      [...(files ?? [])].map((file) => ({
+        name: file.name,
+        problem: precheck(file),
+        send: (target) => uploadFile(locale, file, target),
+      })),
+    );
+
+  async function addFiles(picked: (CloudFile & { problem?: string | null })[]) {
     setMessage(null);
     if (picked.length === 0) return;
     if (picked.length > MAX_FILES) {
@@ -171,20 +205,19 @@ export function KnowledgeFiles({
     const notes: string[] = [];
     let added = 0;
     for (const file of picked) {
-      const pre = precheck(file);
-      if (pre) {
-        problems.push(`${file.name}: ${tf(`reject_${pre}`)}`);
+      if (file.problem) {
+        problems.push(`${file.name}: ${tf(`reject_${file.problem}`)}`);
         continue;
       }
-      let result = await uploadFile(locale, file, { purpose: 'knowledge', access: accessBody(access) });
+      let result = await file.send({ purpose: 'knowledge', access: accessBody(access) });
       // RULE-077 (ENH-005): one live knowledge file per name; the owner chooses Replace or Cancel.
       if (!result.ok && result.code === 'DOCUMENT_NAME_EXISTS' && result.existing) {
         if (!(await conflict.ask(result.existing.filename, 'upload'))) {
           notes.push(`${file.name}: ${tc('cancelled')}`);
           continue;
         }
-        const replaceId = result.existing.id;
-        result = await uploadFile(locale, file, {
+        const { id: replaceId, filename } = result.existing;
+        result = await file.send({
           purpose: 'knowledge',
           access: accessBody(access),
           replaceDocumentId: replaceId,
@@ -194,7 +227,7 @@ export function KnowledgeFiles({
           // under the new name (the generic Replace message); EC-088: the content is another live file's.
           if (result.document.id === replaceId) {
             notes.push(t('replacedIdentical', { name: result.document.filename }));
-          } else if (sameName(result.document.filename, file.name)) {
+          } else if (sameName(result.document.filename, filename)) {
             notes.push(`${file.name}: ${tc('replaced')}`);
           } else {
             notes.push(t('contentInOtherFile', { name: result.document.filename }));
@@ -326,6 +359,7 @@ export function KnowledgeFiles({
             />
           </label>
         </div>
+        {cloudFiles.button ? <div className="mt-3">{cloudFiles.button}</div> : null}
         <AccessPicker agents={agents} value={access} onChange={setAccess} testId="upload-access" />
         {team ? (
           <SharingPicker team={team} value={sharing} onChange={setSharing} testId="upload-sharing" />
@@ -383,6 +417,7 @@ export function KnowledgeFiles({
                       </span>
                       <span data-testid="file-items">{t('itemCount', { count: d.kbItemCount ?? 0 })}</span>
                       <SharingChip rights={d} />
+                      {d.source ? <span>· {t(`from_${d.source}`)}</span> : null}
                       {isGone(d) ? <span className={chipClasses('warn')}>{ts('gone')}</span> : null}
                       {notYet ? <span className={chipClasses('warn')}>{t('notAddedYet')}</span> : null}
                     </p>
@@ -438,6 +473,18 @@ export function KnowledgeFiles({
                         {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
                       </Button>
                     ) : null}
+                    {d.source ? (
+                      <Button
+                        size="xs"
+                        variant="secondary"
+                        disabled={busy}
+                        onClick={() => void newest(d)}
+                        aria-label={`${t('getNewest')}: ${d.filename}`}
+                      >
+                        <Icon name="restore" size={14} />
+                        {t('getNewest')}
+                      </Button>
+                    ) : null}
                     {team ? (
                       <Button
                         size="xs"
@@ -489,6 +536,7 @@ export function KnowledgeFiles({
       </section>
       {notice.dialog}
       {conflict.dialog}
+      {cloudFiles.dialog}
       {confirmElement}
       {sharingOf && team ? (
         <SharingDialog

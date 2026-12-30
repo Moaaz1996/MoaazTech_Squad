@@ -79,6 +79,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
   'documents.json': [
     { table: 'public.document', omit: ['storage_key', 'text_key'], where: mine('t') },
     { table: 'public.document_agent', where: parent('public.document', 'document_id') },
+    // CR-035: from which provider a copy came
+    { table: 'public.document_source', omit: ['external_account', 'file_id'] },
   ],
   'notes.json': [{ table: 'public.note' }],
   'tasks.json': [{ table: 'public.task' }],

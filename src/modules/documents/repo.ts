@@ -26,6 +26,8 @@ export interface DocumentRow extends RightsRow {
   agent_ids: string[];
   /** CR-009: live knowledge items taken from this file. */
   kb_item_count: number | string;
+  /** CR-035: only for the person who made the copy (row rules). */
+  source: 'microsoft' | 'google' | null;
   page_count: number | null;
   trashed_at: Date | null;
   purge_at: Date | null;
@@ -36,6 +38,7 @@ const COLUMNS = `d.id, d.account_id, d.sha256, d.filename, d.mime_type, d.size_b
   d.status, d.rejection_reason, d.no_text_reason, d.purpose, d.thread_id, d.access_scope,
   array(select da.agent_id from public.document_agent da where da.document_id = d.id order by da.agent_id) as agent_ids,
   (select count(*) from public.kb_item k where k.source_document_id = d.id and k.trashed_at is null) as kb_item_count,
+  (select s.provider from public.document_source s where s.document_id = d.id) as source,
   d.page_count, d.trashed_at, d.purge_at, d.created_at, ${rightsColumns('document', 'd')}`;
 
 export async function find(db: Db, accountId: string, id: string): Promise<DocumentRow | undefined> {

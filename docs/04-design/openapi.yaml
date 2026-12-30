@@ -3534,6 +3534,76 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /documents/{documentId}/refresh:
+    post:
+      tags: [documents]
+      operationId: refreshDocument
+      summary: Get the newest version of a copy from OneDrive or Google Drive
+      x-id: API-264
+      x-stories: [US-148]
+      x-requirements: [FR-167]
+      x-rules: [RULE-150, RULE-077]
+      x-rate-limit: 30/min per session
+      x-idempotent: false
+      description: 'CR-035 (EC-295). Works like Replace; the copy stays as it is when the original cannot be read.'
+      parameters:
+      - {name: documentId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: It is the newest version already
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CopiedFile'}
+        '202':
+          description: A new copy is being checked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CopiedFile'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED, APP_FILE_NOT_FOUND, APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED, CONFLICT, DOCUMENT_NAME_EXISTS'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: FILE_TOO_LARGE, FILE_TYPE_NOT_ALLOWED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '428':
+          description: 'Problem details. Codes: TRANSFER_NOTICE_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /documents/{documentId}/complete:
     post:
       tags: [documents]
@@ -7085,7 +7155,7 @@ paths:
       x-rules: [RULE-149, RULE-012]
       x-rate-limit: 300/min per session (default)
       x-idempotent: false
-      description: 'CR-035 (ADR-049, SEC-103). PKCE and a one-time state for this session, 10 minutes. `agreed` is the notice of RULE-149. Now only the part `calendar` is built.'
+      description: 'CR-035 (ADR-049, SEC-103). PKCE and a one-time state for this session, 10 minutes. `agreed` is the notice of RULE-149. The parts `files` and `calendar` are built.'
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, enum: [microsoft, google]}, description: The provider}
       - {$ref: '#/components/parameters/ReauthToken'}
@@ -7141,16 +7211,17 @@ paths:
       x-rules: [RULE-149]
       x-rate-limit: 300/min per session (default)
       x-idempotent: false
-      description: 'CR-035 (ADR-049; EC-290, EC-291). The answer is always the settings page with `result` = connected, cancelled, administrator, missing or failed. Texts and codes of the provider are not passed on.'
+      description: 'CR-035 (ADR-049; EC-290, EC-291). The answer is the settings page with `result` = connected, cancelled, administrator, missing or failed; after the window of Google for files it is Knowledge or the conversation with `app` and `files`. Texts and codes of the provider are not passed on.'
       parameters:
       - {name: id, in: path, required: true, schema: {type: string, enum: [microsoft, google]}, description: The provider}
       - {name: state, in: query, schema: {type: string}}
       - {name: code, in: query, schema: {type: string}}
+      - {name: picked_file_ids, in: query, schema: {type: string}, description: Files chosen in the window of Google}
       - {name: error, in: query, schema: {type: string}}
       - {name: error_description, in: query, schema: {type: string}}
       responses:
         '303':
-          description: Settings, Connected apps
+          description: Settings, Connected apps, or the page the person came from
           headers:
             Location: {schema: {type: string}}
         '401':
@@ -7160,6 +7231,197 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps/{id}/files:
+    get:
+      tags: [apps]
+      operationId: appFolder
+      summary: The names in one folder of the own OneDrive
+      x-id: API-262
+      x-stories: [US-148]
+      x-requirements: [FR-167]
+      x-rules: [RULE-150]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049). For the person to choose; nothing is kept.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}, description: The connection}
+      - {name: folder, in: query, schema: {type: string, maxLength: 500}, description: 'The top folder without it'}
+      responses:
+        '200':
+          description: One folder
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppFolder'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: APP_FILE_NOT_FOUND, APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps/{id}/files/window:
+    post:
+      tags: [apps]
+      operationId: appFileWindow
+      summary: The address of the window of Google to choose files
+      x-id: API-262
+      x-stories: [US-148]
+      x-requirements: [FR-167]
+      x-rules: [RULE-150]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-035 (ADR-049, SEC-103). One-time state for this session, 10 minutes; the way back is API-259.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}, description: The connection}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppWindowRequest'}
+      responses:
+        '200':
+          description: The address
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/AppWindow'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /apps/{id}/files/import:
+    post:
+      tags: [apps]
+      operationId: importAppFile
+      summary: Copy one chosen file into Knowledge or a conversation
+      x-id: API-263
+      x-stories: [US-148]
+      x-requirements: [FR-167]
+      x-rules: [RULE-150, RULE-011, RULE-077]
+      x-rate-limit: 30/min per session
+      x-idempotent: false
+      description: 'CR-035 (ADR-049; EC-293, EC-294). The rules of API-046 and API-047; the checks go on after the answer.'
+      parameters:
+      - {name: id, in: path, required: true, schema: {type: string, format: uuid}, description: The connection}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AppFileImport'}
+      responses:
+        '200':
+          description: The same content is there already
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CopiedFile'}
+        '202':
+          description: Copied, being checked
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/CopiedFile'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: ACCOUNT_SWITCHED, APP_FILE_NOT_FOUND, APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED, CONFLICT, DOCUMENT_NAME_EXISTS'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '422':
+          description: 'Problem details. Codes: FILE_TOO_LARGE, FILE_TYPE_NOT_ALLOWED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '428':
+          description: 'Problem details. Codes: TRANSFER_NOTICE_REQUIRED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -16055,6 +16317,7 @@ components:
           description: 'CR-009: chat attachments only'
         access: {$ref: '#/components/schemas/KnowledgeAccess'}
         kbItemCount: {type: integer, minimum: 0, description: 'CR-009: knowledge items taken from this file'}
+        source: {type: [string, 'null'], enum: [microsoft, google, null], description: 'CR-035: a copy from the own OneDrive or Google Drive; only for the person who made it'}
         replacesDocumentId:
           type: [string, 'null']
           format: uuid
@@ -16639,7 +16902,7 @@ components:
           - {type: 'null'}
     AppConnection:
       type: object
-      required: [id, provider, address, parts, agentIds, inToday, inReport, state, lastUsedAt, connectedAt]
+      required: [id, provider, address, parts, agentIds, inToday, inReport, state, copiedFiles, lastUsedAt, connectedAt]
       properties:
         id: {type: string, format: uuid}
         provider: {$ref: '#/components/schemas/AppProvider'}
@@ -16649,8 +16912,53 @@ components:
         inToday: {type: boolean}
         inReport: {type: boolean}
         state: {type: string, enum: [active, reconnect, paused], description: '`paused`: the plan, the team or the platform does not include it now'}
+        copiedFiles: {type: integer, minimum: 0, description: 'EC-348: copies of files that are deleted here when this connection ends (Google only)'}
         lastUsedAt: {type: [string, 'null'], format: date-time}
         connectedAt: {type: string, format: date-time}
+    AppFolder:
+      type: object
+      required: [entries, more]
+      properties:
+        entries:
+          type: array
+          maxItems: 200
+          items:
+            type: object
+            required: [id, name, folder, size, allowed]
+            properties:
+              id: {type: string}
+              name: {type: string}
+              folder: {type: boolean}
+              size: {type: [integer, 'null']}
+              allowed: {type: boolean, description: 'False: this type or size cannot be added (RULE-011)'}
+        more: {type: boolean, description: Not every entry is shown}
+    AppWindow:
+      type: object
+      required: [url]
+      properties:
+        url: {type: string, format: uri}
+    AppWindowRequest:
+      type: object
+      required: [place]
+      additionalProperties: false
+      properties:
+        place: {type: string, description: '`knowledge` or the id of the conversation to come back to'}
+    AppFileImport:
+      type: object
+      required: [fileId, purpose]
+      additionalProperties: false
+      properties:
+        fileId: {type: string, maxLength: 500}
+        purpose: {type: string, enum: [context, knowledge]}
+        threadId: {type: string, format: uuid}
+        replaceDocumentId: {type: string, format: uuid}
+        access: {$ref: '#/components/schemas/KnowledgeAccess'}
+    CopiedFile:
+      type: object
+      required: [document, duplicate]
+      properties:
+        document: {$ref: '#/components/schemas/Document'}
+        duplicate: {type: boolean, description: 'The same content is there already; nothing was copied'}
     AppConnectionPatch:
       type: object
       minProperties: 1

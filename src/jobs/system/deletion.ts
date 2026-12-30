@@ -159,8 +159,18 @@ export async function purgeDeleted(
 }
 
 /** CR-035 (RULE-154, RULE-156 g): connections 30 days after the plan stopped to include them, and the content of old cards. */
-export async function cleanUpAppLinks(db: SystemDb, now: Date): Promise<number> {
+export async function cleanUpAppLinks(db: SystemDb, store: ObjectStore | null, now: Date): Promise<number> {
   const [row] = await db.query<{ n: number }>(`select app.clean_up_app_links($1) as n`, [now]);
   if (row?.n) logger.info({ event: 'jobs.deletion_done', step: 'app_links', count: row.n });
+  // EC-348: files from Google whose connection ended by itself; the rows are already gone.
+  if (store) {
+    const due = await db.query<{ storage_key: string }>(
+      `select storage_key from ops.storage_deletion limit 500`,
+    );
+    for (const { storage_key: key } of due) {
+      await store.delete(key);
+      await db.query(`delete from ops.storage_deletion where storage_key = $1`, [key]);
+    }
+  }
   return row?.n ?? 0;
 }

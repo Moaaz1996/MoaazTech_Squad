@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { knowledgeAccessSchema } from '@/modules/documents';
+
 import { MAX_DESCRIPTION, MAX_GUESTS, MAX_LOCATION, MAX_TITLE } from './draft';
 import { PARTS, PROVIDERS } from './provider';
 
@@ -19,10 +21,32 @@ export type AppStart = z.output<typeof appStartSchema>;
 export const appCallbackSchema = z.object({
   state: z.string().min(1).max(200),
   code: z.string().min(1).max(8_000).optional(),
+  picked_file_ids: z.string().max(6_000).optional(),
   error: z.string().max(200).optional(),
   error_description: z.string().max(4_000).optional(),
 });
 export type AppCallback = z.output<typeof appCallbackSchema>;
+
+/** The id of a file or folder at the provider. It becomes a part of an address, so no "/" and no "..". */
+export const fileIdSchema = z
+  .string()
+  .regex(/^[\w!%.~-]{1,500}$/u)
+  .refine((id) => !id.includes('..'));
+export const appFolderQuerySchema = z.object({ folder: fileIdSchema.optional() });
+/** Where Google's window brings the person back to: Knowledge or a conversation. */
+export const appWindowSchema = z.strictObject({ place: z.union([z.literal('knowledge'), z.uuid()]) });
+/** API-263: like an upload (API-046), but the file comes from the connected account. */
+export const appFileSchema = z
+  .strictObject({
+    fileId: fileIdSchema,
+    purpose: z.enum(['context', 'knowledge']),
+    threadId: z.uuid().optional(),
+    replaceDocumentId: z.uuid().optional(),
+    access: knowledgeAccessSchema.optional(),
+  })
+  .refine((v) => (v.purpose === 'context') === (v.threadId !== undefined), { path: ['threadId'] })
+  .refine((v) => v.purpose === 'knowledge' || (!v.access && !v.replaceDocumentId), { path: ['purpose'] });
+export type AppFileInput = z.output<typeof appFileSchema>;
 
 /** API-260. */
 export const appConnectionPatchSchema = z

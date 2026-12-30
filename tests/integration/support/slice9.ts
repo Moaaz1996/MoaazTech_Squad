@@ -278,6 +278,11 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     `insert into public.document_chunk (account_id, document_id, chunk_no, content) values ($1, $2, 0, 'Extracted')`,
     [a, docId],
   );
+  await db.query(
+    `insert into public.document_source (document_id, account_id, owner_user_id, provider, external_account, file_id)
+     values ($1, $2, $3, 'microsoft', 'person-2', 'file-1')`,
+    [docId, a, app.owner.userId],
+  );
   // CR-035: a connected calendar with an open card under the last answer.
   const appSecret = await storeSecret(db, keyring, a, KNOWN_APP_KEY);
   await db.query(
