@@ -5,7 +5,7 @@ import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
 import { encodeCursor } from '@/lib/pagination';
 import { placeOf } from '@/lib/places';
-import { agreedPriceOf, type BillingPeriod } from '@/lib/price';
+import { agreedPriceOf, type GivenPeriod } from '@/lib/price';
 import type { Clock } from '@/lib/time/clock';
 import { localDateRange, localDayBounds } from '@/lib/time/local';
 
@@ -169,7 +169,7 @@ function planOf(p: repo.PlanRow) {
   };
 }
 
-const priceOf = (change: { period?: BillingPeriod; expectedPriceMinor?: number }) => ({
+const priceOf = (change: { period?: GivenPeriod; expectedPriceMinor?: number }) => ({
   period: change.period ?? null,
   expectedPriceMinor: change.expectedPriceMinor ?? null,
 });
@@ -490,7 +490,7 @@ export class StaffService {
   private async withPrice<T>(
     call: StaffCall,
     accountId: string,
-    { planId, period }: { planId?: string; period?: BillingPeriod },
+    { planId, period }: { planId?: string; period?: GivenPeriod },
     give: () => Promise<T>,
   ): Promise<T> {
     try {

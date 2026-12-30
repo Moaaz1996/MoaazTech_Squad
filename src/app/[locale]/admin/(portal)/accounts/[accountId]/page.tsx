@@ -158,6 +158,7 @@ async function PlanAndLimits({
             .filter((p) => p.accountType === account.type && (p.kind === 'paid' || user.isPlatformOwner))
             .map((p) => planChoice(p, prices, locale))}
           today={today}
+          special={user.isPlatformOwner}
         />
       ) : null}
       {user.isPlatformOwner && account.state !== 'deleting' ? (

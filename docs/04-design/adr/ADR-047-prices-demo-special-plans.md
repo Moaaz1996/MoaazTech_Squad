@@ -30,7 +30,7 @@ Option A for each question.
    (DEV-265). If the function fails, the page shows "coming soon" (EC-338).
 3. **Demo:** the conversations are texts in `messages/*.json`. The component gets no network function. With less motion everything is shown at once.
 4. **API-207** takes `period` `month`, `year`, `free` or `lifetime`. `free` needs `endsAt`, `lifetime` refuses it; both refuse `expectedPriceMinor`. The database function checks again that the
-   caller is the platform owner. The subscription keeps it in the new column `special` (`free`, `lifetime` or empty); then it has no price, and `lifetime` has no end.
+   caller is the platform owner. The subscription keeps it as its period (`billing_period` gets the two values `free` and `lifetime`); the price is then 0, and `lifetime` has no end.
 
 ## Consequences
 - Good: one source for plans and prices; no new service; no cost for visitors.

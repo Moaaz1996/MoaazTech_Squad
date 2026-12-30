@@ -3021,7 +3021,8 @@
       "priceYear": "For a year (USD)",
       "yearSaves": "A year saves the customer {amount} ({percent}%).",
       "yearSavesNothing": "A year saves the customer nothing: it costs as much as twelve months, or more.",
-      "noPrices": "No price yet"
+      "noPrices": "No price yet",
+      "publicNote": "Visitors see every plan on the public price page as soon as you save it."
     },
     "accountAgents": {
       "title": "Agents of this account",
@@ -3378,7 +3379,8 @@
       "confirmTitle": "Give the plan {plan}?",
       "confirmHelp": "The earlier plan ends now. The customer keeps everything, also the chosen agents.",
       "done": "The account has the plan.",
-      "lastDayPaid": "One month or one year from today, unless you choose another day. A sub-admin can give at most 12 months."
+      "lastDayPaid": "One month or one year from today, unless you choose another day. A sub-admin can give at most 12 months.",
+      "lastDayFree": "Required: the last free day."
     },
     "places": {
       "title": "Places of the team",
@@ -3448,7 +3450,11 @@
       "period_month": "A month",
       "period_year": "A year",
       "missing_month": "This plan has no price for a month yet. The platform owner sets it in Plans.",
-      "missing_year": "This plan has no price for a year yet. The platform owner sets it in Plans."
+      "missing_year": "This plan has no price for a year yet. The platform owner sets it in Plans.",
+      "period_free": "Free until a day",
+      "period_lifetime": "For life",
+      "hint_free": "The customer pays nothing until the last day you choose. Then the account can only be read until it gets a new plan.",
+      "hint_lifetime": "The plan has no end and costs nothing here. If the customer paid you outside the platform, write that in the reason."
     },
     "discount": {
       "title": "Discount",
@@ -3524,7 +3530,9 @@
     "normal": "Normal price",
     "month": "{price} a month",
     "year": "{price} a year",
-    "until": "{percent}% off until {date}"
+    "until": "{percent}% off until {date}",
+    "free": "Free",
+    "lifetime": "For life"
   },
   "yourPlan": {
     "title": "Your plan",
@@ -3539,7 +3547,9 @@
       "how": "How it works",
       "squad": "The squad",
       "day": "Your day",
-      "privacy": "Privacy"
+      "privacy": "Privacy",
+      "demo": "Demo",
+      "prices": "Prices"
     },
     "signIn": "Sign in",
     "cta": "Start free trial",
@@ -3726,5 +3736,99 @@
     "deleteAllHelp": "This cannot be undone. Your chats and your knowledge stay.",
     "turnedOn": "The memory is on.",
     "turnedOff": "The memory is off."
+  },
+  "prices": {
+    "metaTitle": "Prices: MoaazTech Squad",
+    "metaDescription": "The plans of MoaazTech Squad, with a free trial.",
+    "title": "Choose the size of your squad",
+    "intro": "Try it free first. No card needed.",
+    "period": "Show prices for",
+    "period_month": "A month",
+    "period_year": "A year",
+    "month": "a month",
+    "year": "a year",
+    "free": "Free",
+    "days": "for {count, plural, one {# day} other {# days}}",
+    "normal": "Normal price",
+    "onRequest": "Price on request",
+    "offer": "{percent}% off until {date}",
+    "save": "You save {percent}% compared with paying each month",
+    "forOne": "For one person",
+    "forTeam": "For a team",
+    "onePerson": "1 person",
+    "people": "{count, plural, one {# person} other {Up to # people}}",
+    "agents": "{count, plural, one {# expert of your choice} other {# experts of your choice}}",
+    "allAgents": "{count, plural, one {# expert} other {All # experts}}",
+    "searches": "{count, plural, =0 {No web searches by the platform} one {# web search a month} other {# web searches a month}}",
+    "tasks": "{count, plural, =0 {No scheduled tasks} one {# scheduled task} other {# scheduled tasks}}",
+    "storageGb": "{size} GB for your files",
+    "storageMb": "{size} MB for your files",
+    "whichAgents": "Which experts?",
+    "startPaid": "Start with the free trial. Then write to us and we turn this plan on for you.",
+    "startPaidLater": "Start with the free trial.",
+    "soon": "Our plans come soon. You can already try the squad for free.",
+    "notesTitle": "Good to know",
+    "note_key": "You bring your own AI key",
+    "note_keyText": "The experts think with your own key from Claude, OpenAI, Gemini or others. You pay that company for the use. It is not in these prices. A guide in the app shows you each step.",
+    "note_currency": "Prices are in US dollars",
+    "note_currencyText": "One currency for everybody, in every country.",
+    "note_end": "When a plan or trial ends",
+    "note_endText": "Nothing is charged by itself. Your account can then only be read until you choose a plan, and your chats and files stay for you to open.",
+    "note_data": "Your work is yours",
+    "note_dataText": "Nobody else sees your chats. You can download or delete everything in the settings."
+  },
+  "demo": {
+    "metaTitle": "Demo: MoaazTech Squad",
+    "metaDescription": "Open sample conversations and see how the experts answer. No account needed.",
+    "title": "See the squad at work",
+    "intro": "Choose a conversation and read how the experts answer. These are samples we wrote; names and numbers are made up.",
+    "choose": "Choose a conversation",
+    "example": "Example",
+    "visitor": "You",
+    "thinking": "{name} is thinking",
+    "askNext": "Ask next",
+    "end": "Now ask your own question.",
+    "contract": {
+      "title": "Check a contract",
+      "about": "Legal reads a rental contract",
+      "file": "Shop rental contract.pdf",
+      "q1": "What is risky for me in this contract?",
+      "a1": "Three points need your attention.\n\n1. Section 4: the rent can go up at any time, without a limit. Ask for once a year and a highest percentage.\n2. Section 9: it renews by itself for three years unless you write 6 months before. Put that day in your calendar, or ask for one year.\n3. Section 12: you pay for all repairs, also the roof and the walls. Usually this is worth negotiating.\n\nThe rest looks normal. This is information, not licensed legal advice.",
+      "q2": "Write a polite message to the owner about section 4.",
+      "a2": "Hello,\n\nthank you for the contract. I would like to sign it soon. One request about section 4: could we agree that the rent changes at most once a year, by no more than 5%, and that you tell me 3 months before?\n\nThen both of us can plan well. I look forward to your answer."
+    },
+    "budget": {
+      "title": "Plan a budget",
+      "about": "Finance calculates a month",
+      "q1": "Each month my shop earns 40,000. Rent is 8,000, salaries 15,000 and goods 11,000. What is left?",
+      "a1": "Income: 40,000\nCosts: 8,000 + 15,000 + 11,000 = 34,000\nLeft: 6,000, which is 15% of your income.\n\nNot in your list yet: electricity, taxes and repairs. If you tell me these, the picture is more honest.",
+      "q2": "And if I sell 10% less?",
+      "a2": "Then 3,100 is left, about half.\n\nIncome: 36,000\nGoods also fall by 10%: 9,900\nRent and salaries stay: 23,000\n36,000 − 32,900 = 3,100\n\nSo a small drop in sales costs you almost half of what is left, because rent and salaries do not move. This is information, not licensed financial advice."
+    },
+    "team": {
+      "title": "Let two experts discuss",
+      "about": "Finance and Legal look at a second shop",
+      "q1": "Should I open a second shop this year?",
+      "a1": "With 6,000 left each month, a second rent of 8,000 is more than you have. The new shop must earn its own costs quickly. I would first save the costs of six months.",
+      "a1b": "I agree with Finance, and add one thing: do not sign for three years. Ask for one year with the right to extend. Then a mistake costs you months, not years.",
+      "q2": "What is the answer in one sentence?",
+      "a2": "Not yet: save the costs of six months first, then test the second shop with a contract of one year.\n\nNext steps:\n1. Work out the costs of six months.\n2. Decide how much you save each month.\n3. Look for places that offer one year."
+    },
+    "memory": {
+      "title": "An expert that remembers",
+      "about": "Say it once, use it later",
+      "q1": "Our financial year starts in July.",
+      "a1": "Good to know, I will remember that. You can see, change or delete everything I remember in the settings.",
+      "q2": "In a new chat, weeks later: when do I prepare the numbers of the first quarter?",
+      "a2": "In October. Your year starts in July, so your first quarter is July, August and September. A good plan is to collect the numbers in the first week of October."
+    },
+    "remind": {
+      "title": "Keep your day in order",
+      "about": "The Coordinator takes care of reminders",
+      "q1": "Remind me on Sunday at 9 to send the offer.",
+      "a1": "Done. I will remind you on Sunday at 9:00: “Send the offer”.",
+      "q2": "What is still open this week?",
+      "a2": "Two things:\n1. Send the offer, Sunday at 9:00\n2. Call the landlord, no day yet\n\nShall I put the call on Monday morning?"
+    }
   }
 }

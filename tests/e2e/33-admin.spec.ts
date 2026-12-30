@@ -1058,6 +1058,34 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
   await staff.keyboard.press('Escape');
   await changeState(en.admin.actions.active, 'Paid by bank transfer', en.admin.actions.now_active);
   await expect(staff.locator('main')).toContainText('$350.00 a year'); // what was agreed
+  // US-164 TC-559: visitors see the new plan at once, with the price of a month and a year.
+  const visitor = await staff
+    .context()
+    .browser()!
+    .newContext({ storageState: { cookies: [], origins: [] } });
+  const prices = await visitor.newPage();
+  await prices.goto(new URL('/en/prices', test.info().project.use.baseURL!).href);
+  const plan = prices.getByTestId('public-plan').filter({ hasText: 'Team of two' });
+  await expect(plan).toContainText('$40.00');
+  await expect(plan.locator('s')).toContainText('$50.00');
+  await expectNoSeriousA11yViolations(prices, ['dark']);
+  await prices.locator('.sp-switch').getByText(en.prices.period_year, { exact: true }).click();
+  await expect(plan).toContainText('$500.00');
+  await expect(prices.locator('main')).not.toContainText('$350.00'); // the discount of one customer
+  await prices.setViewportSize({ width: 1440, height: 1100 });
+  await prices.waitForTimeout(1200);
+  await prices.screenshot({ path: '/tmp/pb/s-plans.png' });
+  await visitor.close();
+  // US-166 TC-562: for life, given by the platform owner.
+  const givePlan = staff.getByTestId('account-plan');
+  await givePlan.locator('select[name=period]').selectOption('free');
+  await expect(givePlan.locator('input[name=lastDay]')).toBeVisible();
+  await givePlan.locator('select[name=period]').selectOption('lifetime');
+  await expect(givePlan.locator('input[name=lastDay]')).toBeHidden();
+  await givePlan.getByRole('button', { name: en.admin.plan.save }).click();
+  await giveReason('A partner');
+  await expect(givePlan).toContainText(en.admin.plan.done);
+  await expect(staff.locator('main')).toContainText(en.price.lifetime);
   const places = staff.getByTestId('account-places');
   const own = places.getByRole('row').filter({ hasText: CUSTOMER });
   await expect(own).toHaveCount(1);

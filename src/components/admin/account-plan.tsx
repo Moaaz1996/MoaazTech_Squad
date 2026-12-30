@@ -4,7 +4,7 @@ import { useRouter } from 'next/navigation';
 import { useTranslations } from 'next-intl';
 import { useId, useState, type FormEvent } from 'react';
 
-import { lastDayOf, type BillingPeriod } from '@/lib/price';
+import { lastDayOf, type GivenPeriod } from '@/lib/price';
 import { localDateRange } from '@/lib/time/local';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 
@@ -14,7 +14,7 @@ import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { HINT, INPUT, LABEL, SELECT } from '../ui/field';
 import type { PlanChoice } from './account-actions';
-import { PlanPeriod } from './plan-period';
+import { isSpecial, PlanPeriod } from './plan-period';
 import { ReasonDialog, type StaffStep } from './reason-dialog';
 
 /**
@@ -26,6 +26,7 @@ export function AccountPlan({
   planId,
   plans,
   today,
+  special = false,
 }: {
   accountId: string;
   /** The plan the account has now. */
@@ -33,6 +34,8 @@ export function AccountPlan({
   plans: PlanChoice[];
   /** `YYYY-MM-DD` in Riyadh. */
   today: string;
+  /** The platform owner may give it free or for life (RULE-169). */
+  special?: boolean;
 }) {
   const t = useTranslations('admin.plan');
   const router = useRouter();
@@ -41,9 +44,11 @@ export function AccountPlan({
   const [step, setStep] = useState<StaffStep | null>(null);
   const [done, setDone] = useState(false);
   const plan = plans.find((p) => p.id === chosen);
-  const [period, setPeriod] = useState<BillingPeriod>('month');
+  const [period, setPeriod] = useState<GivenPeriod>('month');
   const paid = plan?.kind === 'paid';
-  const price = plan?.prices.find((p) => p.period === period);
+  const given = paid && isSpecial(period);
+  const price = given ? undefined : plan?.prices.find((p) => p.period === period);
+  const forLife = given && period === 'lifetime';
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -51,7 +56,7 @@ export function AccountPlan({
     const day = String(new FormData(form).get('lastDay') ?? '');
     const endsAt = localDateRange(undefined, day || undefined, DEFAULT_TIME_ZONE).end;
     setDone(false);
-    if (paid && !price) return; // the reason is already shown
+    if (paid && !price && !given) return; // the reason is already shown
     setStep({
       title: t('confirmTitle', { plan: plan?.name ?? '' }),
       help: t('confirmHelp'),
@@ -63,6 +68,7 @@ export function AccountPlan({
           planId: chosen,
           ...(endsAt ? { endsAt: endsAt.toISOString() } : {}),
           ...(paid && price ? { period, expectedPriceMinor: price.priceMinor } : {}),
+          ...(given ? { period } : {}),
           reason,
         },
       }),
@@ -100,33 +106,40 @@ export function AccountPlan({
                 ))}
               </select>
             </label>
-            {paid ? <PlanPeriod period={period} price={price} onChange={setPeriod} /> : null}
-            <div>
+            {paid ? (
+              <PlanPeriod period={period} price={price} special={special} onChange={setPeriod} />
+            ) : null}
+            <div hidden={forLife}>
               <label className={LABEL} htmlFor={`${id}-day`}>
                 {t('lastDay')}
               </label>
               <input
                 {...nonCredentialInputProps}
                 key={`${chosen}-${period}`}
-                defaultValue={paid ? lastDayOf(period, today) : undefined}
+                defaultValue={
+                  paid && (period === 'month' || period === 'year') ? lastDayOf(period, today) : undefined
+                }
                 id={`${id}-day`}
                 name="lastDay"
                 type="date"
-                required={paid}
+                required={paid && !forLife}
+                disabled={forLife}
                 aria-describedby={`${id}-day-hint`}
                 className={`mt-1 ${INPUT}`}
               />
               <p id={`${id}-day-hint`} className={HINT}>
-                {paid
-                  ? t('lastDayPaid')
-                  : plan && plan.trialDays !== null
-                    ? t('lastDayTrial', { days: plan.trialDays })
-                    : t('lastDayOptional')}
+                {given
+                  ? t('lastDayFree')
+                  : paid
+                    ? t('lastDayPaid')
+                    : plan && plan.trialDays !== null
+                      ? t('lastDayTrial', { days: plan.trialDays })
+                      : t('lastDayOptional')}
               </p>
             </div>
           </div>
           {done ? <FormMessage kind="success">{t('done')}</FormMessage> : null}
-          <Button type="submit" className="mt-4" disabled={paid && !price}>
+          <Button type="submit" className="mt-4" disabled={paid && !price && !given}>
             {t('save')}
           </Button>
         </form>

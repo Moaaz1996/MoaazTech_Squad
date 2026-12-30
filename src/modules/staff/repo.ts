@@ -1,4 +1,5 @@
 import { one, type Db, type StaffDb } from '@/lib/db/types';
+import type { GivenPeriod } from '@/lib/price';
 import type { PlaceRow } from '@/lib/places';
 
 import type { DailySummaryTopic } from './daily-summary';
@@ -22,7 +23,7 @@ export interface AccountRow {
   subscription_live: boolean;
   subscription_starts_at: Date | null;
   subscription_ends_at: Date | null;
-  billing_period: 'month' | 'year' | null;
+  billing_period: GivenPeriod | null;
   list_price_minor: unknown;
   discount_percent: number | null;
   price_minor: unknown;

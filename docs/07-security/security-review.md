@@ -12,6 +12,7 @@
 | CR-020 revision 3 re-review (no code): `git diff 2fa69a7..bc67099` on `cr/020-wave-c-design` (PR #100) plus the design fixes of this re-review; see §14 | 2026-12-18 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
 | CR-020 to CR-028 Wave C **build** (accounts, teams, admin portal, workspace): the code up to `f0b27cf` plus the SEC-097 fix; see §15 | 2026-12-26 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
 | CR-032 build (skills, agent memory, language check): the code of the PR with migration `20270118000000`; see §16 | 2026-12-30 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
+| CR-033 build (price page, demo, free and lifetime plans): the code of the PR with migration `20270119000000`; see §17 | 2026-12-30 | security-reviewer | L2 (NFR-004) + multi-tenant controls |
 
 > **Plain language for the owner.** I reviewed the whole product as an outside security engineer would: how you sign
 > in, who can reach which data, how the app talks to Supabase, Cloudflare R2, the AI providers, Telegram and Resend,
@@ -2042,3 +2043,12 @@ that an app is needed, but only after the right password.
 digits (`learn.test.ts`). **Remaining risk (R-51):** facts about health, religion or private life are left out by the instruction to the light model
 only; code cannot recognise them. The person sees every entry and can delete it. The privacy text must name the memory before the first real
 customer (OQ-31).
+
+## 17. Public price page, demo, free and lifetime plans (CR-033), 2026-12-30
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-100 | Medium | Does the public page give away internal facts: customers, codes, archived or internal plans, the discount of one customer? | **Closed.** `app.public_plans()` returns a fixed list of columns without ids and codes, asks for the price without an account, and may be called by `msq_global` only. Agents that are for chosen customers are not named (TC-560) |
+
+Also checked: only the platform owner can give a plan free or for life, by the app and by the database (EC-342, TC-562). The demo has no field, sends no
+request and sets no cookie (TC-561). **Remaining risk (R-52):** a plan is public the moment it is saved; the page "New plan" says so.

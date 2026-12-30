@@ -25,7 +25,7 @@ export default async function NewPlanPage({ params }: { params: Promise<{ locale
           {t('back')}
         </Link>
       </p>
-      <PageHeader title={t('new')} />
+      <PageHeader title={t('new')} subtitle={t('publicNote')} />
       <PlanForm
         agents={await planAgentChoices(user.staffId, locale)}
         today={localDayBounds(new Date(), DEFAULT_TIME_ZONE).date}

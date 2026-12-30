@@ -205,6 +205,8 @@ export const subscriptionChangeSchema = z.strictObject({
   planId: z.uuid(),
   endsAt: z.iso.datetime({ offset: true }).nullable().optional(),
   ...agreedPrice,
+  /** RULE-169: `free` until `endsAt`, `lifetime` without it, both without a price; the database checks it and who gives it. */
+  period: z.enum([...BILLING_PERIODS, 'free', 'lifetime']).optional(),
   reason,
 });
 export type SubscriptionChange = z.output<typeof subscriptionChangeSchema>;

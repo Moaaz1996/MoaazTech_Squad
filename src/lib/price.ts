@@ -3,10 +3,12 @@ import { addLocalDays, isoDate } from './time/local';
 
 /** RULE-159 (CR-027): prices are whole US cents for a month or a year. The database computes them (`platform.price_now`). */
 export type BillingPeriod = 'month' | 'year';
+/** RULE-169 (CR-033): the platform owner also gives a plan free until a day, or for life; both have the price 0. */
+export type GivenPeriod = BillingPeriod | 'free' | 'lifetime';
 
 /** API `AgreedPrice`: what a subscription costs for its whole period, kept from the day it was given (EC-315). */
 export interface AgreedPrice {
-  period: BillingPeriod;
+  period: GivenPeriod;
   listPriceMinor: number;
   /** 0: without a discount. */
   discountPercent: number;
@@ -14,7 +16,7 @@ export interface AgreedPrice {
 }
 
 export interface AgreedPriceRow {
-  billing_period: BillingPeriod | null;
+  billing_period: GivenPeriod | null;
   list_price_minor: unknown;
   discount_percent: number | null;
   price_minor: unknown;

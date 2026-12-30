@@ -17427,6 +17427,10 @@ components:
     BillingPeriod:
       type: string
       enum: [month, year]
+    GivenPeriod:
+      type: string
+      enum: [month, year, free, lifetime]
+      description: 'CR-033 (RULE-169). `free` (until `endsAt`) and `lifetime` (`endsAt` null) have the price 0; only the platform owner gives them.'
     PlanDiscount:
       type: object
       required: [percent, appliesTo, startsOn, endsOn]
@@ -17472,7 +17476,7 @@ components:
       required: [period, listPriceMinor, discountPercent, priceMinor]
       description: 'CR-027 (RULE-159, EC-315). What the subscription costs for its whole period, in US cents, kept from the day it was given.'
       properties:
-        period: {$ref: '#/components/schemas/BillingPeriod'}
+        period: {$ref: '#/components/schemas/GivenPeriod'}
         listPriceMinor: {type: integer, minimum: 0}
         discountPercent: {type: integer, minimum: 0, maximum: 100}
         priceMinor: {type: integer, minimum: 0}
@@ -17926,7 +17930,7 @@ components:
       properties:
         planId: {type: string, format: uuid}
         endsAt: {type: [string, 'null'], format: date-time, description: 'Trial: default now + trial days; paid: default one period (CR-027)'}
-        period: {$ref: '#/components/schemas/BillingPeriod', description: 'CR-027: needed for a paid plan, refused for others'}
+        period: {$ref: '#/components/schemas/GivenPeriod', description: 'CR-027: needed for a paid plan, refused for others. CR-033: `free` needs `endsAt`, `lifetime` refuses it, both without `expectedPriceMinor`; a sub-admin gets `403`'}
         expectedPriceMinor: {type: integer, minimum: 0, maximum: 1000000000, description: 'CR-027 (EC-318): the price that was shown. The server computes its own; a difference is `409 PRICE_CHANGED` and nothing is saved'}
         reason: {type: string, minLength: 1, maxLength: 500}
     LimitOverrides:
