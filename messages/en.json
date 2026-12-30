@@ -4180,5 +4180,10 @@
     "emptyFolder": "This folder is empty.",
     "notAllowed": "This type or size cannot be added.",
     "more": "Only the first 200 entries are shown. Open a smaller folder to see others."
+  },
+  "notFoundPage": {
+    "title": "Page not found",
+    "text": "There is no page at this address. It may have moved, or the link is not complete.",
+    "home": "Go to the start page"
   }
 }

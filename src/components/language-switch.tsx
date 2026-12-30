@@ -16,7 +16,7 @@ export function LanguageSwitch() {
 
   return (
     <nav aria-label={t('label')}>
-      <ul className="flex items-center gap-2">
+      <ul className="flex shrink-0 items-center gap-1 sm:gap-2">
         {LOCALES.map((locale) => (
           <li key={locale}>
             <Link
@@ -28,8 +28,8 @@ export function LanguageSwitch() {
               data-testid={`language-${locale}`}
               className={
                 locale === current
-                  ? 'rounded-control press bg-brand-gradient-strong px-3 py-1.5 text-sm font-semibold text-on-brand shadow-card'
-                  : 'rounded-control px-3 py-1.5 text-sm font-medium text-accent underline-offset-4 hover:underline'
+                  ? 'rounded-control press bg-brand-gradient-strong px-2 py-1.5 sm:px-3 text-sm font-semibold text-on-brand shadow-card'
+                  : 'rounded-control px-2 py-1.5 sm:px-3 text-sm font-medium text-accent underline-offset-4 hover:underline'
               }
             >
               {t(locale)}

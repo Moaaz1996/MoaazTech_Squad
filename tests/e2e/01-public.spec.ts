@@ -24,6 +24,27 @@ test('US-050 TC-156 English is left-to-right and the switch flips to Arabic righ
   await expect(page.getByRole('heading', { level: 1 })).toHaveText(ar.signIn.title);
 });
 
+test('DEF-050 DEF-051 an unknown address has our own page in its language, and signed-out pages fit a phone', async ({
+  page,
+}) => {
+  await fakeTurnstile(page);
+  await page.setViewportSize({ width: 360, height: 740 });
+  for (const [locale, words] of [
+    ['en', en],
+    ['ar', ar],
+  ] as const) {
+    expect((await page.goto(`/${locale}/no-such/page`))!.status()).toBe(404);
+    await expect(page.locator('html')).toHaveAttribute('lang', locale);
+    await expect(page.getByRole('heading', { level: 1 })).toHaveText(words.notFoundPage.title);
+    await expectNoSeriousA11yViolations(page);
+    for (const path of ['no-such', 'sign-in', 'sign-up', 'forgot-password', 'privacy', 'terms']) {
+      await page.goto(`/${locale}/${path}`);
+      const over = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+      expect(over, `${locale}/${path}`).toBeLessThanOrEqual(0);
+    }
+  }
+});
+
 test('US-050 an Arabic browser is sent to the Arabic version', async ({ browser }) => {
   const context = await browser.newContext({
     locale: 'ar-SA',
