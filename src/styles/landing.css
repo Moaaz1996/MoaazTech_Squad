@@ -18,6 +18,8 @@
   --accent: #8f74ff;
   --accent-soft: #25204d;
   --accent-ink: #c9bdff;
+  --brand-gradient: linear-gradient(135deg, #6d4aff, #c04aff 55%, #ff5fa2);
+  --brand-gradient-strong: linear-gradient(135deg, #5a36f0, #9b32d9 55%, #c7306f);
   --ink-dark: #16152b;
   --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
   --side: clamp(20px, 5vw, 88px);

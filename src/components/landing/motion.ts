@@ -25,7 +25,7 @@ function subscribe(changed: () => void): () => void {
 export function useMotionAllowed(): boolean {
   return useSyncExternalStore(
     subscribe,
-    () => !window.matchMedia(LESS_MOTION).matches,
+    () => !window.matchMedia(LESS_MOTION).matches && document.documentElement.dataset.movement !== 'off',
     () => false,
   );
 }

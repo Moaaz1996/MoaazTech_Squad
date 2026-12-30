@@ -93,6 +93,7 @@ export function ChatComposer({
   onSend,
   sentCount,
   uploadNotice,
+  initialText = '',
 }: {
   /** CR-009 (RULE-074): files attached here are chat attachments of this conversation. */
   threadId: string;
@@ -109,6 +110,8 @@ export function ChatComposer({
   /** DEF-035: counts accepted messages of this thread, whichever way they were sent (Send, dialog or picker). */
   sentCount: number;
   uploadNotice: UploadNoticeInfo | null;
+  /** CR-034 (FR-191): the expert chosen on Home is already called. */
+  initialText?: string;
 }) {
   const t = useTranslations('chat');
   const locale = useLocale() as Locale;
@@ -116,8 +119,8 @@ export function ChatComposer({
   const box = useRef<HTMLTextAreaElement>(null);
   /** US-013 / DEF-031: where the caret goes once React has committed the text of an inserted mention. */
   const pendingCaret = useRef<number | null>(null);
-  const [text, setText] = useState('');
-  const [caret, setCaret] = useState(0);
+  const [text, setText] = useState(initialText);
+  const [caret, setCaret] = useState(initialText.length);
   const [discuss, setDiscuss] = useState(false);
   const [active, setActive] = useState(0);
   const [closed, setClosed] = useState(false);

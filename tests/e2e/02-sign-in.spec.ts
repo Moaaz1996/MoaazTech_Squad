@@ -28,7 +28,7 @@ test('US-001 TC-001 TC-324 TC-334 the first sign-in uses the e-mailed code; no a
   await expect(page.getByTestId('totp-secret')).toHaveCount(0);
   await page.locator('#mfa-code').fill(await emailedCode(page)); // ENH-002: submitted at six digits
   await expect(page).toHaveURL(/\/en$/);
-  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.shell.welcomeTitle);
+  await expect(page.getByRole('heading', { level: 1 })).toHaveText(en.home.title);
   // TC-205 TD-059: the browser accepted the `__Host-` cookie (Secure, Path=/, host-only).
   const cookie = (await page.context().cookies()).find((c) => c.name === '__Host-msq_session');
   expect(cookie).toMatchObject({ httpOnly: true, secure: true, sameSite: 'Lax', path: '/' });

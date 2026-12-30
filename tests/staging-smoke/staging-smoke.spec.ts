@@ -30,7 +30,7 @@ const origin = new URL(process.env.SMOKE_URL_STAGING || 'https://moaaztech-squad
 
 /** Main signed-in pages: path and the heading (h1) the Arabic UI must show. */
 const PAGES: { path: string; heading: string }[] = [
-  { path: '/ar', heading: ar.shell.welcomeTitle },
+  { path: '/ar', heading: ar.home.title },
   { path: '/ar/agents', heading: ar.agents.title },
   { path: '/ar/chat', heading: ar.chat.title },
   { path: '/ar/coordinator', heading: ar.coordinator.title },

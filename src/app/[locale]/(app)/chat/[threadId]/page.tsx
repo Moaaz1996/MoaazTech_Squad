@@ -12,8 +12,10 @@ import { threadIdSchema } from '@/modules/chat';
 /** US-013..017: one conversation with live replies. */
 export default async function ThreadPage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; threadId: string }>;
+  searchParams: Promise<{ with?: string | string[] }>;
 }) {
   const { locale, threadId } = await params;
   setRequestLocale(locale);
@@ -33,6 +35,9 @@ export default async function ThreadPage({
   });
   const [thread, messages, agents, uploadNotice, skills] = data;
   if (thread.status === 'trashed') notFound();
+  // CR-034 (FR-191): an expert chosen on Home is called in the first message of a new conversation.
+  const asked = messages.items.length === 0 ? (await searchParams).with : undefined;
+  const called = agents.find((a) => a.id === asked && a.enabled && a.availableToMe);
   return (
     <ThreadViewScreen
       key={thread.id}
@@ -40,6 +45,7 @@ export default async function ThreadPage({
       initialMessages={messages}
       uploadNotice={uploadNotice}
       skills={skills}
+      initialText={called ? `@${locale === 'ar' ? called.nameAr : called.nameEn} ` : undefined}
       agents={agents.map((a) => ({
         id: a.id,
         nameEn: a.nameEn,

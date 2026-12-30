@@ -10,6 +10,7 @@ import { api } from '../api-client';
 import { FormMessage } from '../form-message';
 import { Button } from '../ui/button';
 import { Card, CARD, SectionTitle } from '../ui/card';
+import { CountUp } from '../ui/count-up';
 import { Icon } from '../ui/icons';
 
 /** API-233 `PlatformDashboard`: a group is missing without its permission and null when it cannot be read now. */
@@ -219,7 +220,9 @@ function Stat({
       <p className="text-sm font-medium text-mute">{label}</p>
       {typeof value === 'number' ? (
         <>
-          <p className="mt-1 font-heading text-3xl leading-10 font-bold text-ink">{number(value)}</p>
+          <p className="mt-1 font-display text-3xl leading-10 font-bold text-ink">
+            <CountUp value={value} format={number} />
+          </p>
           <p className="text-sm text-mute">{note}</p>
         </>
       ) : (
@@ -262,7 +265,7 @@ function DayBars({ days }: { days: DayCount[] }) {
             <span aria-hidden="true" className="flex min-h-0 flex-1 flex-col items-center justify-end">
               <span className={count > 0 ? 'mb-1 text-ink' : 'mb-1'}>{number(count)}</span>
               <span
-                className="w-full max-w-6 shrink-0 rounded-t bg-accent"
+                className="w-full max-w-6 shrink-0 origin-bottom animate-bar-grow rounded-t bg-accent"
                 style={{ height: count > 0 ? `${(count / max) * 80}%` : '1px' }}
               />
             </span>
@@ -302,7 +305,7 @@ function TopAgents({ answers }: { answers: NonNullable<Dashboard['answers']> }) 
           <span className="font-semibold tabular-nums">{number(count)}</span>
           <span aria-hidden="true" className="col-span-2 h-2 overflow-hidden rounded-full bg-surface-2">
             <span
-              className={`block h-full rounded-full ${bar}`}
+              className={`block h-full origin-left animate-line-grow rounded-full rtl:origin-right ${bar}`}
               style={{ width: `${(count / max) * 100}%` }}
             />
           </span>

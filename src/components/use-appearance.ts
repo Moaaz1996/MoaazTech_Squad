@@ -7,7 +7,7 @@ import type { Locale } from '@/lib/i18n/config';
 import type { UiTheme } from '@/lib/theme';
 
 import { api } from './api-client';
-import { applyTheme } from './theme';
+import { applyTheme, revealTheme } from './theme';
 
 /** Tells the other appearance controls on the page (profile menu, Settings) that a choice was saved. */
 const SAVED_EVENT = 'msq:ui-theme-saved';
@@ -42,7 +42,7 @@ export function useAppearance(initial: UiTheme) {
     async (next: UiTheme) => {
       const request = ++latest.current;
       setTheme(next);
-      applyTheme(next);
+      revealTheme(next);
       setResult(null);
       const res = await api(locale, '/settings', { method: 'PATCH', body: { uiTheme: next } });
       if (request !== latest.current) return;

@@ -2,6 +2,7 @@ import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
+import { UI_THEMES } from '../../src/lib/theme';
 import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
@@ -13,21 +14,17 @@ test.describe.configure({ mode: 'serial' });
 const DESKTOP = { viewport: { width: 1280, height: 800 } };
 const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch: true };
 
-/** Every destination of the menu, by message key (nothing of the former header is lost). */
+/** Every entry of the menu, by message key (CR-034: the other destinations are tabs, 36-modern-design.spec.ts). */
 const DESTINATIONS = [
   'home',
   'chat',
   'coordinator',
-  'reports',
-  'tracking',
   'meetings',
+  'reports',
   'knowledge',
   'agents',
-  'usage',
-  'trash',
   'notifications',
   'settings',
-  'ai',
 ] as const;
 
 const menuNav = (p: Page) => p.getByRole('navigation', { name: en.nav.label });
@@ -167,19 +164,19 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     await expect(profile).toHaveAttribute('aria-expanded', 'true');
     await expect(menu.getByRole('menuitemradio', { name: en.accounts.individual })).toBeFocused();
 
-    // In order: the accounts (CR-020 C2, US-105), Profile, Security & sessions, Appearance, Language, Sign out.
+    // In order: the accounts (CR-020 C2, US-105), Profile, Security & sessions, Appearance, Movement, Language, Sign out.
     expect(
       await menu.locator('[data-menu-entry]').evaluateAll((els) => els.map((e) => e.dataset.menuEntry)),
-    ).toEqual(['account', 'profile', 'security', 'appearance', 'language', 'sign-out']);
+    ).toEqual(['account', 'profile', 'security', 'appearance', 'motion', 'language', 'sign-out']);
     await expect(menu.getByRole('menuitem')).toHaveText([
       en.profileMenu.profile,
       en.profileMenu.security,
       en.profileMenu.signOut,
     ]);
-    await expect(menu.getByRole('group')).toHaveCount(3);
+    await expect(menu.getByRole('group')).toHaveCount(4);
     await expect(
       menu.getByRole('group', { name: en.profileMenu.appearance }).getByRole('menuitemradio'),
-    ).toHaveText([en.appearance.light, en.appearance.dark, en.appearance.auto]);
+    ).toHaveText(UI_THEMES.map((theme) => en.appearance[theme]));
     await expect(
       menu.getByRole('group', { name: en.profileMenu.language }).getByRole('menuitemradio'),
     ).toHaveText([ar.languageSwitch.ar, en.languageSwitch.en]);
@@ -203,9 +200,9 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitem', { name: en.profileMenu.security })).toBeFocused();
     await page.keyboard.press('ArrowDown');
-    await expect(menu.getByRole('menuitemradio', { name: en.appearance.light })).toBeFocused();
+    await expect(menu.getByRole('menuitemradio', { name: en.appearance.auto })).toBeFocused();
     await page.keyboard.press('ArrowRight');
-    await expect(menu.getByRole('menuitemradio', { name: en.appearance.dark })).toBeFocused();
+    await expect(menu.getByRole('menuitemradio', { name: en.appearance.light })).toBeFocused();
     await page.keyboard.press('End');
     await expect(menu.getByRole('menuitem', { name: en.profileMenu.signOut })).toBeFocused();
     await page.keyboard.press('ArrowDown');
@@ -236,8 +233,7 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     await profile.focus();
     await page.keyboard.press('ArrowUp'); // opens on the last item
     await menu.getByRole('menuitem', { name: en.profileMenu.security }).focus();
-    await page.keyboard.press('ArrowDown');
-    await page.keyboard.press('ArrowDown');
+    for (let i = 0; i <= UI_THEMES.indexOf('dark'); i++) await page.keyboard.press('ArrowDown');
     await expect(menu.getByRole('menuitemradio', { name: en.appearance.dark })).toBeFocused();
     await page.keyboard.press('Enter');
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
@@ -290,7 +286,7 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     // Right to left: Left moves forward inside a choice.
     await arMenu.getByRole('menuitemradio', { name: ar.appearance.light }).focus();
     await page.keyboard.press('ArrowLeft');
-    await expect(arMenu.getByRole('menuitemradio', { name: ar.appearance.dark })).toBeFocused();
+    await expect(arMenu.getByRole('menuitemradio', { name: ar.appearance.sky })).toBeFocused();
     await expectNoSeriousA11yViolations(page);
     await arMenu.getByRole('menuitemradio', { name: en.languageSwitch.en }).click();
     await expect(page).toHaveURL(/\/en\/settings$/);
@@ -332,7 +328,7 @@ test('US-064 FR-101 TC-248 on a 390 px phone the menu is a drawer: focus inside,
   }
   const profile = drawer.getByRole('button', { name: new RegExp(en.accounts.individual) });
   await expect(profile).toBeVisible();
-  const lastLink = await drawer.getByRole('link', { name: en.nav.ai, exact: true }).boundingBox();
+  const lastLink = await drawer.getByRole('link', { name: en.nav.settings, exact: true }).boundingBox();
   expect((await profile.boundingBox())!.y).toBeGreaterThan(lastLink!.y);
 
   // Focus stays in the drawer, forwards and backwards.

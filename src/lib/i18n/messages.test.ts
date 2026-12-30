@@ -23,7 +23,7 @@ describe('message catalogs (NFR-010)', () => {
   });
 
   it('Arabic strings are written in Arabic script', () => {
-    expect(messagesFor('ar').shell.welcomeTitle).toMatch(/[؀-ۿ]/);
+    expect(messagesFor('ar').home.title).toMatch(/[؀-ۿ]/);
     expect(messagesFor('ar').errors.INTERNAL_ERROR).toMatch(/[؀-ۿ]/);
   });
 });

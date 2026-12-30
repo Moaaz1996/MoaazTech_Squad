@@ -1,5 +1,7 @@
 import { describe, expect, it } from 'vitest';
 
+import { UI_THEMES } from '@/lib/theme';
+
 import { configuredProcessors } from './processors';
 import { settingsPatchSchema } from './schemas';
 import { toApi } from './service';
@@ -47,10 +49,10 @@ describe('settings mapping', () => {
     expect(settingsPatchSchema.safeParse({ timeZone: 'Nowhere/City' }).success).toBe(false);
   });
 
-  it('TC-243 FR-100 uiTheme maps from ui_theme and the patch accepts only light, dark or auto', () => {
+  it('TC-243 FR-100 uiTheme maps from ui_theme and the patch accepts only the themes of the list', () => {
     expect(toApi(row).uiTheme).toBe('auto');
     expect(toApi({ ...row, ui_theme: 'dark' }).uiTheme).toBe('dark');
-    for (const uiTheme of ['light', 'dark', 'auto']) {
+    for (const uiTheme of UI_THEMES) {
       expect(settingsPatchSchema.safeParse({ uiTheme }).success).toBe(true);
     }
     for (const uiTheme of ['Dark', 'system', '', null, 1]) {

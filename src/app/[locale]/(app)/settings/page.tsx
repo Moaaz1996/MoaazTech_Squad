@@ -14,7 +14,6 @@ import { SettingsForm } from '@/components/settings-form';
 import { TelegramSettings } from '@/components/telegram-settings';
 import { CARD, PageHeader, SectionTitle } from '@/components/ui/card';
 import { isLocale, toLocale } from '@/lib/i18n/config';
-import { Link } from '@/lib/i18n/navigation';
 import { formatDateTime, supportedTimeZones } from '@/lib/time/zones';
 
 /**
@@ -29,7 +28,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
   if (!user || !isLocale(locale)) return null; // the layout redirects signed-out visitors
   const t = await getTranslations('settings');
   const tp = await getTranslations('changePassword');
-  const tm = await getTranslations('members');
   const c = container();
   const [me, settings, prefs, channels, links, mine, plan, backupCodes] = await Promise.all([
     profile(user),
@@ -89,44 +87,6 @@ export default async function SettingsPage({ params }: { params: Promise<{ local
         expertAccess={settings.telegramExpertAccess}
         configured={Boolean(c.env.TELEGRAM_BOT_TOKEN && c.env.TELEGRAM_BOT_USERNAME)}
       />
-      <nav aria-labelledby="more-settings" className="mt-10">
-        <h2 id="more-settings" className="text-xl font-bold">
-          {t('moreTitle')}
-        </h2>
-        <ul className="mt-3 list-inside list-disc space-y-1">
-          {account?.type === 'organization' ? (
-            <li>
-              <Link href="/settings/members" className="text-accent underline">
-                {isAdmin ? tm('menu') : tm('membership')}
-              </Link>
-            </li>
-          ) : null}
-          {isAdmin ? (
-            <li>
-              <Link href="/usage" className="text-accent underline">
-                {t('linkUsage')}
-              </Link>
-            </li>
-          ) : null}
-          <li>
-            <Link href="/settings/privacy" className="text-accent underline">
-              {user.role === 'owner' ? t('linkPrivacy') : tm('leaveExport')}
-            </Link>
-          </li>
-          {isAdmin ? (
-            <li>
-              <Link href="/settings/activity" className="text-accent underline">
-                {t('linkActivity')}
-              </Link>
-            </li>
-          ) : null}
-          <li>
-            <Link href="/trash" className="text-accent underline">
-              {t('linkTrash')}
-            </Link>
-          </li>
-        </ul>
-      </nav>
     </>
   );
 }

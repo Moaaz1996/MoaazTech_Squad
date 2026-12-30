@@ -1,23 +1,13 @@
 @import 'tailwindcss';
+@import './motion.css';
 
 /*
  * Design system "Night Studio" (CR-011, ADR-020, docs/04-design/design-system.md).
- * Tokens are CSS custom properties: light values on :root, dark values on :root[data-theme=dark] and, for
- * data-theme=auto, inside prefers-color-scheme: dark. The server renders data-theme from the owner's setting
+ * Tokens are CSS custom properties: light values on :root, dark values on [data-theme=dark] and, for data-theme=auto,
+ * inside prefers-color-scheme: dark. The other themes (CR-034) set the same tokens. A theme works on any element, so the
+ * small pictures in the theme picker show the real colours. The server renders data-theme from the owner's setting
  * (FR-100); no script decides the theme, so the CSP is unchanged. Fonts are self-hosted (app/[locale]/layout.tsx).
  */
-
-/* `dark:` matches an explicit dark choice and Auto on a device that asks for dark. */
-@custom-variant dark {
-  &:where([data-theme='dark'], [data-theme='dark'] *) {
-    @slot;
-  }
-  @media (prefers-color-scheme: dark) {
-    &:where([data-theme='auto'], [data-theme='auto'] *) {
-      @slot;
-    }
-  }
-}
 
 /*
  * `menu-collapsed:` matches the app shell, and anything inside it, while the side menu is folded to icons on a
@@ -32,7 +22,11 @@
 }
 
 /* ---- Tokens: light (design-system.md §2–§4)----------------------------------------------------------- */
-:root {
+:root,
+[data-theme='sky'],
+[data-theme='sand'],
+[data-theme='blossom'],
+[data-theme='light'] {
   color-scheme: light;
 
   --brand-violet: #6d4aff;
@@ -84,7 +78,9 @@
  * The two dark blocks must stay identical (checked by src/styles/tokens.test.ts). Every screen uses the tokens
  * (CR-011 build PR 3), so no Tailwind palette colour is remapped any more (DEV-117 and TD-069 closed).
  */
-:root[data-theme='dark'] {
+[data-theme='dark'] {
+  --brand-gradient: linear-gradient(135deg, #6d4aff, #c04aff 55%, #ff5fa2);
+  --brand-gradient-strong: linear-gradient(135deg, #5a36f0, #9b32d9 55%, #c7306f);
   color-scheme: dark;
   --bg: #0b0b1a;
   --surface: #131329;
@@ -108,7 +104,9 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root[data-theme='auto'] {
+  [data-theme='auto'] {
+    --brand-gradient: linear-gradient(135deg, #6d4aff, #c04aff 55%, #ff5fa2);
+    --brand-gradient-strong: linear-gradient(135deg, #5a36f0, #9b32d9 55%, #c7306f);
     color-scheme: dark;
     --bg: #0b0b1a;
     --surface: #131329;
@@ -130,6 +128,127 @@
     --elev-card: 0 0 0 1px var(--line), inset 0 1px 0 rgb(255 255 255 / 0.04);
     --elev-pop: 0 0 0 1px var(--line), 0 16px 40px rgb(0 0 0 / 0.5);
   }
+}
+
+/* ---- More themes (CR-034, design-system.md §12): the light ones start from the light values above, the dark ones from these. */
+[data-theme='midnight'],
+[data-theme='ocean'],
+[data-theme='sunset'],
+[data-theme='gold'] {
+  color-scheme: dark;
+  --ok: #5ee0a5;
+  --ok-bg: #123326;
+  --warn: #f5c46b;
+  --warn-bg: #33280f;
+  --err: #ff8a9c;
+  --err-bg: #3a1620;
+  --elev-card: 0 0 0 1px var(--line), inset 0 1px 0 rgb(255 255 255 / 0.04);
+  --elev-pop: 0 0 0 1px var(--line), 0 16px 40px rgb(0 0 0 / 0.5);
+}
+[data-theme='sky'] {
+  --bg: #eef6fd;
+  --surface: #ffffff;
+  --surface-2: #e4f0fa;
+  --line: #cfe2f1;
+  --ink: #0b2239;
+  --mute: #42607a;
+  --accent: #0b66c3;
+  --accent-soft: #dcecfb;
+  --accent-ink: #0a56a5;
+  --info: #0a56a5;
+  --info-bg: #dcecfb;
+  --brand-gradient: linear-gradient(135deg, #0b7fe8, #17b3e6 55%, #3fd6c4);
+  --brand-gradient-strong: linear-gradient(135deg, #0b5fc0, #0a6f9e 55%, #0c7a72);
+}
+[data-theme='sand'] {
+  --bg: #faf6ef;
+  --surface: #fffdf9;
+  --surface-2: #f3ebdf;
+  --line: #e6d9c6;
+  --ink: #2b2118;
+  --mute: #6b5a48;
+  --accent: #a8480f;
+  --accent-soft: #fbe6d6;
+  --accent-ink: #93400f;
+  --info: #7a4a12;
+  --info-bg: #f8ead2;
+  --brand-gradient: linear-gradient(135deg, #d9641e, #ee9a3a 55%, #e5604d);
+  --brand-gradient-strong: linear-gradient(135deg, #b34a10, #9c5a0c 55%, #b63a34);
+}
+[data-theme='blossom'] {
+  --bg: #fdf3f7;
+  --surface: #ffffff;
+  --surface-2: #f9e6ee;
+  --line: #f0d0de;
+  --ink: #31101f;
+  --mute: #7a4c60;
+  --accent: #b8245f;
+  --accent-soft: #fde0ea;
+  --accent-ink: #a51d53;
+  --info: #8a2a86;
+  --info-bg: #f8e3f7;
+  --brand-gradient: linear-gradient(135deg, #e0407f, #f0739a 55%, #a24be0);
+  --brand-gradient-strong: linear-gradient(135deg, #c02463, #b52a6d 55%, #8431c4);
+}
+[data-theme='midnight'] {
+  --bg: #071229;
+  --surface: #0d1c3d;
+  --surface-2: #142852;
+  --line: #22396d;
+  --ink: #e8f0ff;
+  --mute: #a3b8dc;
+  --accent: #6aa5ff;
+  --accent-soft: #17336b;
+  --accent-ink: #bcd6ff;
+  --info: #a9c9ff;
+  --info-bg: #17336b;
+  --brand-gradient: linear-gradient(135deg, #2f7bff, #4aa8ff 55%, #39d5ff);
+  --brand-gradient-strong: linear-gradient(135deg, #1d5fe0, #1a6cc4 55%, #0c7a9c);
+}
+[data-theme='ocean'] {
+  --bg: #04181c;
+  --surface: #0a262c;
+  --surface-2: #10353c;
+  --line: #1d4c55;
+  --ink: #e3f7f6;
+  --mute: #9bc0c2;
+  --accent: #3fd0c0;
+  --accent-soft: #0f4247;
+  --accent-ink: #a8f0e6;
+  --info: #8fdcf2;
+  --info-bg: #0e3f4e;
+  --brand-gradient: linear-gradient(135deg, #0fb5a5, #22c7d6 55%, #5ce0a0);
+  --brand-gradient-strong: linear-gradient(135deg, #0a7a72, #0a7588 55%, #147a50);
+}
+[data-theme='sunset'] {
+  --bg: #1a0a1e;
+  --surface: #28112e;
+  --surface-2: #371a3e;
+  --line: #542a5a;
+  --ink: #ffeef6;
+  --mute: #d0a9c4;
+  --accent: #ff8a72;
+  --accent-soft: #53223f;
+  --accent-ink: #ffc9b8;
+  --info: #f0b0ff;
+  --info-bg: #4a2057;
+  --brand-gradient: linear-gradient(135deg, #ff5f6d, #ff9a5a 55%, #c34bff);
+  --brand-gradient-strong: linear-gradient(135deg, #c9304f, #b8481c 55%, #9b2fd0);
+}
+[data-theme='gold'] {
+  --bg: #0d0c0a;
+  --surface: #181613;
+  --surface-2: #24211b;
+  --line: #3a352a;
+  --ink: #f8f2e4;
+  --mute: #b9ae97;
+  --accent: #e6b54a;
+  --accent-soft: #3a2f14;
+  --accent-ink: #f8dc98;
+  --info: #e9cf9a;
+  --info-bg: #33291a;
+  --brand-gradient: linear-gradient(135deg, #c9942b, #f0c75e 55%, #f7e3a1);
+  --brand-gradient-strong: linear-gradient(135deg, #8a5f10, #96690f 55%, #7f6420);
 }
 
 /* ---- Tailwind theme: utilities follow the tokens (bg-surface, text-ink, border-line, text-accent …) ------ */
@@ -198,6 +317,13 @@
   /* CR-012 daily chart (design-system.md §8.5): bars grow from the baseline (transform only). */
   --animate-bar-grow: bar-grow 300ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
 
+  --animate-line-grow: line-grow 700ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+
+  @keyframes line-grow {
+    from {
+      transform: scaleX(0);
+    }
+  }
   @keyframes message-in {
     from {
       opacity: 0;
@@ -329,6 +455,24 @@
     scroll-behavior: auto !important;
   }
   .skeleton::after {
+    display: none;
+  }
+}
+
+/* The same for a person who switched movement off in the app (CR-034, RULE-171). */
+[data-movement='off'] {
+  &,
+  & *,
+  & *::before,
+  & *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    transition-delay: 0ms !important;
+    scroll-behavior: auto !important;
+  }
+  & .skeleton::after {
     display: none;
   }
 }

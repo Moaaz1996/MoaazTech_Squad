@@ -1,0 +1,210 @@
+/*
+ * Movement of the app and the admin portal (CR-034, FR-188, design-system.md §12). Everything here is an extra: without it the
+ * page is complete. It is off when the device asks for less movement or the person switched it off (globals.css cuts what is left).
+ */
+
+/* ---- The light behind the pages: two soft glows in the colours of the theme that drift slowly. ---------- */
+.glow {
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  pointer-events: none;
+}
+.glow::before,
+.glow::after {
+  content: '';
+  position: absolute;
+  width: 60vmax;
+  height: 60vmax;
+  border-radius: 50%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--accent) 14%, transparent), transparent);
+}
+.glow::before {
+  inset-block-start: -30vmax;
+  inset-inline-end: -12vmax;
+}
+.glow::after {
+  inset-block-end: -34vmax;
+  inset-inline-start: 4vmax;
+}
+@media (width >= 64rem) {
+  .glow::before {
+    animation: glow-drift 34s ease-in-out infinite alternate;
+  }
+  .glow::after {
+    animation: glow-drift 46s ease-in-out infinite alternate-reverse;
+  }
+}
+@keyframes glow-drift {
+  to {
+    transform: translate(-14vmax, 10vmax) scale(1.2);
+  }
+}
+
+/* ---- A new page: its parts come in one after the other. The two names restart the movement on each page. ---------- */
+.stage[data-step='0'] > * {
+  animation: stage-a 460ms var(--ease-smooth) backwards;
+}
+.stage[data-step='1'] > * {
+  animation: stage-b 460ms var(--ease-smooth) backwards;
+}
+.stage > :nth-child(2) {
+  animation-delay: 60ms;
+}
+.stage > :nth-child(3) {
+  animation-delay: 120ms;
+}
+.stage > :nth-child(4) {
+  animation-delay: 170ms;
+}
+.stage > :nth-child(n + 5) {
+  animation-delay: 210ms;
+}
+@keyframes stage-a {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+@keyframes stage-b {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+
+/* ---- Cards: a soft light follows the pointer (components/shell-frame.tsx sets the place). ---------- */
+.card-lit {
+  transition: border-color 240ms ease;
+}
+.card-lit[data-lit] {
+  border-color: color-mix(in srgb, var(--accent) 45%, var(--line));
+  background-image: radial-gradient(
+    22rem circle at var(--lit-x) var(--lit-y),
+    color-mix(in srgb, var(--accent) 10%, transparent),
+    transparent
+  );
+}
+
+/* ---- Side menu: the mark of the open page slides to its place, icons answer the pointer. ---------- */
+.menu-mark {
+  transition:
+    translate 380ms var(--ease-spring),
+    height 380ms var(--ease-smooth);
+}
+.menu-icon {
+  transition: scale 260ms var(--ease-spring);
+}
+a:hover > .menu-icon,
+a[aria-current='page'] > .menu-icon {
+  scale: 1.12;
+}
+
+/* ---- Main buttons: a light crosses the button under the pointer. ---------- */
+.sheen {
+  position: relative;
+  overflow: hidden;
+}
+.sheen::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(105deg, transparent 35%, rgb(255 255 255 / 0.22) 50%, transparent 65%);
+  transform: translateX(-110%);
+  pointer-events: none;
+}
+.sheen:hover:not(:disabled)::after {
+  transform: translateX(110%);
+  transition: transform 700ms var(--ease-smooth);
+}
+
+/* ---- Home: the experts travel around the question. ---------- */
+.orbit {
+  --size: clamp(15rem, 34vw, 21rem);
+  position: relative;
+  width: var(--size);
+  height: var(--size);
+  flex: none;
+}
+.orbit-ring {
+  position: absolute;
+  inset: 12%;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+}
+.orbit-ring + .orbit-ring {
+  inset: 29%;
+  border-style: dashed;
+}
+.orbit-turn {
+  position: absolute;
+  inset: 0;
+  animation: orbit-turn 70s linear infinite;
+}
+.orbit-stop {
+  position: absolute;
+  inset: 0;
+  rotate: var(--angle);
+  pointer-events: none;
+}
+.orbit-face {
+  position: absolute;
+  top: 12%;
+  left: 50%;
+  translate: -50% -50%;
+  rotate: calc(var(--angle) * -1);
+}
+.orbit-face > * {
+  animation: orbit-turn 70s linear infinite reverse;
+  pointer-events: auto;
+}
+.orbit:hover .orbit-turn,
+.orbit:hover .orbit-face > *,
+.orbit:focus-within .orbit-turn,
+.orbit:focus-within .orbit-face > * {
+  animation-play-state: paused;
+}
+@keyframes orbit-turn {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* ---- A new theme opens as a circle from the control that was pressed (components/theme.ts). ---------- */
+[data-reveal='theme']::view-transition-old(root) {
+  animation: none;
+}
+[data-reveal='theme']::view-transition-new(root) {
+  animation: theme-reveal 620ms var(--ease-smooth);
+  mix-blend-mode: normal;
+}
+@keyframes theme-reveal {
+  from {
+    clip-path: circle(0 at var(--reveal-x, 50%) var(--reveal-y, 0));
+  }
+  to {
+    clip-path: circle(150vmax at var(--reveal-x, 50%) var(--reveal-y, 0));
+  }
+}
+
+/* ---- Less movement: a plain background and nothing that runs by itself. ---------- */
+@media (prefers-reduced-motion: reduce) {
+  .glow,
+  .sheen::after {
+    display: none;
+  }
+  .stage > *,
+  .orbit-turn,
+  .orbit-face > * {
+    animation: none !important;
+  }
+}
+[data-movement='off'] :is(.stage > *, .orbit-turn, .orbit-face > *),
+[data-movement='off'] .glow::before,
+[data-movement='off'] .glow::after {
+  animation: none !important;
+}
+[data-movement='off'] .sheen::after {
+  display: none;
+}

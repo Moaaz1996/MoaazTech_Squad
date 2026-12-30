@@ -15,6 +15,7 @@ import {
 import { Link } from '@/lib/i18n/navigation';
 import { serializeSidebarCookie, type SidebarState } from '@/lib/sidebar';
 
+import { PageStage } from './page-stage';
 import { MENU_LABEL } from './ui/popup-menu';
 import { Icon, type IconName } from './ui/icons';
 import { LogoMark, Wordmark } from './ui/logo';
@@ -32,6 +33,8 @@ export interface ShellItem {
   testId?: string;
   /** A number at the end of the item. */
   badge?: { text: string; label: string };
+  /** CR-034 (FR-190): also in the bar at the bottom of a phone. */
+  quick?: boolean;
 }
 export interface ShellGroup {
   /** Shown above the items; a menu with one list has none. */
@@ -65,6 +68,8 @@ export function ShellFrame({
   profile,
   footer,
   wide: wideContent = false,
+  bar = true,
+  sections,
   children,
 }: {
   initialSidebar: SidebarState;
@@ -82,6 +87,10 @@ export function ShellFrame({
   footer?: ReactNode;
   /** Pages with tables and cards side by side. */
   wide?: boolean;
+  /** The bar at the bottom of a phone; a conversation has its message box there. */
+  bar?: boolean;
+  /** The tabs above a page that shares its menu entry with others. */
+  sections?: ReactNode;
   children: ReactNode;
 }) {
   const t = useTranslations();
@@ -163,15 +172,18 @@ export function ShellFrame({
 
   const width = wideContent ? 'max-w-6xl' : 'max-w-5xl';
   const tips = collapsed && wide;
+  const quick = bar ? groups.flatMap((group) => group.items.filter((item) => item.quick)) : [];
   const onNavigate = () => {
     if (drawerOpen) closeDrawer();
   };
 
   return (
     <div
+      data-bar={quick.length > 0 || undefined}
       data-sidebar={collapsed ? 'collapsed' : 'expanded'}
-      className="min-h-dvh lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-300 lg:ease-smooth menu-collapsed:grid-cols-[76px_minmax(0,1fr)]"
+      className="relative isolate min-h-dvh max-sm:data-bar:[--bar:4.25rem] lg:grid lg:grid-cols-[240px_minmax(0,1fr)] lg:transition-[grid-template-columns] lg:duration-300 lg:ease-smooth menu-collapsed:grid-cols-[76px_minmax(0,1fr)]"
     >
+      <div aria-hidden="true" className="glow" />
       <header aria-label={t('shell.headerLabel')} className="lg:relative lg:z-30">
         {/* Top bar (< 1024 px) */}
         <div
@@ -274,8 +286,9 @@ export function ShellFrame({
           <nav
             id="app-nav"
             aria-label={navLabel}
-            className="-mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5"
+            className="relative -mx-1 min-h-0 flex-1 overflow-y-auto px-1 py-0.5"
           >
+            <ActiveMark active={active} />
             {groups.map(({ title, items }, i) => {
               const titleId = `app-nav-group-${i}`;
               return (
@@ -314,11 +327,92 @@ export function ShellFrame({
 
       <div className="min-w-0">
         <main id="main" className={`mx-auto ${width} px-4 py-6 sm:py-8`}>
-          <ToastProvider>{children}</ToastProvider>
+          <ToastProvider>
+            {sections}
+            <PageStage>{children}</PageStage>
+          </ToastProvider>
         </main>
         {footer ? <footer className={`mx-auto ${width} px-4 pb-8 text-sm text-mute`}>{footer}</footer> : null}
+        <div aria-hidden="true" className="h-(--bar)" />
       </div>
+      {quick.length > 0 ? <QuickBar items={quick} active={active} prefetch={prefetch} /> : null}
     </div>
+  );
+}
+
+/** The mark of the open page in the side menu; it slides from entry to entry (CR-034, FR-188). */
+function ActiveMark({ active }: { active: string | undefined }) {
+  const mark = useRef<HTMLSpanElement>(null);
+  useEffect(() => {
+    const element = mark.current;
+    const nav = element?.parentElement;
+    if (!element || !nav) return;
+    const place = () => {
+      const link = nav.querySelector<HTMLElement>('[aria-current=page]');
+      element.hidden = !link;
+      if (!link) return;
+      const top = link.getBoundingClientRect().top - nav.getBoundingClientRect().top + nav.scrollTop;
+      element.style.translate = `0 ${Math.round(top + 8)}px`;
+      element.style.height = `${link.offsetHeight - 16}px`;
+    };
+    place();
+    const observer = new ResizeObserver(place);
+    observer.observe(nav);
+    for (const list of nav.querySelectorAll('ul')) observer.observe(list);
+    return () => observer.disconnect();
+  }, [active]);
+  return (
+    <span
+      ref={mark}
+      hidden
+      aria-hidden="true"
+      data-testid="active-marker"
+      className="menu-mark absolute start-0 top-0 z-10 w-1 rounded-full bg-brand-gradient"
+    />
+  );
+}
+
+/** CR-034 (US-169, FR-190): the pages a person opens most, under the thumb on a phone. The whole menu stays behind the menu button. */
+function QuickBar({
+  items,
+  active,
+  prefetch,
+}: {
+  items: readonly ShellItem[];
+  active: string | undefined;
+  prefetch: false | undefined;
+}) {
+  const t = useTranslations('nav');
+  return (
+    <nav
+      aria-label={t('quick')}
+      data-testid="quick-bar"
+      className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-surface/95 pb-[env(safe-area-inset-bottom)] backdrop-blur sm:hidden"
+    >
+      <ul className="flex h-17 items-stretch">
+        {items.map(({ href, label, icon, badge }) => (
+          <li key={href} className="min-w-0 flex-1">
+            <Link
+              href={href}
+              prefetch={prefetch}
+              aria-current={href === active ? 'page' : undefined}
+              className="group press flex h-full flex-col items-center justify-center gap-1 px-1 text-[11px] font-medium text-mute aria-[current=page]:font-semibold aria-[current=page]:text-accent-ink"
+            >
+              <span className="relative grid h-7 w-12 place-items-center rounded-full transition-colors duration-200 group-aria-[current=page]:bg-accent-soft">
+                <Icon name={icon} />
+                {badge ? (
+                  <span className="absolute -end-0.5 -top-1 rounded-full bg-brand-gradient-strong px-1 text-[10px] leading-4 font-semibold text-on-brand">
+                    <span aria-hidden="true">{badge.text}</span>
+                    <span className="sr-only">{badge.label}</span>
+                  </span>
+                ) : null}
+              </span>
+              <span className="max-w-full truncate">{label}</span>
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </nav>
   );
 }
 
@@ -346,14 +440,7 @@ function MenuLink({
         onClick={onNavigate}
         className="relative flex items-center gap-2.5 rounded-[11px] px-2.5 py-2 text-[14.5px] text-mute transition-colors duration-200 hover:bg-surface-2 hover:text-ink aria-[current=page]:bg-accent-soft aria-[current=page]:font-semibold aria-[current=page]:text-accent-ink menu-collapsed:justify-center menu-collapsed:gap-0 menu-collapsed:px-0"
       >
-        {current ? (
-          <span
-            aria-hidden="true"
-            data-testid="active-marker"
-            className="absolute inset-y-2 -start-1 w-1 rounded-full bg-brand-gradient"
-          />
-        ) : null}
-        <Icon name={icon} />
+        <Icon name={icon} className="menu-icon" />
         <span className={MENU_LABEL}>{label}</span>
         {badge ? (
           <span className="ms-auto rounded-full bg-brand-gradient-strong px-1.5 text-[11.5px] leading-5 font-semibold text-on-brand menu-collapsed:absolute menu-collapsed:end-2 menu-collapsed:top-0.5 menu-collapsed:ms-0 menu-collapsed:px-1 menu-collapsed:text-[10px] menu-collapsed:leading-4">

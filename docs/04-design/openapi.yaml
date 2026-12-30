@@ -14808,9 +14808,9 @@ components:
         semanticKbSearch: {type: boolean, default: false}
         uiTheme:
           type: string
-          enum: [light, dark, auto]
+          enum: [auto, light, sky, sand, blossom, dark, midnight, ocean, sunset, gold]
           default: auto
-          description: CR-011 (FR-100). Appearance; `auto` follows the device colour scheme.
+          description: CR-011 (FR-100), CR-034 (FR-187). Appearance; `auto` follows the device colour scheme (`light` or `dark`).
     SettingsPatch:
       type: object
       minProperties: 1
@@ -14839,7 +14839,7 @@ components:
         semanticKbSearch: {type: boolean}
         uiTheme:
           type: string
-          enum: [light, dark, auto]
+          enum: [auto, light, sky, sand, blossom, dark, midnight, ocean, sunset, gold]
           description: CR-011 (FR-100).
     NotificationPreferences:
       type: object
