@@ -716,9 +716,13 @@ test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates th
   await customer.reload();
   await expect(customer.getByTestId('profile-button-account')).toHaveText(en.accounts.individual);
   await expect(customer.getByTestId('account-waiting')).toHaveCount(0);
-  // US-156: the owner of the account finds the plan and its last day in the settings.
+  // US-156: the owner of the account finds the plan, its last day and its limits in the settings.
   await customer.goto('/en/settings');
+  await customer.getByRole('link', { name: en.settingsTabs.plan, exact: true }).click();
   await expect(customer.getByTestId('your-plan')).toContainText('Until');
+  await expect(customer.getByTestId('your-plan')).toContainText('14 days left');
+  await expect(customer.getByTestId('plan-limit-searches')).toContainText(/\d+ of [\d,]+/);
+  await expect(customer.getByTestId('plan-limit-members')).toHaveCount(0);
   await expectNoSeriousA11yViolations(customer);
   await expect
     .poll(async () => {

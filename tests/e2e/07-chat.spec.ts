@@ -205,3 +205,32 @@ test('US-050 TC-157 US-051 TC-158 Arabic: RTL paragraphs with LTR links and numb
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
   await expectNoSeriousA11yViolations(page);
 });
+
+test('US-005 TC-018 DEF-046 a new version of the notice is asked when a message is sent, and in the settings', async () => {
+  const oldNotice = () => page.request.post(`${upstreamOrigin}/__test/old-notice`);
+  await newThread();
+  const threadUrl = page.url();
+  await oldNotice();
+  await page.goto(threadUrl);
+  await send('@Finance explain sukuk vs bonds');
+  const dialog = page.getByRole('dialog', { name: en.uploadNotice.title });
+  await expect(dialog).toContainText('outside Saudi Arabia');
+  await expectNoSeriousA11yViolations(page);
+  await dialog.getByRole('button', { name: en.uploadNotice.cancel }).click();
+  await expect(page.getByTestId('composer')).toHaveValue('@Finance explain sukuk vs bonds'); // nothing is lost
+  await page.getByRole('button', { name: en.chat.send, exact: true }).click();
+  await dialog.getByRole('button', { name: en.uploadNotice.accept }).click();
+  await expect(agentMessages().last()).toHaveAttribute('data-status', 'complete');
+
+  // The page was open when the notice changed: the refusal leads to the place where it can be accepted.
+  await oldNotice();
+  await send('@Finance and again');
+  await page.getByRole('link', { name: en.chat.aiNoticeLink }).click();
+  const due = page.getByTestId('notice-due');
+  await expect(due).toHaveCount(2); // the chat provider and the one for speech
+  for (const left of [1, 0]) {
+    await due.first().getByRole('button', { name: en.aiSettings.noticeRead }).click();
+    await page.getByRole('dialog').getByRole('button', { name: en.aiSettings.noticeAccept }).click();
+    await expect(due).toHaveCount(left);
+  }
+});

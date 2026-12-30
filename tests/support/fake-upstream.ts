@@ -333,6 +333,7 @@ function toolCallStream(model: string): Response {
     chunk(
       {
         role: 'assistant',
+        reasoning: 'I should look this up.', // as Groq names it
         tool_calls: [
           {
             index: 0,
@@ -457,6 +458,11 @@ export function upstreamResponse(
     return anthropicStream(modelOf(body), hasToolResult(body) ? 'Banks must notify SAMA [W1]' : question);
   }
   if (key.startsWith('sk-valid') && method === 'POST' && path.endsWith('/chat/completions')) {
+    // DEF-047: Groq refuses a message with a property it does not know.
+    if (path.startsWith('/groq/') && body?.includes('"reasoning_content"'))
+      return json(400, {
+        error: { message: "property 'reasoning_content' is unsupported", type: 'invalid_request_error' },
+      });
     const question = jsonMarker(body) ?? lastUserText(body);
     if (wantsLookup(body, question)) return toolCallStream(modelOf(body));
     return chatCompletionsStream(

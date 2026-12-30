@@ -26,6 +26,7 @@ function Track({
   name: 'reportTabs' | 'settingsTabs';
 }) {
   const t = useTranslations(name);
+  const fit = name === 'settingsTabs';
   const nav = useRef<HTMLElement>(null);
   // On a phone the row is wider than the screen: the open tab is brought into view inside the row, the page stays.
   useEffect(() => {
@@ -37,13 +38,18 @@ function Track({
   }, [active]);
   return (
     <nav ref={nav} aria-label={t('label')} className="mb-5" data-testid="section-tabs">
-      <TabTrack count={shown.length} index={shown.findIndex((tab) => tab.href === active)} label={t('label')}>
+      <TabTrack
+        count={shown.length}
+        index={shown.findIndex((tab) => tab.href === active)}
+        label={t('label')}
+        fit={fit}
+      >
         {shown.map(({ href, key }) => (
           <Link
             key={href}
             href={href}
             aria-current={href === active ? 'page' : undefined}
-            className={tabItemClasses(href === active)}
+            className={tabItemClasses(href === active, fit)}
           >
             {t(key)}
           </Link>

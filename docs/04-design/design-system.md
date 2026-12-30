@@ -356,7 +356,7 @@ colours, spacing, fonts and radius stay. Light themes start from the values of ย
 ### 12.3 Menu, tabs, phone
 
 - Nine entries: Home, Chat, Coordinator, Meetings, Reports, Knowledge, Agents, Notifications, Settings.
-- Tabs over the page: **Settings** (General, AI connections, Members, Usage, Security, Privacy and data, Trash) and **Reports** (Daily report,
+- Tabs over the page: **Settings** (General, AI connections, Members, Connected apps, Plan, Usage, Security, Privacy and data, Trash; each tab as wide as its name) and **Reports** (Daily report,
   Tracking). They are links to the unchanged addresses. On a phone the row scrolls inside itself and shows the open tab.
 - Below 640 px a bar at the bottom (68 px and the safe area): Home, Chat, Coordinator, Knowledge, Notifications; in the portal Dashboard, Accounts,
   Agents, Plans, Chat. The drawer (ยง7.2) has all entries. Toasts and the composer stay above the bar.

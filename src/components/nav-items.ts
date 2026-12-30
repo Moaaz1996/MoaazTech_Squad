@@ -40,6 +40,7 @@ export const SETTINGS_TABS: readonly SectionTab[] = [
   { href: '/settings/ai', key: 'ai', adminOnly: true },
   { href: '/settings/members', key: 'members', organizationOnly: true },
   { href: '/settings/apps', key: 'apps' },
+  { href: '/settings/plan', key: 'plan', adminOnly: true },
   { href: '/usage', key: 'usage', adminOnly: true },
   { href: '/settings/activity', key: 'security', adminOnly: true },
   { href: '/settings/privacy', key: 'privacy' },

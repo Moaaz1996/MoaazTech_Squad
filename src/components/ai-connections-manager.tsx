@@ -271,6 +271,21 @@ export function AiConnectionsManager({
                 )}{' '}
                 · {t(`noTraining_${c.provider}`)}
               </p>
+              {acks.includes(c.provider) ? null : (
+                <div
+                  className="mt-3 rounded-control border border-accent p-3 text-sm"
+                  data-testid="notice-due"
+                >
+                  <p>{t('noticeDue', { provider: providers[c.provider].displayName })}</p>
+                  <button
+                    type="button"
+                    className={`mt-2 ${secondaryButton}`}
+                    onClick={() => void ensureNotice(c.provider)}
+                  >
+                    {t('noticeRead')}
+                  </button>
+                </div>
+              )}
               <div className="mt-3 flex flex-wrap gap-2">
                 <button type="button" className={secondaryButton} onClick={() => onTest(c.id)}>
                   {t('test')}

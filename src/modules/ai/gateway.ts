@@ -645,6 +645,16 @@ export class ModelGateway {
     if (!error && reason === null && usage && !paused) return { kind: 'complete', text, ...metered };
     if (text.length > 0) return { kind: 'partial', text, ...metered }; // EC-017
     const classified = error ? classifyError(error) : { failure: 'retryable' as const };
+    // What the provider answered, by code only: its text can repeat the question (RULE-125).
+    logger.warn({
+      event: 'ai.attempt_failed',
+      provider: connection.provider,
+      modelId,
+      failure: classified.failure,
+      httpStatus: APICallError.isInstance(error) ? error.statusCode : undefined,
+      errorType: error instanceof Error ? error.name : undefined,
+      idle: reason === 'idle' || undefined,
+    });
     return { kind: 'failed', text: '', ...classified, tokensIn: 0, tokensOut: 0 };
   }
 

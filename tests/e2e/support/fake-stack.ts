@@ -12,6 +12,7 @@
  *   - GET /__test/broadcasts?topic=thread:<id> counts the Realtime Broadcast messages the app published;
  *   - object storage (S3 API) under /r2/… or /storage/v1/s3/… (Supabase Storage, CR-008) for presigned browser
  *     uploads, and Tavily / Brave search;
+ *   - POST /__test/old-notice makes every data-transfer acknowledgement one of the version before (DEF-046);
  *   - the Resend e-mail API (POST /emails; GET /__test/emails lists the subjects sent; GET /__test/email-code
  *     returns the newest e-mailed one-time code, CR-017);
  *   - POST /__test/password sets the owner's password at the fake identity provider (CR-017 B3, TC-358); the fake
@@ -467,6 +468,11 @@ async function main() {
             [on],
           );
         return send(res, 200, { sent: calendars.microsoft.changes });
+      }
+      if (url.pathname === '/__test/old-notice' && req.method === 'POST') {
+        await seed.query(`delete from public.data_transfer_ack where notice_version = 1`);
+        await seed.query(`update public.data_transfer_ack set notice_version = 1 where notice_version = 2`);
+        return send(res, 200, {});
       }
       if (url.pathname === '/__test/app-card' && req.method === 'POST') {
         // CR-035: what the tool `prepare_event` stores under the last answer of a conversation; the fake model calls no tools.

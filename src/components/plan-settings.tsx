@@ -1,36 +1,109 @@
-import { useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 
+import { Link } from '@/lib/i18n/navigation';
 import type { AgreedPrice } from '@/lib/price';
 
 import { PriceTag } from './price-tag';
-import { CARD, SectionTitle } from './ui/card';
+import { Card, SectionTitle } from './ui/card';
+import { Chip } from './ui/chip';
+import { LINK } from './ui/field';
 
-/** US-156 (RULE-159): what the owner of the account has and pays, and until when. */
-export function PlanSettings({
+type Status = 'trial' | 'active' | 'none';
+
+/** US-156 (RULE-159): what the account has, what its owner pays, and until when. */
+export function PlanSummary({
   name,
-  live,
+  status,
   price,
   ends,
+  daysLeft,
 }: {
-  name: string;
-  live: boolean;
-  /** Null: a trial, or a plan from before prices. */
+  name: string | null;
+  /** `none`: no plan, or it has ended. */
+  status: string;
+  /** Null: a trial, a plan without a price, or a person who is not the owner. */
   price: AgreedPrice | null;
   ends: string | null;
+  daysLeft: number | null;
 }) {
   const t = useTranslations('yourPlan');
+  const known: Status = status === 'trial' || status === 'active' ? status : 'none';
   return (
-    <section aria-labelledby="your-plan" className={`${CARD} mt-6 p-4 sm:p-5`} data-testid="your-plan">
-      <SectionTitle id="your-plan">{t('title')}</SectionTitle>
-      <p className="mt-2 font-semibold">
-        <bdi>{name}</bdi>
-      </p>
+    <Card as="section" aria-label={t('title')} data-testid="your-plan">
+      <div className="flex flex-wrap items-center gap-3">
+        <p className="font-display text-2xl font-bold">
+          <bdi>{name ?? t('noPlan')}</bdi>
+        </p>
+        {name ? (
+          <Chip tone={known === 'none' ? 'err' : known === 'trial' ? 'info' : 'ok'}>
+            {t(`status_${known}`)}
+          </Chip>
+        ) : null}
+      </div>
       {price ? (
-        <p className="mt-1 text-sm">
+        <p className="mt-2">
           <PriceTag price={price} />
         </p>
       ) : null}
-      {ends ? <p className="mt-1 text-sm text-mute">{t(live ? 'ends' : 'ended', { date: ends })}</p> : null}
+      {name ? (
+        <p className="mt-2 text-sm text-mute">
+          {ends ? t(known === 'none' ? 'ended' : 'ends', { date: ends }) : t('noEnd')}
+          {daysLeft !== null ? ` (${t('daysLeft', { days: daysLeft })})` : null}
+        </p>
+      ) : null}
+      <p className="mt-4 text-sm">
+        {t('change')}{' '}
+        <Link href="/prices" className={LINK}>
+          {t('seePrices')}
+        </Link>
+      </p>
+    </Card>
+  );
+}
+
+export interface PlanLimit {
+  key: 'members' | 'agents' | 'searches' | 'tasks' | 'storage';
+  used: number;
+  limit: number;
+}
+
+const GIGABYTE = 1024 ** 3;
+
+/** Each limit of the plan with what is used. The numbers say it, the bar only repeats it. */
+export function PlanLimits({ items, extraSearches }: { items: PlanLimit[]; extraSearches: number }) {
+  const t = useTranslations('yourPlan');
+  const format = useFormatter();
+  const amount = ({ key }: PlanLimit, value: number) =>
+    key === 'storage'
+      ? format.number(value / GIGABYTE, { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 2 })
+      : format.number(value);
+  return (
+    <section aria-labelledby="plan-limits" className="mt-8" data-testid="plan-limits">
+      <SectionTitle id="plan-limits">{t('limits')}</SectionTitle>
+      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
+        {items.map((item) => {
+          const percent =
+            item.limit > 0 ? Math.min(100, (item.used / item.limit) * 100) : item.used > 0 ? 100 : 0;
+          return (
+            <Card as="li" key={item.key} data-testid={`plan-limit-${item.key}`}>
+              <h3 className="text-sm text-mute">{t(`limit_${item.key}`)}</h3>
+              <p className="mt-1 font-display text-lg font-semibold tabular-nums">
+                {t('of', { used: amount(item, item.used), limit: amount(item, item.limit) })}
+              </p>
+              <div aria-hidden="true" className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
+                <div
+                  className={`h-full rounded-full ${percent >= 100 ? 'bg-err' : percent >= 80 ? 'bg-warn' : 'bg-brand-gradient-strong'}`}
+                  style={{ width: `${percent}%` }}
+                />
+              </div>
+              {item.key === 'searches' && extraSearches > 0 ? (
+                <p className="mt-2 text-sm">{t('extraSearches', { count: extraSearches })}</p>
+              ) : null}
+            </Card>
+          );
+        })}
+      </ul>
+      <p className="mt-3 text-sm text-mute">{t('limitsHelp')}</p>
     </section>
   );
 }
