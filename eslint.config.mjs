@@ -117,7 +117,10 @@ function importFences() {
   const without = (...allowed) => all.filter((n) => !allowed.includes(n));
   return [
     fence(['src/**/*.{ts,tsx}'], all),
-    fence(['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**', 'src/modules/apps/**'], without('secrets')),
+    fence(
+      ['src/modules/ai/**', 'src/modules/channels/**', 'src/channels/**', 'src/modules/apps/**'],
+      without('secrets'),
+    ),
     fence(['src/lib/crypto/**'], without('secrets')),
     fence(['src/lib/db/**'], without('systemDb', 'globalDb', 'staffDb', 'rawSql')),
     fence(['src/app/_server/**'], without('globalDb')),
@@ -207,7 +210,13 @@ export default tseslint.config(
   },
   {
     // Domain and library code: no wall-clock reads outside the injected Clock (project-structure.md §2).
-    files: ['src/modules/**/*.ts', 'src/lib/**/*.ts', 'src/jobs/**/*.ts', 'src/channels/**/*.ts', 'src/apps/**/*.ts'],
+    files: [
+      'src/modules/**/*.ts',
+      'src/lib/**/*.ts',
+      'src/jobs/**/*.ts',
+      'src/channels/**/*.ts',
+      'src/apps/**/*.ts',
+    ],
     ignores: ['src/lib/time/**', '**/*.test.ts'],
     rules: {
       'no-restricted-syntax': [
