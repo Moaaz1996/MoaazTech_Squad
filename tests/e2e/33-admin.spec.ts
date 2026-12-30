@@ -724,6 +724,16 @@ test('US-114 TC-425 TC-469 a new customer waits; the platform owner activates th
   await expect(customer.getByTestId('plan-limit-searches')).toContainText(/\d+ of [\d,]+/);
   await expect(customer.getByTestId('plan-limit-members')).toHaveCount(0);
   await expectNoSeriousA11yViolations(customer);
+  // DEV-277: the plans open inside the settings, and the way back leads to the plan.
+  await customer.getByRole('link', { name: en.yourPlan.seePrices }).click();
+  await expect(customer).toHaveURL(/\/en\/settings\/plan\/all$/);
+  await expect(customer.getByRole('heading', { level: 1 })).toHaveText(en.yourPlan.allTitle);
+  await expect(customer.getByTestId('section-tabs').locator('[aria-current=page]')).toHaveText(
+    en.settingsTabs.plan,
+  );
+  await expectNoSeriousA11yViolations(customer);
+  await customer.getByRole('link', { name: en.yourPlan.back }).click();
+  await expect(customer.getByTestId('your-plan')).toBeVisible();
   await expect
     .poll(async () => {
       const mail = await staff.request.get(
@@ -1429,9 +1439,16 @@ test('US-137 US-127 RULE-138 RULE-157 a team plan with totals; the staff see the
   await prices.locator('.sp-switch').getByText(en.prices.period_year, { exact: true }).click();
   await expect(plan).toContainText('$500.00');
   await expect(prices.locator('main')).not.toContainText('$350.00'); // the discount of one customer
-  await prices.setViewportSize({ width: 1440, height: 1100 });
-  await prices.waitForTimeout(1200);
-  await prices.screenshot({ path: '/tmp/pb/s-plans.png' });
+  // DEV-277: a signed-in customer sees the same plans in the settings.
+  const signedIn = await signedInContext(staff.context().browser()!);
+  const inside = await signedIn.newPage();
+  await inside.goto(new URL('/en/settings/plan/all', test.info().project.use.baseURL!).href);
+  const card = inside.getByTestId('settings-plan').filter({ hasText: 'Team of two' });
+  await expect(card).toContainText('$40.00');
+  await inside.getByRole('radiogroup').getByText(en.prices.period_year, { exact: true }).click();
+  await expect(card).toContainText('$500.00');
+  await expectNoSeriousA11yViolations(inside);
+  await signedIn.close();
   await visitor.close();
   // US-166 TC-562: for life, given by the platform owner.
   const givePlan = staff.getByTestId('account-plan');

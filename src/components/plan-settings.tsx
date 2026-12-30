@@ -53,7 +53,7 @@ export function PlanSummary({
       ) : null}
       <p className="mt-4 text-sm">
         {t('change')}{' '}
-        <Link href="/prices" className={LINK}>
+        <Link href="/settings/plan/all" className={LINK}>
           {t('seePrices')}
         </Link>
       </p>
