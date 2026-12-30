@@ -6,14 +6,14 @@
 --      with the connection, whoever deletes it.
 --   3. Leaving a team and deleting an account or a login end the connections at once (EC-301).
 --   4. The nightly step ends connections 30 days after the plan stopped to include them (RULE-154) and empties old cards.
--- No data is changed, apart from the first switch: on for the paid plans. The deployed code keeps working with it.
+-- No data is changed, apart from the first switch: on for the paid plans and the internal one. The deployed code keeps working with it.
 -- Rollback: empty platform.setting.apps_open, drop the new triggers, functions, tables and columns, put staff_view.save_plan,
 -- the view staff_view.platform_setting and the check of public.activity_log back.
 
 -- 1. Who may use which app -----------------------------------------------------------------------------------------
 alter table platform.plan add column app_files_calendars boolean not null default false,
   add column app_mail boolean not null default false;
-update platform.plan set app_files_calendars = true where kind = 'paid';
+update platform.plan set app_files_calendars = true where kind in ('paid', 'internal');
 alter table platform.setting add column apps_open text[] not null default '{}'
   constraint setting_apps_open_check check (array_position(apps_open, null) is null and apps_open <@ array[
     'microsoft_files', 'microsoft_calendar', 'microsoft_mail', 'google_files', 'google_calendar', 'google_mail']);
