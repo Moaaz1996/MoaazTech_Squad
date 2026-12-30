@@ -87,6 +87,11 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
           </div>
         ))}
       </dl>
+      {agenda.calendarFailed ? (
+        <p role="status" className="mt-4 text-sm text-warn" data-testid="agenda-calendar-failed">
+          {t('calendarFailed')}
+        </p>
+      ) : null}
       {agenda.items.length === 0 ? (
         <EmptyState icon="calendar">{t('todayEmpty')}</EmptyState>
       ) : (
@@ -99,11 +104,13 @@ export function AgendaScreen({ agenda }: { agenda: AgendaView }) {
               <bdi
                 className={`w-24 shrink-0 font-display text-sm font-semibold tabular-nums sm:w-28 ${item.overdue ? 'text-err' : 'text-accent-ink'}`}
               >
-                {item.at
-                  ? item.overdue
-                    ? date.format(new Date(item.at))
-                    : time.format(new Date(item.at))
-                  : '—'}
+                {item.allDay
+                  ? t('allDay')
+                  : item.at
+                    ? item.overdue
+                      ? date.format(new Date(item.at))
+                      : time.format(new Date(item.at))
+                    : '—'}
               </bdi>
               <bdi className="min-w-0 flex-1 font-medium break-words">{item.title}</bdi>
               <span className={chipClasses(item.kind === 'task' ? 'accent' : 'info')}>

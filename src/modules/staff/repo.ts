@@ -3,6 +3,7 @@ import type { GivenPeriod } from '@/lib/price';
 import type { PlaceRow } from '@/lib/places';
 
 import type { DailySummaryTopic } from './daily-summary';
+import type { AppName } from './schemas';
 
 /** SQL of the staff pages: only the views and functions of `staff_view` (metadata, RULE-116; ADR-027 §2). */
 export interface AccountRow {
@@ -202,6 +203,8 @@ export interface PlanRow {
   account_count: number;
   all_agents: boolean;
   agent_ids: string[];
+  app_files_calendars: boolean;
+  app_mail: boolean;
   prices: { month: number | null; year: number | null };
   discount: PlanDiscount | null;
   prices_now: PriceNow[];
@@ -214,7 +217,7 @@ export async function listPlans(db: StaffDb, includeArchived: boolean): Promise<
   return db.query<PlanRow>(
     `select id, code, name_en, name_ar, kind, account_type, trial_days, is_default_trial, seat_limit, enabled_agent_limit,
        invitations_per_day, storage_quota_bytes, active_task_limit, platform_search_monthly_limit, monthly_token_limit,
-       account_count, all_agents, agent_ids, prices, discount, prices_now, archived_at, created_at, updated_at
+       account_count, all_agents, agent_ids, app_files_calendars, app_mail, prices, discount, prices_now, archived_at, created_at, updated_at
      from staff_view.plan_list where $1 or archived_at is null
      order by is_default_trial desc, kind = 'internal', account_type, code`,
     [includeArchived],
@@ -359,6 +362,7 @@ export interface PlatformSettingRow {
   summary_language: 'en' | 'ar';
   contact_email: string | null;
   teams_channel: boolean;
+  apps_open: AppName[];
 }
 
 export async function platformSetting(db: StaffDb): Promise<PlatformSettingRow> {
@@ -430,6 +434,23 @@ export async function setTeamsChannel(
     input.open,
     input.requestId,
   ]);
+}
+
+/** CR-035 (RULE-155): the apps that customers may connect. */
+export async function setAppsOpen(
+  db: Db,
+  input: { staffId: string; apps: AppName[]; requestId: string },
+): Promise<void> {
+  await db.query(`select staff_view.set_apps_open($1, $2::text[], $3)`, [
+    input.staffId,
+    input.apps,
+    input.requestId,
+  ]);
+}
+
+/** RULE-154: totals only. */
+export async function appUse(db: StaffDb): Promise<{ app: AppName; accounts: number }[]> {
+  return db.query(`select app, accounts from staff_view.app_use order by app`);
 }
 
 export interface AccountTotals {

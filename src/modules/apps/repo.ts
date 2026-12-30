@@ -1,0 +1,342 @@
+import { jsonParam, toBuffer, type Db } from '@/lib/db/types';
+
+import type { AppEvent, AppPart, AppProviderId, EventDraft } from './provider';
+
+/** SQL of `public.app_connection` and `public.app_action`. The row rules allow only the rows of the person (RULE-149). */
+const MINE = `account_id = $1 and owner_user_id = (select app.current_user_id())`;
+
+export type AppReason = 'not_open' | 'no_plan' | 'not_in_plan' | 'team_off';
+export async function appStates(db: Db): Promise<{ app: string; reason: AppReason | null }[]> {
+  return db.query(`select app, reason from app.app_links_state() order by app`);
+}
+
+export async function teamSwitch(db: Db, accountId: string): Promise<{ on: boolean; team: boolean }> {
+  const [row] = await db.query<{ on: boolean; team: boolean }>(
+    `select app_links_enabled as on, type = 'organization' as team from public.account where id = $1`,
+    [accountId],
+  );
+  return row ?? { on: true, team: false };
+}
+export async function setTeamSwitch(db: Db, on: boolean): Promise<void> {
+  await db.query(`select app.set_app_links($1)`, [on]);
+}
+
+export async function timeZone(db: Db): Promise<string> {
+  const [row] = await db.query<{ zone: string }>(
+    `select coalesce((select app.current_time_zone()), 'Asia/Riyadh') as zone`,
+  );
+  return row?.zone ?? 'Asia/Riyadh';
+}
+
+export interface ConnectionRow {
+  id: string;
+  provider: AppProviderId;
+  external_id: string;
+  address: string;
+  parts: AppPart[];
+  agent_ids: string[];
+  in_today: boolean;
+  in_report: boolean;
+  state: 'active' | 'reconnect';
+  secret_id: string;
+  last_used_at: Date | null;
+  created_at: Date;
+}
+const COLUMNS = `id, provider, external_id, address, parts, agent_ids, in_today, in_report, state, secret_id, last_used_at, created_at`;
+
+export async function connections(db: Db, accountId: string): Promise<ConnectionRow[]> {
+  return db.query<ConnectionRow>(
+    `select ${COLUMNS} from public.app_connection where ${MINE} order by created_at, id`,
+    [accountId],
+  );
+}
+export async function connection(db: Db, accountId: string, id: string): Promise<ConnectionRow | undefined> {
+  const [row] = await db.query<ConnectionRow>(
+    `select ${COLUMNS} from public.app_connection where ${MINE} and id = $2`,
+    [accountId, id],
+  );
+  return row;
+}
+
+export async function agentsExist(db: Db, accountId: string, ids: string[]): Promise<boolean> {
+  if (ids.length === 0) return true;
+  const [row] = await db.query<{ n: number }>(
+    `select count(*)::int as n from public.agent where account_id = $1 and id = any ($2::uuid[])`,
+    [accountId, ids],
+  );
+  return row?.n === new Set(ids).size;
+}
+
+/** The same account at the provider is connected once; connecting it again renews it. Gives the secret that it replaced. */
+export async function saveConnection(
+  db: Db,
+  args: {
+    accountId: string;
+    provider: AppProviderId;
+    externalId: string;
+    address: string;
+    parts: AppPart[];
+    agentIds: string[];
+    secretId: string;
+    consentVersion: string;
+    now: Date;
+  },
+): Promise<{ id: string; oldSecretId: string | null }> {
+  const [old] = await db.query<{ id: string; secret_id: string }>(
+    `select id, secret_id from public.app_connection where ${MINE} and provider = $2 and external_id = $3 for update`,
+    [args.accountId, args.provider, args.externalId],
+  );
+  const [row] = await db.query<{ id: string }>(
+    `insert into public.app_connection (account_id, provider, external_id, address, parts, agent_ids, secret_id, consent_version, consent_at, created_at)
+     values ($1, $2, $3, $4, $5::text[], $6::uuid[], $7, $8, $9, $9)
+     on conflict on constraint app_connection_once_uk do update
+       set address = excluded.address, parts = excluded.parts, agent_ids = excluded.agent_ids, secret_id = excluded.secret_id,
+           consent_version = excluded.consent_version, consent_at = excluded.consent_at, state = 'active', paused_since = null
+     returning id`,
+    [
+      args.accountId,
+      args.provider,
+      args.externalId,
+      args.address,
+      args.parts,
+      args.agentIds,
+      args.secretId,
+      args.consentVersion,
+      args.now,
+    ],
+  );
+  return { id: (row as { id: string }).id, oldSecretId: old?.secret_id ?? null };
+}
+
+export async function patchConnection(
+  db: Db,
+  accountId: string,
+  id: string,
+  patch: { agentIds?: string[]; inToday?: boolean; inReport?: boolean },
+): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_connection set agent_ids = coalesce($3::uuid[], agent_ids), in_today = coalesce($4, in_today),
+            in_report = coalesce($5, in_report)
+     where ${MINE} and id = $2 returning id`,
+    [accountId, id, patch.agentIds ?? null, patch.inToday ?? null, patch.inReport ?? null],
+  );
+  return rows.length > 0;
+}
+
+export async function used(db: Db, accountId: string, id: string, now: Date): Promise<void> {
+  await db.query(`update public.app_connection set last_used_at = $3 where ${MINE} and id = $2`, [
+    accountId,
+    id,
+    now,
+  ]);
+}
+
+/** False: another request already replaced the key; the caller throws its own away. */
+export async function replaceSecret(
+  db: Db,
+  accountId: string,
+  id: string,
+  oldId: string,
+  newId: string,
+): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_connection set secret_id = $4 where ${MINE} and id = $2 and secret_id = $3 returning id`,
+    [accountId, id, oldId, newId],
+  );
+  return rows.length > 0;
+}
+
+/** True only for the first one that sees it, so the person is told once (EC-292). */
+export async function markReconnect(db: Db, accountId: string, id: string): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_connection set state = 'reconnect' where ${MINE} and id = $2 and state = 'active' returning id`,
+    [accountId, id],
+  );
+  return rows.length > 0;
+}
+
+/** The cards go with it, the key too (a trigger of the database). */
+export async function removeConnection(db: Db, accountId: string, id: string): Promise<void> {
+  await db.query(`delete from public.app_connection where ${MINE} and id = $2`, [accountId, id]);
+}
+
+// --- The way back from the provider ------------------------------------------------------------------------------
+
+export interface PendingLink {
+  provider: AppProviderId;
+  parts: AppPart[];
+  agentIds: string[];
+  consentVersion: string;
+}
+
+export async function insertPending(
+  db: Db,
+  args: {
+    stateHash: string;
+    accountId: string;
+    sessionId: string;
+    verifier: Buffer;
+    request: PendingLink;
+    expiresAt: Date;
+    now: Date;
+  },
+): Promise<void> {
+  await db.query(
+    `insert into ops.oauth_pkce_state (state_hash, account_id, session_id, verifier_ciphertext, app_request, expires_at, created_at)
+     values ($1, $2, $3, $4, $5::jsonb, $6, $7)`,
+    [
+      args.stateHash,
+      args.accountId,
+      args.sessionId,
+      args.verifier,
+      jsonParam(args.request),
+      args.expiresAt,
+      args.now,
+    ],
+  );
+}
+
+/** Single use, and only for this session (SEC-103). */
+export async function takePending(
+  db: Db,
+  args: { stateHash: string; accountId: string; sessionId: string; now: Date },
+): Promise<{ verifier: Buffer; request: PendingLink } | undefined> {
+  const [row] = await db.query<{ verifier_ciphertext: unknown; app_request: PendingLink; expires_at: Date }>(
+    `delete from ops.oauth_pkce_state
+     where state_hash = $1 and account_id = $2 and session_id = $3 and app_request is not null
+     returning verifier_ciphertext, app_request, expires_at`,
+    [args.stateHash, args.accountId, args.sessionId],
+  );
+  if (!row || new Date(row.expires_at) <= args.now) return undefined;
+  return { verifier: toBuffer(row.verifier_ciphertext), request: row.app_request };
+}
+
+// --- Cards ----------------------------------------------------------------------------------------------------------
+
+export type ActionKind = 'event_create' | 'event_update' | 'event_cancel';
+export type ActionState =
+  'open' | 'sending' | 'done' | 'failed' | 'unclear' | 'changed' | 'discarded' | 'expired';
+export interface ActionPayload {
+  /** The whole event as it will be; for a cancellation as it is. */
+  event: EventDraft;
+  scope: 'one' | 'all';
+  /** EC-299: the event is not there any more. */
+  gone?: boolean;
+}
+export interface ActionRow {
+  id: string;
+  connection_id: string;
+  message_id: string;
+  kind: ActionKind;
+  payload: ActionPayload | Record<string, never>;
+  before: AppEvent | null;
+  version: number;
+  state: ActionState;
+  expires_at: Date;
+  confirmed_at: Date | null;
+  provider: AppProviderId;
+  address: string;
+}
+const ACTION = `select a.id, a.connection_id, a.message_id, a.kind, a.payload, a.before, a.version, a.state, a.expires_at,
+  a.confirmed_at, c.provider, c.address
+  from public.app_action a join public.app_connection c on c.id = a.connection_id and c.account_id = a.account_id
+  where a.account_id = $1 and a.owner_user_id = (select app.current_user_id())`;
+
+export async function insertAction(
+  db: Db,
+  args: {
+    accountId: string;
+    connectionId: string;
+    messageId: string;
+    kind: ActionKind;
+    payload: ActionPayload;
+    before: AppEvent | null;
+    expiresAt: Date;
+    now: Date;
+  },
+): Promise<string> {
+  const [row] = await db.query<{ id: string }>(
+    `insert into public.app_action (account_id, connection_id, message_id, kind, payload, before, expires_at, created_at)
+     values ($1, $2, $3, $4, $5::jsonb, $6::jsonb, $7, $8) returning id`,
+    [
+      args.accountId,
+      args.connectionId,
+      args.messageId,
+      args.kind,
+      jsonParam(args.payload),
+      args.before === null ? null : jsonParam(args.before),
+      args.expiresAt,
+      args.now,
+    ],
+  );
+  return (row as { id: string }).id;
+}
+
+/** An answer that is written again starts without the cards of its first try. */
+export async function clearOpen(db: Db, accountId: string, messageId: string): Promise<void> {
+  await db.query(`delete from public.app_action where ${MINE} and message_id = $2 and state = 'open'`, [
+    accountId,
+    messageId,
+  ]);
+}
+
+export async function action(db: Db, accountId: string, id: string): Promise<ActionRow | undefined> {
+  const [row] = await db.query<ActionRow>(`${ACTION} and a.id = $2`, [accountId, id]);
+  return row;
+}
+export async function threadActions(db: Db, accountId: string, threadId: string): Promise<ActionRow[]> {
+  return db.query<ActionRow>(
+    `${ACTION} and a.message_id in (select m.id from public.message m where m.account_id = $1 and m.thread_id = $2)
+     order by a.created_at, a.id limit 200`,
+    [accountId, threadId],
+  );
+}
+
+export async function changeAction(
+  db: Db,
+  accountId: string,
+  id: string,
+  version: number,
+  payload: ActionPayload,
+  now: Date,
+): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_action set payload = $4::jsonb, version = version + 1
+     where ${MINE} and id = $2 and state = 'open' and version = $3 and expires_at > $5 returning id`,
+    [accountId, id, version, jsonParam(payload), now],
+  );
+  return rows.length > 0;
+}
+
+/** EC-297: only one press gets the card. */
+export async function claimAction(
+  db: Db,
+  accountId: string,
+  id: string,
+  version: number,
+  now: Date,
+): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_action set state = 'sending', confirmed_at = $4
+     where ${MINE} and id = $2 and state = 'open' and version = $3 and expires_at > $4 returning id`,
+    [accountId, id, version, now],
+  );
+  return rows.length > 0;
+}
+
+export async function endAction(
+  db: Db,
+  accountId: string,
+  id: string,
+  from: 'open' | 'sending',
+  to: ActionState,
+  change: { before?: AppEvent; gone?: boolean } = {},
+): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_action set state = $4, before = coalesce($5::jsonb, before),
+            payload = case when $6 then payload || '{"gone": true}'::jsonb else payload end
+     where ${MINE} and id = $2 and state = $3 returning id`,
+    [accountId, id, from, to, change.before ? jsonParam(change.before) : null, change.gone ?? false],
+  );
+  return rows.length > 0;
+}

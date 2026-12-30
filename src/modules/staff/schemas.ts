@@ -62,6 +62,10 @@ const needsReason = (patch: {
 }) =>
   [patch.automaticTrialStart, patch.automaticTrialsPerDay, patch.dailySummary].some((v) => v !== undefined);
 
+/** CR-035: only apps that are built; the database also knows the later ones. */
+export const APP_NAMES = ['microsoft_calendar', 'google_calendar'] as const;
+export type AppName = (typeof APP_NAMES)[number];
+
 /** API-227 `PlatformSettingsPatch`. */
 export const platformSettingsPatchSchema = z
   .strictObject({
@@ -87,15 +91,21 @@ export const platformSettingsPatchSchema = z
     contactEmail: z.string().trim().max(254).pipe(z.email()).nullable().optional(),
     /** CR-036 (RULE-173): Microsoft Teams open for customers. */
     teamsChannel: z.boolean().optional(),
+    /** CR-035 (API-267, RULE-155): the whole list of the open apps. */
+    openApps: z.array(z.enum(APP_NAMES)).max(APP_NAMES.length).optional(),
     reason: z.string().trim().min(1).max(500).optional(),
   })
   .refine(
-    (patch) => patch.contactEmail !== undefined || patch.teamsChannel !== undefined || needsReason(patch),
+    (patch) =>
+      patch.contactEmail !== undefined ||
+      patch.teamsChannel !== undefined ||
+      patch.openApps !== undefined ||
+      needsReason(patch),
     { message: 'nothing to change' },
   )
   .refine((patch) => patch.reason !== undefined || !needsReason(patch), {
     path: ['reason'],
-    message: 'needed for everything but the contact address and Teams (RULE-117)',
+    message: 'needed for everything but the contact address, Teams and the apps (RULE-117)',
   });
 export type PlatformSettingsPatch = z.output<typeof platformSettingsPatchSchema>;
 
@@ -151,6 +161,8 @@ export const planCreateSchema = z
     isDefaultTrial: z.boolean().default(false),
     limits: planLimitsSchema,
     agents: planAgentsSchema,
+    /** RULE-154; without it on for a paid plan. */
+    filesAndCalendars: z.boolean().optional(),
     prices: planPricesSchema.optional(),
     discount: planDiscountSchema.optional(),
   })
@@ -174,6 +186,7 @@ export const planPatchSchema = z
     isDefaultTrial: z.boolean().optional(),
     limits: planLimitsSchema.optional(),
     agents: planAgentsSchema.optional(),
+    filesAndCalendars: z.boolean().optional(),
     prices: planPricesSchema.optional(),
     /** Null ends the discount. */
     discount: planDiscountSchema.nullable().optional(),

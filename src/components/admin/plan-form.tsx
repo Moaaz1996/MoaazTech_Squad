@@ -38,6 +38,7 @@ export interface PlanView {
     monthlyTokenLimit: number | null;
   };
   agents: { all: boolean; agentIds: string[] };
+  filesAndCalendars: boolean;
   prices: { month: number | null; year: number | null };
   archivedAt: string | null;
 }
@@ -74,6 +75,8 @@ export function PlanForm({
   const [isDefault, setDefault] = useState(plan?.isDefaultTrial ?? false);
   const [all, setAll] = useState(plan?.agents.all ?? false);
   const [ids, setIds] = useState(plan?.agents.agentIds ?? []);
+  /** RULE-154: until somebody changes it, on for a paid plan. */
+  const [calendars, setCalendars] = useState<boolean | null>(plan?.filesAndCalendars ?? null);
   const [agentLimit, setAgentLimit] = useState(plan?.limits.enabledAgentLimit ?? 3);
   const [step, setStep] = useState<StaffStep | null>(null);
   const [message, setMessage] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
@@ -111,6 +114,7 @@ export function PlanForm({
           ...(kind === 'paid'
             ? { prices: { month: centsOf(text('priceMonth')), year: centsOf(text('priceYear')) } }
             : {}),
+          filesAndCalendars: calendars ?? kind === 'paid',
           ...(discount ? { discount } : {}),
         },
       });
@@ -282,6 +286,16 @@ export function PlanForm({
               },
               t('monthlyTokenLimitHelp'),
             )}
+      </section>
+
+      <section className={`${CARD} p-4 sm:p-5`} data-testid="plan-apps">
+        <Toggle
+          id={`${id}-calendars`}
+          label={t('filesAndCalendars')}
+          hint={t('filesAndCalendarsHelp')}
+          checked={calendars ?? kind === 'paid'}
+          onChange={(e) => setCalendars(e.target.checked)}
+        />
       </section>
 
       <section className={`${CARD} p-4 sm:p-5`}>

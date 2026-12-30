@@ -103,6 +103,11 @@ export const serverEnvSchema = z.object({
   TEAMS_APP_ID: optionalString,
   TEAMS_APP_SECRET: optionalString,
   TEAMS_TENANT_ID: optionalString,
+  // CR-035 (ADR-049): our apps at Microsoft and Google for calendars. Both values of one or none; without them it is not offered.
+  MICROSOFT_APPS_CLIENT_ID: optionalString,
+  MICROSOFT_APPS_CLIENT_SECRET: optionalString,
+  GOOGLE_APPS_CLIENT_ID: optionalString,
+  GOOGLE_APPS_CLIENT_SECRET: optionalString,
   // CR-015 (RULE-084): the owner's recurring Arabic words for the dictation vocabulary hint; optional, never logged.
   SPEECH_VOCABULARY_AR: optionalString,
   TAVILY_API_KEY: optionalString,

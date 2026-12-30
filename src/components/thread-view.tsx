@@ -32,6 +32,7 @@ import {
   type ThreadView,
 } from './chat-types';
 import { FormMessage } from './form-message';
+import { AppCard, useAppCards } from './app-cards';
 import { KnowledgeQuestions, RatingControls, SourcesList } from './message-extras';
 import { MessageText } from './message-text';
 import type { UploadNoticeInfo } from './upload-notice';
@@ -230,6 +231,11 @@ export function ThreadViewScreen({
       void subscription?.close();
     };
   }, [locale, thread.id, refresh]);
+
+  const appCards = useAppCards(
+    thread.id,
+    messages.filter((m) => m.authorType === 'agent' && isFinal(m)).length,
+  );
 
   // Finished turns leave the pending list: all expected replies final, or stopped, or idle for a while.
   useEffect(() => {
@@ -621,6 +627,11 @@ export function ThreadViewScreen({
                   ) : null}
                   {!owner && isFinal(m) ? <SourcesList citations={m.citations ?? []} /> : null}
                 </div>
+                {owner
+                  ? null
+                  : appCards.cards
+                      .filter((c) => c.messageId === m.id)
+                      .map((c) => <AppCard key={c.id} card={c} onChange={appCards.change} />)}
                 {!owner && (m.status === 'incomplete' || m.status === 'stopped' || failed) ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                     <span className={chipClasses(failed ? 'err' : 'warn')} data-testid="message-status">

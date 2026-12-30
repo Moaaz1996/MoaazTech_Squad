@@ -32,6 +32,10 @@ export const ERROR_DEFINITIONS = {
   INVITATION_EMAIL_MISMATCH: { status: 403, rule: 'RULE-108' },
   NOT_FOUND: { status: 404 },
   CONFLICT: { status: 409 },
+  /** CR-035 (RULE-154, EC-300): the plan, the team or the platform does not include this app now. */
+  APP_LINK_UNAVAILABLE: { status: 409, rule: 'RULE-154' },
+  /** CR-035 (EC-292): the access at the provider has ended. */
+  APP_RECONNECT_NEEDED: { status: 409, rule: 'RULE-149' },
   /** CR-020 C3 (EC-206): nobody changes, removes or resets the platform owner in the portal. */
   PLATFORM_OWNER_PROTECTED: { status: 409, rule: 'RULE-115' },
   IDEMPOTENCY_KEY_REUSED: { status: 409 },

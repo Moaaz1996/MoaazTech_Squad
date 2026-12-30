@@ -10,6 +10,7 @@ const TABS = [
   ['/admin/settings', 'tabGeneral'],
   ['/admin/settings/contact', 'tabContact'],
   ['/admin/settings/channels', 'tabChannels'],
+  ['/admin/settings/apps', 'tabApps'],
 ] as const;
 
 /** The pages of the settings (CR-031). */

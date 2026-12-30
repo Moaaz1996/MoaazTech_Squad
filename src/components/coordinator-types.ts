@@ -36,13 +36,15 @@ export interface AgendaView {
   date: string;
   timeZone: string;
   items: {
-    kind: 'task' | 'reminder';
+    kind: 'task' | 'reminder' | 'event';
     id: string;
     title: string;
     assignee: string | null;
     at: string | null;
     overdue: boolean;
+    allDay?: boolean;
   }[];
+  calendarFailed: boolean;
 }
 
 export interface Page<T> {

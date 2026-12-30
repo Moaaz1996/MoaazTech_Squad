@@ -8,6 +8,7 @@ import { decodeCursor, decodeIntCursor, encodeCursor } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { addLocalDays, localDayBounds, localParts, zonedToUtc } from '@/lib/time/local';
 import type { ModelGateway } from '@/modules/ai';
+import type { AppService } from '@/modules/apps';
 import type { Notify } from '@/modules/notifications';
 
 import { describeInstant, parseReminderText } from './parse';
@@ -70,14 +71,18 @@ export interface AgendaApi {
   date: string;
   timeZone: string;
   items: {
-    kind: 'task' | 'reminder';
+    kind: 'task' | 'reminder' | 'event';
     id: string;
     title: string;
     /** DEV-88: a task's assignee (null for reminders and unassigned tasks). */
     assignee: string | null;
     at: string | null;
     overdue: boolean;
+    /** Only for an event of a connected calendar (RULE-151). */
+    allDay?: boolean;
   }[];
+  /** EC-305: a connected calendar could not be read. */
+  calendarFailed: boolean;
 }
 
 /** Lines of the daily report (RULE-022): title and time (ISO) of each task or reminder. */
@@ -96,6 +101,8 @@ export interface CoordinatorDeps {
   gateway: Pick<ModelGateway, 'stream' | 'lightModel' | 'hasChatConnection'>;
   /** RULE-148: false when the account did not choose the Coordinator. */
   hasCoordinator(accountId: string): Promise<boolean>;
+  /** CR-035 (RULE-151): the events of the person's connected calendars; null when none is switched on. */
+  calendar?: Pick<AppService, 'day'>;
 }
 
 /** RULE-031: an ignored reminder is re-sent once after 1 hour. */
@@ -772,9 +779,10 @@ export class CoordinatorService {
     const now = clock.now();
     const { zone } = await repo.ownerZone(db, accountId);
     const day = localDayBounds(now, zone);
-    const [tasks, reminders] = await Promise.all([
+    const [tasks, reminders, calendar] = await Promise.all([
       repo.agendaTasks(db, accountId, day.start, day.end),
       repo.remindersBetween(db, accountId, day.start, day.end),
+      this.deps.calendar?.day(accountId, 'today', day.start, day.end),
     ]);
     const items: AgendaApi['items'] = [
       ...tasks.map((t) => {
@@ -796,8 +804,17 @@ export class CoordinatorService {
         at: effectiveDue(r).toISOString(),
         overdue: false,
       })),
+      ...(calendar?.events ?? []).map((e) => ({
+        kind: 'event' as const,
+        id: e.id,
+        title: e.title,
+        assignee: null,
+        at: e.allDay ? day.start.toISOString() : e.at,
+        overdue: false,
+        allDay: e.allDay,
+      })),
     ];
     items.sort((a, b) => (a.at ?? '').localeCompare(b.at ?? '') || a.id.localeCompare(b.id));
-    return { date: day.date, timeZone: zone, items };
+    return { date: day.date, timeZone: zone, items, calendarFailed: calendar?.failed ?? false };
   }
 }

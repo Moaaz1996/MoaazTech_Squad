@@ -157,3 +157,10 @@ export async function purgeDeleted(
     logins: await eraseLogins(db, provider, now),
   };
 }
+
+/** CR-035 (RULE-154, RULE-156 g): connections 30 days after the plan stopped to include them, and the content of old cards. */
+export async function cleanUpAppLinks(db: SystemDb, now: Date): Promise<number> {
+  const [row] = await db.query<{ n: number }>(`select app.clean_up_app_links($1) as n`, [now]);
+  if (row?.n) logger.info({ event: 'jobs.deletion_done', step: 'app_links', count: row.n });
+  return row?.n ?? 0;
+}

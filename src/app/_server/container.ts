@@ -2,6 +2,7 @@ import { createHmac } from 'node:crypto';
 
 import { after } from 'next/server';
 
+import { GoogleApps, MicrosoftApps } from '@/apps';
 import { ResendEmailAdapter } from '@/channels/email/resend';
 import { TeamsConnector } from '@/channels/teams/connector';
 import { TeamsTransport } from '@/channels/teams/transport';
@@ -12,6 +13,7 @@ import { createJobHandlers } from '@/jobs/handlers';
 import { JobRunner, type JobHandlers, type RunnerOptions } from '@/jobs/runner';
 import {
   claimDailySummary,
+  cleanUpAppLinks,
   cleanUpErrorLog,
   cleanUpSignUps,
   cleanUpStaffRecords,
@@ -55,6 +57,7 @@ import { systemClock, type Clock } from '@/lib/time/clock';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { AccountService, DeletionService, sendDeletionMail } from '@/modules/accounts';
 import { AgentService } from '@/modules/agents';
+import { AppService } from '@/modules/apps';
 import {
   AgentTestService,
   CatalogueService,
@@ -195,6 +198,8 @@ export interface Container {
   dataRights: DataRightsService;
   activityLog: ActivityLogService;
   coordinator: CoordinatorService;
+  /** CR-035 (ADR-049): the person's own calendars at Microsoft and Google, and the cards they confirm. */
+  apps: AppService;
   meetings: MeetingService;
   speech: SpeechService;
   reports: ReportService;
@@ -892,12 +897,51 @@ export function buildContainer(parts: ContainerParts): Container {
   });
   // CR-032 (RULE-165): what each agent remembers about the person.
   const memory = new MemoryService({ db, clock, gateway, jobs });
+  // CR-035 (ADR-049 §1): an app is offered only when our own registration at the provider is set up.
+  const appsClient = { fetch: parts.fetch, upstreamOrigin };
+  const apps = new AppService({
+    db,
+    clock,
+    keyring,
+    providers: {
+      ...(env.MICROSOFT_APPS_CLIENT_ID && env.MICROSOFT_APPS_CLIENT_SECRET
+        ? {
+            microsoft: new MicrosoftApps({
+              ...appsClient,
+              clientId: env.MICROSOFT_APPS_CLIENT_ID,
+              clientSecret: env.MICROSOFT_APPS_CLIENT_SECRET,
+            }),
+          }
+        : {}),
+      ...(env.GOOGLE_APPS_CLIENT_ID && env.GOOGLE_APPS_CLIENT_SECRET
+        ? {
+            google: new GoogleApps({
+              ...appsClient,
+              clientId: env.GOOGLE_APPS_CLIENT_ID,
+              clientSecret: env.GOOGLE_APPS_CLIENT_SECRET,
+            }),
+          }
+        : {}),
+    },
+    activity: (accountId, event, meta, metadata) => auth.activity(db, accountId, event, meta, metadata),
+    notify: async (accountId, template, params, dedupeKey) => {
+      await notifications.notify({
+        accountId,
+        type: 'system_alert',
+        template,
+        params,
+        link: '/settings/apps',
+        dedupeKey,
+      });
+    },
+  });
   const retrieval = new RetrievalService({
     db,
     clock,
     gateway,
     web,
     memory: { recall: (...args) => memory.recall(...args), block: memoryBlock },
+    apps,
   });
   const engine = new TurnEngine({
     db,
@@ -990,6 +1034,7 @@ export function buildContainer(parts: ContainerParts): Container {
     notify: notifications.notify,
     gateway,
     hasCoordinator: (accountId) => agents.hasCoordinator(accountId),
+    calendar: apps,
   });
   const ownerZone = async (accountId: string) => {
     const [row] = await db.query<{ time_zone: string }>(
@@ -1264,6 +1309,7 @@ export function buildContainer(parts: ContainerParts): Container {
         if (sent) await deletionReminderSent(systemDb, due);
       }
       await purgeDeleted(systemDb, store, parts.authProvider, clock.now());
+      await cleanUpAppLinks(systemDb, clock.now());
     },
   });
   // SEC-079 (DEV-261): one e-mail a day to the platform owner, none on a day without news.
@@ -1349,6 +1395,7 @@ export function buildContainer(parts: ContainerParts): Container {
     reports,
     scheduler,
     channels,
+    apps,
     teams,
     teamsVerifier,
     hashSalt: env.IP_HASH_SALT ?? DEV_HASH_SALT,

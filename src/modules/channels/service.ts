@@ -763,15 +763,14 @@ export class ChannelService {
   private async today(ctx: Ctx): Promise<void> {
     const agenda = await this.deps.coordinator.today(ctx.accountId);
     const lines = agenda.items.map((item) => {
-      const time = item.at ? hhmm(new Date(item.at), agenda.timeZone) : '';
+      const time = item.at && !item.allDay ? hhmm(new Date(item.at), agenda.timeZone) : '';
       const overdue = item.overdue ? ` (${this.t(ctx.lang, 'overdue')})` : '';
       return `- ${time ? `${time} ` : ''}${item.title}${overdue}`;
     });
     const header = `**${this.t(ctx.lang, 'todayTitle', { date: agenda.date })}**`;
-    await this.say(
-      ctx,
-      [header, lines.length ? lines.join('\n') : this.t(ctx.lang, 'todayEmpty')].join('\n\n'),
-    );
+    const parts = [header, lines.length ? lines.join('\n') : this.t(ctx.lang, 'todayEmpty')];
+    if (agenda.calendarFailed) parts.push(this.t(ctx.lang, 'todayCalendarFailed'));
+    await this.say(ctx, parts.join('\n\n'));
   }
 
   /** FR-048 / RULE-025 (TC-088, TC-090): proposals of the latest daily report, by number. */
