@@ -28,6 +28,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-16 | App links: files, calendars and mail (CR-025, Release: App links) | US-147..US-153 |
 | E-17 | Agent skills and memory (CR-032) | US-161, US-162, US-163 |
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
+| E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4443,4 +4444,84 @@ Scenario: Free until a day
 Scenario: Only me (EC-342)
   When a sub-admin opens the same form
   Then these two choices are not there, and a direct request is refused
+```
+
+## Epic E-19 — Modern design (CR-034)
+
+### US-167 — Choose from more themes (CR-034, owner decision 2026-12-29)
+**As** a person who uses the app or the portal **I want** to choose from more themes **so that** the product looks the way I like.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-187, RULE-170, EC-344, EC-345 |
+
+```gherkin
+Scenario: Choose a theme
+  Given I am on Settings, Appearance
+  When I press the picture "Midnight blue"
+  Then every page has these colours at once
+  And my phone opens in Midnight blue too
+
+Scenario: Readable everywhere
+  When any theme is chosen
+  Then every text has the contrast of WCAG 2.1 AA
+```
+
+### US-168 — Movement, and a switch for it (CR-034, owner decision 2026-12-29)
+**As** a person who uses the app or the portal **I want** gentle movement that I can switch off **so that** the product feels alive and never disturbs me.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-188, RULE-171, EC-345 |
+
+```gherkin
+Scenario: Switch it off
+  When I switch "Movement" off
+  Then nothing moves on this device, also after a reload
+
+Scenario: The device decides
+  Given my device asks for less movement
+  Then nothing moves, whatever is chosen in the app
+```
+
+### US-169 — Find everything in a shorter menu (CR-034, owner decision 2026-12-29)
+**As** a customer **I want** a short menu and a bar on my phone **so that** I find a page without a search.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-189, FR-190, RULE-172, RULE-107, EC-346 |
+
+```gherkin
+Scenario: Tabs
+  When I open Settings
+  Then I see General, AI connections, Usage, Security, Privacy and data, and Trash as tabs
+
+Scenario: An old address
+  When I open the saved address of Trash
+  Then Trash opens and the menu marks Settings
+
+Scenario: A member of a team
+  When a member opens Settings
+  Then the tabs AI connections, Usage and Security are not there
+
+Scenario: Phone
+  When I use a phone
+  Then five pages are in the bar at the bottom and all others in the menu
+```
+
+### US-170 — Start from Home (CR-034, owner decision 2026-12-29)
+**As** a customer **I want** to start or go on from Home **so that** my work begins with one press.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-191, RULE-172, EC-347 |
+
+```gherkin
+Scenario: Start with an expert
+  When I press Finance on Home
+  Then a new conversation opens and Finance is already addressed
+
+Scenario: A new customer (EC-347)
+  Given I have not connected an AI account yet
+  Then Home shows this step with a button to the guide
 ```
