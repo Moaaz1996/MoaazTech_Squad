@@ -48,6 +48,39 @@ const PROBLEMS: Record<DraftProblem, string> = {
   description: 'the description is too long',
 };
 
+const APP: Record<ConnectionRow['provider'], string> = { microsoft: 'Outlook', google: 'Google' };
+/** The app and the address, so that "in Outlook" finds the right one. */
+export const nameOf = (row: ConnectionRow) => `${APP[row.provider]} ${row.address}`;
+
+/**
+ * DEF-052: the calendar or mailbox for something new. The one the person named, by app or address; without a name only when there is
+ * one that works. Otherwise the text tells the agent to ask.
+ */
+export function chooseRow(
+  rows: ConnectionRow[],
+  asked: string | undefined,
+  what: 'calendar' | 'mailbox',
+): ConnectionRow | string {
+  const wanted = asked?.trim().toLowerCase();
+  const active = rows.filter((r) => r.state === 'active');
+  let found = active.length > 0 ? active : rows.slice(0, 1);
+  if (wanted) {
+    const byAddress = rows.filter((r) => wanted.includes(r.address.toLowerCase()));
+    // An address that is not connected must not become another one because it ends in outlook.com.
+    const byApp = (byAddress.length > 0 || wanted.includes('@') ? byAddress : rows).filter(
+      (r) => wanted.includes(APP[r.provider].toLowerCase()) || wanted.includes(r.provider),
+    );
+    found = byApp.length > 0 ? byApp : byAddress;
+  }
+  const [first, second] = found;
+  if (first && !second) return first;
+  const names = (found.length > 0 ? found : rows).map(nameOf).join(', ');
+  return found.length === 0
+    ? `UNKNOWN_${what.toUpperCase()}: use one of ${names}, or ask the person.`
+    : `WHICH_${what.toUpperCase()}: there are ${names}. If the person named one of them, call again with it. If not, do not choose: ask ` +
+        'the person which one, and prepare nothing now.';
+}
+
 /**
  * The calendar tools of one answer (RULE-151, RULE-153, RULE-156). Two read, one writes a card in our own database; none of
  * them can change something at Microsoft or Google (SEC-101).
@@ -109,7 +142,7 @@ export function calendarTools(ctx: CalendarContext): AnswerTools {
       ...(event.description ? [`about: ${event.description.replace(/\s+/gu, ' ').slice(0, 200)}`] : []),
       ...(event.free ? ['does not block time'] : []),
       ...(event.canChange ? [] : ['another person organises it']),
-      ...(rows.length > 1 ? [`calendar: ${connection.address}`] : []),
+      ...(rows.length > 1 ? [`calendar: ${nameOf(connection)}`] : []),
     ].join(' | ');
     if (text.length > room.left) return null;
     room.left -= text.length + 1;
@@ -189,7 +222,12 @@ export function calendarTools(ctx: CalendarContext): AnswerTools {
       location: z.string().optional(),
       description: z.string().optional().describe('Only for a new event'),
       guests: z.array(z.string()).optional().describe('E-mail addresses; for a change the whole new list'),
-      calendar: z.string().optional().describe('The address of the calendar, when there is more than one'),
+      calendar: z
+        .string()
+        .optional()
+        .describe(
+          'For a new event, when there is more than one calendar: the app or address that the person named',
+        ),
     }),
     execute: async ({ action, event: name, calendar, ...input }) => {
       if (!lock.claim('apps')) return WEB_USED;
@@ -198,13 +236,8 @@ export function calendarTools(ctx: CalendarContext): AnswerTools {
       if (action !== 'create' && !target)
         return 'UNKNOWN_EVENT: read the calendar first and use the number of the event.';
       const connection =
-        action === 'create'
-          ? calendar
-            ? rows.find((r) => r.address.toLowerCase() === calendar.trim().toLowerCase())
-            : (rows.find((r) => r.state === 'active') ?? rows[0])
-          : target?.connection;
-      if (!connection)
-        return `UNKNOWN_CALENDAR: use one of ${rows.map((r) => r.address).join(', ')}, or ask the person.`;
+        target && action !== 'create' ? target.connection : chooseRow(rows, calendar, 'calendar');
+      if (typeof connection === 'string') return connection;
       if (connection.state !== 'active')
         return 'NOT_AVAILABLE: this calendar must be connected again in Settings → Connected apps.';
       const before = target?.event ?? null;
@@ -234,7 +267,7 @@ export function calendarTools(ctx: CalendarContext): AnswerTools {
   return {
     tools: { calendar_read, calendar_free, prepare_event },
     block:
-      `You may read the person's calendar (${rows.map((r) => r.address).join(', ')}) and prepare events. Now it is ${weekday}, ` +
+      `You may read the person's calendar (${rows.map(nameOf).join(', ')}) and prepare events. Now it is ${weekday}, ` +
       `${today} ${toLocal(now.toISOString(), zone).slice(11)} in ${zone}. Use the calendar only when the question needs it. One answer uses ` +
       'either the calendar or the web, never both: if both are needed, use the calendar, say that you did not search the web and offer it ' +
       'as a second question. Never invent events, free times or addresses.',

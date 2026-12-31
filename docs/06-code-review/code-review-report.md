@@ -150,6 +150,9 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 | DEF-049 | Medium | Correctness | Connected calendars (US-149) | At most 200 events are read at once, but nobody was told when a calendar had more: a busy time could be offered as free. Found in the review of 2026-12-31. **Fixed**: no free times then, and the agent asks for fewer days (progress §3by) |
 | DEF-050 | Low | Usability | Unknown address (US-050, NFR-009) | An address without a page showed the bare "404" of the framework, without language, direction or a way back. Found in the full test of 2026-12-31 on staging. **Fixed**: our own page in English and Arabic (progress §3by) |
 | DEF-051 | Low | Usability | Pages before sign-in on a 360 px phone (NFR-009) | Sign-in, sign-up and forgot password could be moved 10 px sideways, the legal pages 2 px: the language switch was too wide. Found in the full test of 2026-12-31 on staging. **Fixed** (progress §3by) |
+| DEF-052 | High | Correctness | Connected calendars and mail (US-150, US-151) | With two calendars a new event went to the one connected first, and the agent could not tell Outlook from Google. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
+| DEF-053 | Low | Operability | Connected apps (US-150, RULE-125) | A change refused by the calendar left no reason in the Logs page. **Fixed** (progress §3by) |
+| DEF-054 | Medium | Usability | Answers in the chat (US-050) | Bold words, lists and tables were shown as raw signs. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
 
 Also corrected: a comment at the wrong function in `src/modules/staff/service.ts`.
 

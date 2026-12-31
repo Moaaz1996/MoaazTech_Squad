@@ -4097,6 +4097,8 @@
     "mailPlan": "البريد غير مشمول في خطتك الآن. إذا استمر ذلك 30 يومًا يُزال البريد من هذا الربط ويبقى الباقي."
   },
   "appCards": {
+    "app_microsoft": "Outlook",
+    "app_google": "Google",
     "event_create": "موعد جديد",
     "event_update": "تغيير موعد",
     "event_cancel": "إلغاء موعد",

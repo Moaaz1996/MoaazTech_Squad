@@ -4097,6 +4097,8 @@
     "mailPlan": "Mail is not in your plan now. If that stays so for 30 days, mail is removed from this connection; the rest stays."
   },
   "appCards": {
+    "app_microsoft": "Outlook",
+    "app_google": "Google",
     "event_create": "New event",
     "event_update": "Change an event",
     "event_cancel": "Cancel an event",

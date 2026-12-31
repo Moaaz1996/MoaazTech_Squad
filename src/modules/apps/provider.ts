@@ -107,11 +107,25 @@ export interface MailApi {
 
 /** `none`: it is certain that nothing was done. `unclear`: it may have been done (EC-298). */
 export type AppFailure = 'reconnect' | 'unavailable' | 'not_found' | 'refused' | 'too_large';
+export type AppRefusal = 'LIMIT' | 'FORBIDDEN' | 'INVALID' | 'OTHER';
+/** DEF-053: what a refusal means, from its status and text. */
+export function refusalOf(status: number, text: string): AppRefusal {
+  if (/usage ?limit|quota|rate ?limit|too many|throttl/iu.test(text)) return 'LIMIT';
+  if (
+    status === 403 ||
+    /forbidden|permission|access ?denied|not (allowed|authorized)|insufficient/iu.test(text)
+  )
+    return 'FORBIDDEN';
+  if (status === 400 || /invalid|bad request|malformed|required|parse/iu.test(text)) return 'INVALID';
+  return 'OTHER';
+}
 export class AppProviderError extends Error {
   constructor(
     readonly failure: AppFailure,
     /** False when the request may have reached the provider without a clear answer. */
     readonly certain: boolean = true,
+    /** Why it was refused, as one of our own codes; the text of the provider can repeat the event or an address. */
+    readonly reason: AppRefusal | null = null,
   ) {
     super(`APP_${failure.toUpperCase()}`);
     this.name = 'AppProviderError';

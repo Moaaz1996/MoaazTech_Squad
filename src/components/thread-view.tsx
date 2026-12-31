@@ -603,7 +603,7 @@ export function ThreadViewScreen({
                   ) : null}
                 </p>
                 <div className={`min-w-0 ${bubbleClasses(owner)} ${owner ? '' : 'w-full'}`}>
-                  {text ? <MessageText text={text} uiLanguage={locale} /> : null}
+                  {text ? <MessageText text={text} uiLanguage={locale} plain={owner} /> : null}
                   {m.status === 'streaming' ? (
                     <p className={text ? 'mt-1' : ''}>
                       <TypingDots label={t('writing')} />
