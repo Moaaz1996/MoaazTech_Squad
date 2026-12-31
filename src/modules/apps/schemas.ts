@@ -78,7 +78,11 @@ export const appActionPatchSchema = z.strictObject({
 });
 export type AppActionPatch = z.output<typeof appActionPatchSchema>;
 /** API-266. */
-export const appActionConfirmSchema = z.strictObject({ version: z.number().int().min(1) });
+export const appActionConfirmSchema = z.strictObject({
+  version: z.number().int().min(1),
+  /** The chosen option of Google's question (DEF-055). */
+  answer: z.string().min(1).max(100).optional(),
+});
 /** API-268. */
 export const appSwitchSchema = z.strictObject({ enabled: z.boolean() });
 /** The cards of the open conversation. */

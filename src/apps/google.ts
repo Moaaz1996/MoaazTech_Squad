@@ -3,11 +3,14 @@ import { z } from 'zod';
 import { apiRequest, DOWNLOAD_TIMEOUT_MS, tokenRequest } from './oauth';
 import {
   AppProviderError,
+  AppQuestionError,
   MAX_EVENTS,
   refusalOf,
   type AppEvent,
   type AppPart,
   type AppProvider,
+  type AppQuestion,
+  type AppReply,
   type EventChange,
   type EventDraft,
   type PickedFile,
@@ -65,8 +68,63 @@ const eventSchema = z.looseObject({
     )
     .default([]),
 });
+/** The version of the protocol in which Google can ask the person (DEF-055). */
+const PROTOCOL = '2026-07-28';
+const META = 'io.modelcontextprotocol/';
+const questionSchema = z.looseObject({
+  method: z.literal('elicitation/create'),
+  params: z.looseObject({
+    message: z.string().default(''),
+    requestedSchema: z.looseObject({
+      properties: z.record(
+        z.string(),
+        z.looseObject({
+          title: z.string().default(''),
+          enum: z.array(z.string().min(1).max(100)).min(1).max(8),
+          enumNames: z.array(z.string()).default([]),
+        }),
+      ),
+    }),
+  }),
+});
+/** One question with fixed answers is all that we can show; anything else is null. */
+function questionOf(
+  requests: Record<string, unknown>,
+  state: string | null,
+  reply: AppReply,
+): AppQuestion | null {
+  const [entry, ...more] = Object.entries(requests);
+  const parsed = questionSchema.safeParse(entry?.[1]);
+  if (!entry || more.length > 0 || !parsed.success) return null;
+  const { message, requestedSchema } = parsed.data.params;
+  const [form, ...others] = Object.entries(requestedSchema.properties);
+  if (!form || others.length > 0) return null;
+  const [field, { title, enum: ids, enumNames }] = form;
+  return {
+    title: title.slice(0, 500),
+    message: message.slice(0, 4000),
+    options: ids.map((id, i) => ({ id, label: (enumNames[i] || id).slice(0, 200) })),
+    key: entry[0],
+    field,
+    state,
+    answers: answersOf(reply),
+  };
+}
+const answersOf = ({ answered }: AppReply): Record<string, unknown> =>
+  answered
+    ? {
+        ...answered.question.answers,
+        [answered.question.key]: {
+          action: 'accept',
+          content: { [answered.question.field]: answered.option },
+        },
+      }
+    : {};
 const answerSchema = z.looseObject({
   result: z.looseObject({
+    resultType: z.string().optional(),
+    inputRequests: z.record(z.string(), z.unknown()).default({}),
+    requestState: z.string().nullish(),
     isError: z.boolean().optional(),
     structuredContent: z.unknown().optional(),
     content: z.array(z.looseObject({ type: z.string(), text: z.string().optional() })).default([]),
@@ -223,7 +281,13 @@ export class GoogleApps implements AppProvider {
     }
   }
 
-  private async call(token: string, name: Operation, args: Record<string, unknown>): Promise<unknown> {
+  /** With `reply` the call may change something, and Google may ask the person first. */
+  private async call(
+    token: string,
+    name: Operation,
+    args: Record<string, unknown>,
+    reply?: AppReply,
+  ): Promise<unknown> {
     const safe = READING.includes(name);
     const { body } = await apiRequest(
       this.config,
@@ -234,21 +298,60 @@ export class GoogleApps implements AppProvider {
           authorization: `Bearer ${token}`,
           accept: 'application/json, text/event-stream',
           'content-type': 'application/json',
+          ...(reply
+            ? {
+                'mcp-protocol-version': PROTOCOL,
+                'mcp-method': 'tools/call',
+                'mcp-name': name,
+                'accept-language': reply.locale,
+              }
+            : {}),
         },
         body: JSON.stringify({
           jsonrpc: '2.0',
-          id: 1,
+          id: reply?.answered ? 2 : 1,
           method: 'tools/call',
-          params: { name, arguments: args },
+          params: {
+            name,
+            arguments: args,
+            ...(reply?.answered
+              ? {
+                  inputResponses: answersOf(reply),
+                  ...(reply.answered.question.state === null
+                    ? {}
+                    : { requestState: reply.answered.question.state }),
+                }
+              : {}),
+            ...(reply
+              ? {
+                  _meta: {
+                    [`${META}protocolVersion`]: PROTOCOL,
+                    [`${META}clientInfo`]: { name: 'MoaazTech Squad', version: '1.0.0' },
+                    [`${META}clientCapabilities`]: { elicitation: { form: {} } },
+                  },
+                }
+              : {}),
+          },
         }),
       },
       safe,
       name === 'download_file_content' ? (this.config.timeoutMs ?? DOWNLOAD_TIMEOUT_MS) : undefined,
     );
+    // A refusal of the call itself: nothing was done.
+    const problem = z
+      .looseObject({ error: z.looseObject({ code: z.number(), message: z.string() }) })
+      .safeParse(body);
+    if (!safe && problem.success && problem.data.error.code !== -32603)
+      throw new AppProviderError('refused', true, refusalOf(0, problem.data.error.message));
     const parsed = answerSchema.safeParse(body);
     // EC-351: an unknown answer is "not available", and after a change it is unclear.
     if (!parsed.success) throw new AppProviderError('unavailable', safe);
     const { result } = parsed.data;
+    if (reply && result.resultType === 'input_required') {
+      const question = questionOf(result.inputRequests, result.requestState ?? null, reply);
+      if (question) throw new AppQuestionError(question);
+      throw new AppProviderError('refused', true, 'CONSENT');
+    }
     const text = result.content.map((c) => c.text ?? '').join('');
     if (result.isError)
       throw new AppProviderError(
@@ -288,32 +391,42 @@ export class GoogleApps implements AppProvider {
     return event;
   }
 
-  async createEvent(token: string, event: EventDraft): Promise<void> {
-    await this.call(token, 'create_event', {
-      ...toArguments(event),
-      attendees: event.guests.map((email) => ({ email })),
-      notificationLevel: 'ALL',
-    });
+  async createEvent(token: string, event: EventDraft, _onceKey: string, reply: AppReply): Promise<void> {
+    await this.call(
+      token,
+      'create_event',
+      {
+        ...toArguments(event),
+        attendees: event.guests.map((email) => ({ email })),
+        notificationLevel: 'ALL',
+      },
+      reply,
+    );
   }
 
-  async updateEvent(token: string, before: AppEvent, change: EventChange): Promise<void> {
+  async updateEvent(token: string, before: AppEvent, change: EventChange, reply: AppReply): Promise<void> {
     const old = before.guests.map((g) => g.email.toLowerCase());
     const next = change.guests?.map((g) => g.toLowerCase());
-    await this.call(token, 'update_event', {
-      eventId: before.id,
-      ...toArguments(change),
-      ...(next
-        ? {
-            addedAttendees: next.filter((g) => !old.includes(g)).map((email) => ({ email })),
-            removedAttendeeEmails: old.filter((g) => !next.includes(g)),
-          }
-        : {}),
-      notificationLevel: 'ALL',
-    });
+    await this.call(
+      token,
+      'update_event',
+      {
+        eventId: before.id,
+        ...toArguments(change),
+        ...(next
+          ? {
+              addedAttendees: next.filter((g) => !old.includes(g)).map((email) => ({ email })),
+              removedAttendeeEmails: old.filter((g) => !next.includes(g)),
+            }
+          : {}),
+        notificationLevel: 'ALL',
+      },
+      reply,
+    );
   }
 
-  async cancelEvent(token: string, event: AppEvent): Promise<void> {
-    await this.call(token, 'delete_event', { eventId: event.id, notificationLevel: 'ALL' });
+  async cancelEvent(token: string, event: AppEvent, reply: AppReply): Promise<void> {
+    await this.call(token, 'delete_event', { eventId: event.id, notificationLevel: 'ALL' }, reply);
   }
 
   /**

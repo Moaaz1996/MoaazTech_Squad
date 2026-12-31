@@ -63,6 +63,7 @@
 | 1.49 | 2026-12-31 | developer | Owner's wish of 2026-12-31: a tab "Plan" in the settings of the customer app (US-156; §3by, DEV-276). DEF-046 and DEF-047 fixed. No migration |
 | 1.50 | 2026-12-31 | developer | Owner's wish of 2026-12-31: the plans and prices open inside the settings (US-156; §3by, DEV-277). DEF-047 confirmed fixed with the real Groq and Google on staging. DEF-048 to DEF-051 found in a review and a full test, and fixed. No migration |
 | 1.51 | 2026-12-31 | developer | Owner's test with Outlook and Google together: DEF-052 to DEF-054 found and fixed (§3by). No migration |
+| 1.52 | 2026-12-31 | developer | Owner's test: Google refused a cancellation and an event with a guest. DEF-055 found and fixed: Google's own question is shown on the card (§3by). No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3578,7 +3579,13 @@ agent knows each calendar and mailbox by app and address, "in Outlook" finds the
 Test: `app-links.test.ts`.
 
 **DEF-053 (Low, fixed here).** Google refused a new event with a guest and nothing said why. A refusal is now in the Logs page as a code (`APP_REFUSED_LIMIT`, `_FORBIDDEN`, `_INVALID`, `_OTHER`, or
-`APP_UNCLEAR`), never with the text of the provider. The cause of that one refusal is not known yet. Tests: `app-links.test.ts`.
+`APP_UNCLEAR`), never with the text of the provider. The cause of that refusal was DEF-055. Tests: `app-links.test.ts`.
 
 **DEF-054 (Medium, fixed here).** Answers showed `**bold**`, `-` and `|` as raw signs. `src/lib/message-format.ts` and `MessageText` now show headings, lists, tables, code, bold and italic; no HTML is
 taken from an answer, and a link shows its full address and is not clickable. What a person typed stays as typed. Tests: `message-format.test.ts`, `07-chat.spec.ts`.
+
+**DEF-055 (High, fixed here).** Google's service for agents asks the person itself before some changes, for example a cancellation or a guest from outside
+([Google](https://developers.google.com/workspace/guides/mcp-elicitation)). Our call did not say that we can show a question, so Google refused. Changing calls now use version `2026-07-28` of the
+protocol and say so. When Google asks, nothing has happened: the card opens again with Google's words and choices (`payload.ask`, `question` in API-265 and API-266), and the person's choice goes
+with the same call. The question is never answered by our code; "Don't allow" discards the card; an edit removes the question. A question in a form that we cannot show is refused
+(`APP_REFUSED_CONSENT`). Reading calls are as before. Tests: `apps.test.ts`, `app-links.test.ts`, `33-admin.spec.ts`. **Not proved yet** with the real Google.

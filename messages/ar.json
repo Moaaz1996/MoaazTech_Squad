@@ -4099,6 +4099,8 @@
   "appCards": {
     "app_microsoft": "Outlook",
     "app_google": "Google",
+    "questionHelp": "يسأل Google هذا بنفسه قبل أن يكمل. لم يتغير شيء حتى الآن.",
+    "questionTitle": "هل تسمح بذلك؟",
     "event_create": "موعد جديد",
     "event_update": "تغيير موعد",
     "event_cancel": "إلغاء موعد",

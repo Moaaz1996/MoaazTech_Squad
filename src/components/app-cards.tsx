@@ -8,6 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 import { FormMessage } from './form-message';
+import { MessageText } from './message-text';
 import { Button } from './ui/button';
 import { CARD } from './ui/card';
 import { Chip, type ChipTone } from './ui/chip';
@@ -51,6 +52,8 @@ export interface AppCardView {
   event: EventView | null;
   before: EventView | null;
   mail: MailView | null;
+  /** What Google asks before it does this (DEF-055), in its own words. */
+  question: { title: string; message: string; options: { id: string; label: string }[] } | null;
 }
 
 /** The cards of a conversation; read again whenever an answer is finished (`finished` counts them). */
@@ -161,7 +164,7 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
         />
       ) : null}
       {card.state !== 'open' && card.state !== 'done' ? <p className="mt-3 text-mute">{t(help)}</p> : null}
-      {open && card.repeats && !editing ? (
+      {open && card.repeats && !editing && !card.question ? (
         <fieldset className="mt-3">
           <legend className={LABEL}>{t('repeats')}</legend>
           {(['one', 'all'] as const).map((scope) => (
@@ -181,7 +184,35 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
         </fieldset>
       ) : null}
       {error ? <FormMessage kind="error">{error}</FormMessage> : null}
-      {open && !editing ? (
+      {open && card.question ? (
+        <div
+          className="mt-4 rounded-control border border-line p-3"
+          role="group"
+          aria-labelledby={`${id}-question`}
+          data-testid="app-question"
+        >
+          <p className={HINT}>{t('questionHelp')}</p>
+          <p id={`${id}-question`} dir="auto" className="mt-2 font-semibold">
+            {card.question.title || t('questionTitle')}
+          </p>
+          <div className="mt-1">
+            <MessageText text={card.question.message} uiLanguage={locale} />
+          </div>
+          <div className="mt-3 flex flex-wrap gap-2">
+            {card.question.options.map((option, i) => (
+              <Button
+                key={option.id}
+                size="sm"
+                variant={option.id.startsWith('DENY') ? 'ghost' : i === 0 ? 'primary' : 'secondary'}
+                disabled={busy}
+                onClick={() => void call('/confirm', 'POST', { version: card.version, answer: option.id })}
+              >
+                <bdi>{option.label}</bdi>
+              </Button>
+            ))}
+          </div>
+        </div>
+      ) : open && !editing ? (
         <>
           {card.mail ? <p className={HINT}>{t('noAttachments')}</p> : null}
           {card.event?.guests.length ? <p className={HINT}>{t('guestsTold')}</p> : null}

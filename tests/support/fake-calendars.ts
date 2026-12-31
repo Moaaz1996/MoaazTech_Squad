@@ -84,6 +84,8 @@ export class FakeCalendar {
   tokenError: string | null = null;
   /** Answers of the next calls: a status, or `lost` (it was done but no answer came back). */
   script: (number | 'lost')[] = [];
+  /** Google asks the person before it changes something (DEF-055). */
+  asks = false;
   private keys = 0;
 
   constructor(private readonly provider: FakeProvider) {
@@ -103,6 +105,7 @@ export class FakeCalendar {
     this.withoutCalendar = false;
     this.tokenError = null;
     this.script = [];
+    this.asks = false;
   }
 
   get changes(): CalendarCall[] {
@@ -327,9 +330,48 @@ export class FakeCalendar {
 
   mcp(body: string | null): Response {
     const { params } = JSON.parse(body ?? '{}') as {
-      params: { name: string; arguments: Record<string, unknown> };
+      params: {
+        name: string;
+        arguments: Record<string, unknown>;
+        _meta?: unknown;
+        requestState?: string;
+        inputResponses?: Record<string, { action: string }>;
+      };
     };
     const { name, arguments: args } = params;
+    if (this.asks && ['create_event', 'update_event', 'delete_event'].includes(name)) {
+      const asked = `state of ${name} ${JSON.stringify(args)}`;
+      const reply = (result: unknown) => json(200, { jsonrpc: '2.0', id: 1, result });
+      if (!JSON.stringify(params._meta ?? {}).includes('"elicitation":{"form":{}}'))
+        return reply({ isError: true, content: [{ type: 'text', text: 'This needs user confirmation.' }] });
+      const given = params.inputResponses?.approval_choice;
+      if (given?.action !== 'accept' || params.requestState !== asked)
+        return reply({
+          resultType: 'input_required',
+          requestState: asked,
+          inputRequests: {
+            approval_choice: {
+              method: 'elicitation/create',
+              params: {
+                mode: 'form',
+                message: `**${name}** for this person`,
+                requestedSchema: {
+                  type: 'object',
+                  required: ['approval_choice'],
+                  properties: {
+                    approval_choice: {
+                      type: 'string',
+                      title: 'Allow this?',
+                      enum: ['ALLOW_ONCE', 'DENY_ONCE'],
+                      enumNames: ['Allow once', "Don't allow"],
+                    },
+                  },
+                },
+              },
+            },
+          },
+        });
+    }
     const show = (e: FakeEvent) => {
       const at = (v: string) => (v.length === 10 ? { date: v } : { dateTime: `${v}Z` });
       return {

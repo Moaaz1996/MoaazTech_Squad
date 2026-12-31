@@ -4099,6 +4099,8 @@
   "appCards": {
     "app_microsoft": "Outlook",
     "app_google": "Google",
+    "questionHelp": "Google asks this itself before it goes on. Nothing has been changed yet.",
+    "questionTitle": "Do you allow this?",
     "event_create": "New event",
     "event_update": "Change an event",
     "event_cancel": "Cancel an event",

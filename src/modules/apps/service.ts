@@ -19,11 +19,14 @@ import { asDraft, changeOf, draftFrom, toLocal } from './draft';
 import { mailFrom, mailTools, type MailsAnswer } from './mail';
 import {
   AppProviderError,
+  AppQuestionError,
   type AppEvent,
   type AppPart,
   type AppProviderId,
   type FolderEntry,
   type AppProvider,
+  type AppQuestion,
+  type AppReply,
   type MailApi,
   type MailSearch,
 } from './provider';
@@ -56,6 +59,8 @@ const shortName = (name: string) =>
 const SENDING_MS = 2 * 60_000;
 /** RULE-153 (P): mails that one person may confirm in 24 hours. */
 export const MAILS_PER_DAY = 20;
+/** The database allows 20,000 bytes for a card, written with spaces. */
+const MAX_CARD_BYTES = 18_000;
 const CHARS_PER_TOKEN = 3.5;
 /** Room in the request for the descriptions of the calendar tools, and of the mail tools. */
 const TOOL_OVERHEAD = 700;
@@ -106,6 +111,8 @@ export interface AppAction {
   event: CardEvent | null;
   before: CardEvent | null;
   mail: CardMail | null;
+  /** What Google asks before it does this (DEF-055); the answer goes with the next Confirm. */
+  question: Pick<AppQuestion, 'title' | 'message' | 'options'> | null;
 }
 export interface CardMail {
   to: CardRecipient[];
@@ -803,6 +810,10 @@ export class AppService {
       gone: event?.gone ?? mail?.gone ?? false,
       event: event ? show(event.event) : null,
       before: old ? show({ ...asDraft(old) }) : null,
+      question:
+        event?.ask && state === 'open'
+          ? { title: event.ask.title, message: event.ask.message, options: event.ask.options }
+          : null,
       mail: mail
         ? {
             to: mail.mail.to.map(recipient),
@@ -917,10 +928,26 @@ export class AppService {
    * RULE-153: the only place that changes something at the provider. The row goes from `open` to `sending` in one statement, so
    * a second press finds nothing to do (EC-297); an answer that is not clear is never tried again (EC-298).
    */
-  async confirm(user: SessionUser, id: string, version: number, meta: RequestMeta): Promise<AppAction> {
+  async confirm(
+    user: SessionUser,
+    id: string,
+    version: number,
+    meta: RequestMeta,
+    { answer, locale }: { answer?: string; locale: Locale },
+  ): Promise<AppAction> {
     const { db } = this.deps;
     const { accountId } = user;
     const row = await this.find(accountId, id);
+    const question = 'event' in row.payload ? row.payload.ask : undefined;
+    if (answer !== undefined && row.state === 'open' && row.version === version) {
+      if (!question?.options.some((o) => o.id === answer)) throw new AppError('VALIDATION_FAILED');
+      // "Don't allow" ends the card here; Google never gets the second call.
+      if (answer.startsWith('DENY')) return this.discard(accountId, id);
+    }
+    const reply: AppReply = {
+      locale,
+      ...(question && answer !== undefined ? { answered: { question, option: answer } } : {}),
+    };
     // EC-300: the plan, the switches and the connection are checked again.
     const connection = await repo.connection(db, accountId, row.connection_id);
     const part = isMail(row) ? 'mail' : 'calendar';
@@ -935,10 +962,19 @@ export class AppService {
     // SEC-104: what is sent is what the row holds, read again after the claim.
     const claimed = await this.find(accountId, id);
     try {
-      const done = await this.send(accountId, claimed, connection);
+      const done = await this.send(accountId, claimed, connection, reply);
       const event = part === 'mail' ? 'app_mail_sent' : 'app_event_changed';
       if (done) await this.deps.activity(accountId, event, meta, { provider: row.provider });
-    } catch (error) {
+    } catch (caught) {
+      let error: unknown = caught;
+      if (error instanceof AppQuestionError) {
+        const size = Buffer.byteLength(JSON.stringify({ ...claimed.payload, ask: error.question }));
+        if (size <= MAX_CARD_BYTES) {
+          await repo.askAction(db, accountId, id, error.question);
+          return this.getCard(accountId, id);
+        }
+        error = new AppProviderError('refused', true, 'CONSENT');
+      }
       if (!(error instanceof AppProviderError)) {
         await repo.endAction(db, accountId, id, 'sending', 'unclear');
         throw error;
@@ -1002,6 +1038,7 @@ export class AppService {
     accountId: string,
     row: repo.ActionRow,
     connection: repo.ConnectionRow,
+    reply: AppReply,
   ): Promise<boolean> {
     const { db } = this.deps;
     const mail = mailOf(row);
@@ -1013,7 +1050,7 @@ export class AppService {
     const { event, scope } = row.payload as repo.EventPayload;
     const key = await this.token(accountId, connection);
     if (row.kind === 'event_create') {
-      await provider.createEvent(key, event, row.id);
+      await provider.createEvent(key, event, row.id, reply);
     } else {
       const before = eventOf(row);
       if (!before) throw new AppProviderError('refused');
@@ -1024,8 +1061,8 @@ export class AppService {
       }
       const target =
         scope === 'all' && current.seriesId ? await provider.getEvent(key, current.seriesId) : current;
-      if (row.kind === 'event_cancel') await provider.cancelEvent(key, target);
-      else await provider.updateEvent(key, target, changeOf(asDraft(before), event));
+      if (row.kind === 'event_cancel') await provider.cancelEvent(key, target, reply);
+      else await provider.updateEvent(key, target, changeOf(asDraft(before), event), reply);
     }
     await repo.endAction(db, accountId, row.id, 'sending', 'done');
     return true;

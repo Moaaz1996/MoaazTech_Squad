@@ -76,6 +76,8 @@ Option A for each question.
 2. **Confirm** is a request of the browser with the version of the card the person saw. The server moves the row from `open` to `sending` in one statement, so a
    second press finds nothing to do (EC-297). Then one call to the provider. No clear answer: `unclear`, never a second call (EC-298). For events the version mark of
    the provider is sent along, so a change made elsewhere wins (EC-299).
+   Google may ask the person itself first (DEF-055, 2026-12-31): the row goes back to `open` with Google's question, and the person's choice goes with the next Confirm.
+   Our code never answers that question.
 3. Before the call code checks again: plan, switches, connection, limits (10 recipients, 20 mails a day), age.
 4. "New recipient": the address is not in the person's list of confirmed recipients (`public.app_recipient`, a keyed hash).
 5. Finished and expired cards lose their content after 30 days; the fact stays in the activity log (without content).
