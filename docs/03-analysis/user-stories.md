@@ -4610,7 +4610,7 @@ Scenario: Browser that cannot do it
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Should | M | FR-194, RULE-036, RULE-176, EC-360 |
+| Should | M | FR-194, FR-196, RULE-036, RULE-176, RULE-179, EC-360, EC-363 |
 
 ```gherkin
 Scenario: Off at first
@@ -4620,6 +4620,11 @@ Scenario: Off at first
 Scenario: Watch it
   Given I recorded with video
   Then I can watch and download it on the page of the meeting
+
+Scenario: Storage is nearly full
+  When my place has used 80 % of the storage of its plan
+  Then I get one notice
+  And the Meetings page tells me how many minutes of video still fit
 
 Scenario: Storage is full
   When the storage of my plan is full

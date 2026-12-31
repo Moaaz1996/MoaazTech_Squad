@@ -5,7 +5,7 @@
 | Status | **Proposed** (CR-037, 2026-12-31); accepted when CR-037 is merged. Extends [ADR-008](ADR-008-speech-to-text.md) and [ADR-006](ADR-006-file-storage.md) |
 | Date | 2026-12-31 |
 | Deciders | The owner (decision of 2026-12-31), solution-architect, security-reviewer |
-| Related | BR-011, BR-018; RULE-033..RULE-036, RULE-175..RULE-178; FR-193..FR-195; EC-357..EC-362; US-173..US-175; API-083..API-085, API-272; R-56; SEC-107 |
+| Related | BR-011, BR-018; RULE-033..RULE-036, RULE-175..RULE-179; FR-193..FR-196; EC-357..EC-363; US-173..US-175; API-083..API-085, API-272; R-56; SEC-107 |
 
 ## Context
 - A page can ask the person to share a tab, a window or the screen, with its sound
@@ -37,6 +37,7 @@ Way A and video A.
 - Video parts are stored under the meeting's own prefix, so deletion, Trash, export and the closing of an account take them along. API-272 gives the parts of a recording (sound, and video if
   there is one) with their start times and signed addresses that live one hour; the page plays them one after the other beside the text of the same part.
 - The bytes of video count in the account's storage. When the storage of the plan is full, no video is accepted; the sound goes on.
+- After each stored file the use is compared with the marks of 80 % and 100 %; the notices use the existing notifications, once for each time a mark is passed.
 
 ## Consequences
 - Good: works with any meeting service; one code path for the minutes.
