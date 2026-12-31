@@ -913,6 +913,12 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
+#### API-274 — Delete one item of the Trash for good — `DELETE /trash/{itemType}/{itemId}` (CR-038, RULE-181)
+
+Signed-in person (+ CSRF header). `itemType`: `thread`, `kb_item`, `document`, `note`, `task`, `meeting`. The same as after 30 days, at once: the item with its files, recording and video; knowledge taken
+from it stays. For those who can restore it (RULE-158). **Responses:** `204`. **Errors:** `404 NOT_FOUND` when the item is not in the Trash or not visible (nothing is deleted, EC-365);
+`503 SERVICE_UNAVAILABLE` when the file storage does not answer (the item stays in the Trash, EC-366).
+
 #### API-107 — Restore a KB item, document, note, task or meeting from Trash — `POST /trash/{itemType}/{itemId}/restore`
 
 | Field | Value |
@@ -2109,6 +2115,13 @@ uploaded meetings.
 
 Signed-in person, own meetings only. Allowed only while `Meeting.canRetryMom` is true: the preparation failed, somebody spoke, and there are no minutes. Otherwise `409 CONFLICT`; finished minutes are
 never made a second time. Answers `202` with the meeting; the job is the one of API-086.
+
+#### API-275 — Read the names on a picture of the shared meeting — `POST /meetings/{meetingId}/people` (CR-039, RULE-182)
+
+Signed-in person, own meetings only, while the meeting is recorded. The body is one JPEG of at most 2 MB (`Content-Type: image/jpeg`). A model of the connected AI that reads pictures gives the names of
+the people who joined; only they are kept, the picture is not stored. Answers `200` with `people` (all names of the meeting so far), `problem` (`no_model`: no connected model reads pictures;
+`none_read`: no name was found; otherwise null) and `more` (false: send no more). A failed call to the AI is also `200` and keeps the names. **Errors:** `400 VALIDATION_FAILED` (no JPEG),
+`404 NOT_FOUND`, `409 CONFLICT` (the recording ended, or 40 pictures were sent), `413 PAYLOAD_TOO_LARGE`. The tokens count in the plan. `Meeting` (API-088) gives `people` and `peopleProblem`.
 
 #### API-089 — Save the edited Minutes of Meeting — `PUT /meetings/{meetingId}/mom`
 
@@ -4823,3 +4836,5 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-256 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/language-check` | US-163 (CR-032) |
 | API-272 | GET | `/meetings/{meetingId}/recording` | US-174, US-175 (CR-037) |
 | API-273 | POST | `/meetings/{meetingId}/mom/retry` | US-176 (CR-037) |
+| API-274 | DELETE | `/trash/{itemType}/{itemId}` | US-177 (CR-038) |
+| API-275 | POST | `/meetings/{meetingId}/people` | US-178 (CR-039) |

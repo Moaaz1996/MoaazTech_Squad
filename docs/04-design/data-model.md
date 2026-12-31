@@ -53,6 +53,7 @@
 | 0.47 | 2026-12-30 | developer (CR-035) | `public.document_source`, `ops.storage_deletion`, trigger `app_connection_google_files` (§2.12.1). Migration `20270123000000_wave_c_app_files.sql` |
 | 0.48 | 2026-12-30 | developer (CR-035) | `public.app_recipient`, `app_connection.mail_paused_since`, kinds `mail` / `reply` of `app_action`, kind `mail` of `message_citation`, event `app_mail_sent` (§2.12.1). Migration `20270124000000_wave_c_app_mail.sql` |
 | 0.49 | 2026-12-31 | developer (CR-037) | `meeting_chunk.video_key`, `meeting_chunk.video_bytes`, `account.storage_notice`, function `app.note_storage_use()`, kind `meeting` of `message_citation`; `meeting_chunk.size_bytes` is all stored bytes of a part. Transcripts and minutes stay until the user deletes them (owner, 2026-12-31). Migration `20270125000000_wave_c_online_meetings.sql` |
+| 0.50 | 2026-12-31 | developer (CR-039) | `meeting.people` (names read from the screen, at most 100), `meeting.people_pictures` (at most 40), `meeting.people_problem` (`no_model`, `none_read`). The pictures are not stored. Migration `20270126000000_wave_c_meeting_people.sql` |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -494,6 +495,9 @@ erDiagram
     bigint upload_size_bytes "CR-005, max 300 MB"
     text finish_reason "CR-005: stopped limit_reached upload_complete interrupted"
     text failure_code "CR-005 (DEV-58), returned as failureCode since phase 06"
+    text_array people "CR-039, names on the screen, max 100"
+    smallint people_pictures "CR-039, max 40"
+    text people_problem "CR-039: no_model none_read"
     timestamptz trashed_at
     timestamptz purge_at
   }

@@ -35,6 +35,9 @@ export interface MeetingView {
   failureCode?: string | null;
   /** RULE-180: the minutes can be prepared again after a failure. */
   canRetryMom?: boolean;
+  /** RULE-182: names read from the screen, and why there are none. */
+  people?: string[];
+  peopleProblem?: 'no_model' | 'none_read' | null;
   chunks?: { seq: number; status: string }[];
   transcript?: string | null;
   summary?: string | null;

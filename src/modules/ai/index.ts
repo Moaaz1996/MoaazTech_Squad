@@ -62,6 +62,7 @@ export {
   type ModelHttp,
   type ModelTarget,
 } from './language-models';
+export { canReadImages } from './vision';
 export { ProviderSearch, supportsProviderSearch, type ProviderSource } from './provider-search';
 export {
   SPEECH_MODELS,

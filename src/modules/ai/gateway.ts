@@ -25,10 +25,11 @@ import {
 import { contextBudget, type ContextBudget } from './context-budget';
 import { createLanguageModel, REPORTED_COST_KEY, type ModelFactory, type ModelHttp } from './language-models';
 import { insertUsage, monthlyTokensUsedUp } from './metering';
-import { chatModels, pickDefaultModel, toolSupport } from './model-catalog';
+import { chatModels, defaultModels, pickDefaultModel, toolSupport } from './model-catalog';
 import { fetchModels, type ModelInfo } from './models';
 import { classifyProviderError, type ProviderFailure } from './provider-errors';
 import { providerSearchTool, supportsProviderSearch, type ProviderSearch } from './provider-search';
+import { canReadImages } from './vision';
 
 /**
  * ModelGateway (ADR-010): the one place AI calls are made. It resolves the connection and model, streams the
@@ -316,6 +317,29 @@ export class ModelGateway {
         contextWindow: info?.contextWindow ?? null,
         providerSearch: supportsProviderSearch(provider, { id: modelId, webSearch: info?.webSearch }),
       };
+    }
+    return null;
+  }
+
+  /**
+   * RULE-182: a model that reads pictures, or null when no usable connection has one. The light model first, then `preferred`, then the
+   * best of the models that each connection lists.
+   */
+  async visionModel(accountId: string, preferred: PreferredModel | null): Promise<PreferredModel | null> {
+    const wanted = [await this.lightModel(accountId), preferred].filter((m) => m !== null);
+    const usable = (await this.candidates(accountId, preferred)).map((c) => c.connection);
+    for (const { connectionId, modelId } of wanted) {
+      const connection = usable.find((c) => c.id === connectionId && c.status === 'active');
+      if (connection && canReadImages(connection.provider, modelId)) return { connectionId, modelId };
+    }
+    for (const connection of usable.filter((c) => c.status === 'active')) {
+      const apiKey = await keyForCall(this.deps.db, this.deps.keyring, connection);
+      await this.defaultModel(connection, apiKey); // reads the list of models when it is not known yet
+      const { items = [] } = ((await cachedModels(this.deps.db, connection)) ?? {}) as CachedModels;
+      const found = defaultModels(connection.provider as AiProvider, items).find((m) =>
+        canReadImages(connection.provider, m.id),
+      );
+      if (found) return { connectionId: connection.id, modelId: found.id };
     }
     return null;
   }

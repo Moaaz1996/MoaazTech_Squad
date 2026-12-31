@@ -18,6 +18,7 @@ import type { Notify } from '@/modules/notifications';
 import { neutralise, type AnswerLock } from '@/modules/web';
 
 import { assemble, heard, pieces, plan, type Stretch } from './second-look';
+import { mergePeople, parsePeople, PEOPLE_PROMPT, PEOPLE_SYSTEM } from './people';
 import { momPrompt, parseMom, summaryPrompt, type MomContent } from './mom';
 import * as repo from './repo';
 import {
@@ -67,6 +68,9 @@ export interface MeetingApi {
   failureCode: string | null;
   /** RULE-180: the preparation of the minutes failed and can be started again (API-273). Only in API-088. */
   canRetryMom?: boolean;
+  /** RULE-182: names read from the screen of an online meeting, and why there are none. Only in API-088. */
+  people?: string[];
+  peopleProblem?: repo.PeopleProblem | null;
   chunks?: { seq: number; status: repo.ChunkStatus }[];
   transcript?: string | null;
   summary?: string | null;
@@ -105,7 +109,7 @@ export interface MeetingDeps {
   speech: Pick<SpeechGateway, 'transcribe'>;
   /** RULE-012 / 409 NO_SPEECH_CONNECTION before anything is recorded or uploaded. */
   assertSpeechReady: (accountId: string) => Promise<void>;
-  gateway: Pick<ModelGateway, 'stream' | 'lightModel'>;
+  gateway: Pick<ModelGateway, 'stream' | 'lightModel' | 'visionModel'>;
   /** The Coordinator agent's model for the MoM (ADR-008: "the agent model writes the MoM draft"). */
   momModel: (accountId: string) => Promise<PreferredModel | null>;
   notify: Notify;
@@ -137,6 +141,11 @@ export const MAX_PIECE_BYTES = 20 * 1024 * 1024;
 export const TRANSCRIBE_MAX_ATTEMPTS = 4;
 /** A meeting `summarising` for longer than a job lock (6 minutes) has no live run (DEF-002). */
 export const SUMMARISING_STALE_MS = 6 * 60_000;
+/** RULE-182. */
+export const MAX_PICTURES = 40;
+export const MAX_PICTURE_BYTES = 2 * 1024 * 1024;
+/** The recorder waits for the answer; the next picture comes anyway. */
+const PICTURE_TIMEOUT_MS = 45_000;
 /** Transcript sent to a model in one call; longer meetings are summarised part by part first. */
 const MODEL_INPUT_CHARS = 40_000;
 const DURATION_TOLERANCE_SECONDS = 1;
@@ -368,6 +377,8 @@ export class MeetingService {
     }
     return {
       ...meetingToApi(row),
+      people: row.people,
+      peopleProblem: row.people_problem,
       canRetryMom: row.status === 'failed' && !mom && chunkRows.some(hasWords),
       chunks: chunkRows.map((c) => ({ seq: c.seq, status: c.status })),
       transcript,
@@ -438,6 +449,54 @@ export class MeetingService {
     });
     if (jobId) jobs.start(jobId);
     return this.get(accountId, id);
+  }
+
+  /**
+   * API-275 (RULE-182, EC-367..EC-369): the names of the people on one picture of the shared meeting. The picture goes to the AI provider
+   * and nowhere else: it is not stored and not logged. A failure never touches the recording.
+   */
+  async addPeople(
+    accountId: string,
+    id: string,
+    picture: Uint8Array,
+  ): Promise<{ people: string[]; problem: repo.PeopleProblem | null; more: boolean }> {
+    const { db, gateway } = this.deps;
+    const { people } = await this.live(accountId, id);
+    const model = await gateway.visionModel(accountId, await this.deps.momModel(accountId));
+    if (!model) {
+      const known = await repo.changePeople(db, accountId, id, (p) => p, 'no_model');
+      return { people: known, problem: known.length > 0 ? null : 'no_model', more: false };
+    }
+    if (!(await repo.claimPicture(db, accountId, id, MAX_PICTURES)))
+      throw new AppError('CONFLICT', { rule: 'RULE-182', detail: 'This meeting takes no more pictures.' });
+    const result = await gateway.stream({
+      accountId,
+      agentId: null,
+      jobKind: 'meeting_people',
+      preferred: model,
+      system: PEOPLE_SYSTEM,
+      messages: [
+        {
+          role: 'user',
+          content: [
+            { type: 'text', text: PEOPLE_PROMPT },
+            { type: 'file', data: picture, mediaType: 'image/jpeg' },
+          ],
+        },
+      ],
+      maxOutputTokens: 2_000,
+      signal: AbortSignal.timeout(PICTURE_TIMEOUT_MS),
+    });
+    const seen = result.status === 'complete' ? parsePeople(result.text, await repo.ownName(db)) : [];
+    const now = await repo.changePeople(db, accountId, id, (known) => mergePeople(known, seen), 'none_read');
+    logger.info({
+      event: 'meetings.people_read',
+      status: result.status,
+      code: result.code,
+      seen: seen.length,
+      added: now.length - people.length,
+    });
+    return { people: now, problem: now.length > 0 ? null : 'none_read', more: true };
   }
 
   /** API-084 (RULE-034): signed PUT for the next chunk of a recording; CR-037: also for its video (RULE-176). */
@@ -973,12 +1032,14 @@ export class MeetingService {
       momText,
       meeting.title || (language === 'ar' ? `اجتماع ${date}` : `Meeting ${date}`),
     );
+    // RULE-182: read again, because the last picture can end after the recording did.
+    const people = (await repo.findMeeting(db, accountId, meetingId))?.people ?? [];
     await db.transaction(async (tx) => {
       await repo.upsertMom(tx, {
         accountId,
         meetingId,
         status: 'draft',
-        content: { ...mom, dateTime: started.toISOString() },
+        content: { ...mom, participants: people, dateTime: started.toISOString() },
         language,
         savedAt: null,
         now,

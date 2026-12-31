@@ -17,7 +17,7 @@ import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
-import type { ModelGateway } from '@/modules/ai';
+import { canReadImages, type ModelGateway } from '@/modules/ai';
 import type { TransferNoticeService } from '@/modules/privacy';
 
 import {
@@ -34,7 +34,7 @@ import {
 } from './extract';
 import * as repo from './repo';
 import type { KnowledgeAccessInput, ListDocumentsQuery, UploadUrlInput } from './schemas';
-import { IMAGE_TEXT_PROMPT, NO_TEXT_MARKER, canReadImages } from './vision';
+import { IMAGE_TEXT_PROMPT, NO_TEXT_MARKER } from './vision';
 
 /** API KnowledgeAccess (CR-009, RULE-076). `agentIds` is empty only for a file whose agents were deleted (D-9). */
 export interface KnowledgeAccess {

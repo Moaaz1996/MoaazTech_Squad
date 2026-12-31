@@ -10,6 +10,8 @@ describe('RULE-073 vision-capable models', () => {
     expect(canReadImages('google', 'gemini-2.5-flash')).toBe(true);
     expect(canReadImages('groq', 'llama-3.1-8b-instant')).toBe(false);
     expect(canReadImages('groq', 'meta-llama/llama-4-scout')).toBe(true);
+    expect(canReadImages('groq', 'qwen/qwen3.8-27b')).toBe(true);
+    expect(canReadImages('groq', 'openai/gpt-oss-120b')).toBe(false);
     expect(canReadImages('openrouter', 'qwen/qwen2.5-vl-72b')).toBe(true);
     expect(canReadImages('openai_compatible', 'fast-model-1')).toBe(false);
     expect(canReadImages('openai_compatible', 'vision-model-1')).toBe(true);

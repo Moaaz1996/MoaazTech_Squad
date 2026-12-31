@@ -6363,6 +6363,72 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /meetings/{meetingId}/people:
+    post:
+      tags: [meetings]
+      operationId: addMeetingPeople
+      summary: Read the names of the people on a picture of the shared meeting
+      x-id: API-275
+      x-stories: [US-178]
+      x-requirements: [FR-199]
+      x-rules: [RULE-035, RULE-182]
+      x-rate-limit: 120/min per session (default)
+      x-idempotent: true
+      description: >-
+        CR-039 (ADR-051). The body is one still picture of the shared meeting while it is recorded. A model of the connected AI that reads pictures gives the
+        names of the people who joined; only the names are kept, the picture is not stored. At most 40 pictures for a meeting; after that, or when the recording
+        has ended, `409 CONFLICT`. When the AI has no such model, or finds no name, the answer is still `200` and `problem` says why.
+      parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      requestBody:
+        required: true
+        description: JPEG, at most 2 MB
+        content:
+          image/jpeg: {}
+      responses:
+        '200':
+          description: All names of the meeting so far
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MeetingPeople'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '413':
+          description: 'Problem details. Codes: PAYLOAD_TOO_LARGE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /meetings/{meetingId}/mom/retry:
     post:
       tags: [meetings]
@@ -8172,6 +8238,64 @@ paths:
             Retry-After: {$ref: '#/components/headers/RetryAfter'}
         '500':
           description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /trash/{itemType}/{itemId}:
+    delete:
+      tags: [privacy]
+      operationId: deleteTrashItem
+      summary: Delete one item of the Trash for good
+      x-id: API-274
+      x-stories: [US-177]
+      x-requirements: [FR-198, FR-006]
+      x-rules: [RULE-181, RULE-064, RULE-008, RULE-075, RULE-158]
+      x-rate-limit: 120/min per session (default)
+      x-idempotent: false
+      description: >-
+        CR-038. The same as after 30 days, but at once: the item with its files, recording and video. Knowledge taken from it stays. For those who can restore it.
+        An item that is not in the Trash, or not visible, answers `404` and nothing is deleted (EC-365). When the file storage does not answer, `503`: the item
+        stays in the Trash and the request can be sent again (EC-366).
+      parameters:
+      - name: itemType
+        in: path
+        required: true
+        schema:
+          type: string
+          enum: [thread, kb_item, document, note, task, meeting]
+      - name: itemId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '204': {description: Deleted for good}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -17319,6 +17443,19 @@ components:
       properties:
         url: {type: string, format: uri}
         downloadUrl: {type: string, format: uri, description: The same file with a name for saving it}
+    MeetingPeople:
+      type: object
+      description: 'CR-039 (RULE-182). `more` false: send no more pictures for this meeting.'
+      required: [people, problem, more]
+      properties:
+        people:
+          type: array
+          maxItems: 100
+          items: {type: string, maxLength: 120}
+        problem:
+          type: [string, 'null']
+          enum: [no_model, none_read, null]
+        more: {type: boolean}
     MeetingRecording:
       type: object
       description: 'CR-037 (RULE-178). The recording in parts of 5 minutes, each with its text. A part that is missing has no file (EC-362).'
@@ -17385,6 +17522,15 @@ components:
         audioDeleteAfter:
           type: [string, 'null']
           format: date-time
+        people:
+          type: array
+          maxItems: 100
+          items: {type: string, maxLength: 120}
+          description: 'CR-039 (RULE-182): the names read from the screen of an online meeting (API-275). Only in API-088.'
+        peopleProblem:
+          type: [string, 'null']
+          enum: [no_model, none_read, null]
+          description: 'CR-039 (EC-367): why there are no names: the AI has no model that reads pictures, or no name was found. Only in API-088.'
         canRetryMom: {type: boolean, description: 'CR-037 (RULE-180): the preparation of the minutes failed and can start again (API-273). Only in API-088.'}
         failureCode:
           type: [string, 'null']
