@@ -107,6 +107,8 @@ export interface DocumentDeps {
    * Knowledge Base's API-056 job). Failures are logged; the Files tab offers "Add to knowledge" again.
    */
   onKnowledgeReady?: (accountId: string, documentId: string) => Promise<unknown>;
+  /** CR-037 (RULE-179): a file is in the storage of the account. */
+  onStored?: (accountId: string) => Promise<void>;
 }
 
 /**
@@ -635,6 +637,7 @@ export class DocumentService {
       });
     });
     if (jobId) this.deps.jobs.start(jobId);
+    await this.deps.onStored?.(accountId);
     return documentToApi((await repo.find(db, accountId, id)) as repo.DocumentRow);
   }
 

@@ -15,6 +15,8 @@ export const MAX_MEETING_SECONDS = 3 * 60 * 60;
 /** ADR-008: 5-minute chunks, ≤ 5 MB each (36 × 5 minutes = 3 hours). */
 export const MAX_CHUNK_BYTES = 5 * 1024 * 1024;
 export const MAX_CHUNK_SEQ = 35;
+/** RULE-176 (CR-037): the video of one 5-minute part. */
+export const MAX_VIDEO_PART_BYTES = 48 * 1024 * 1024;
 
 export const meetingIdSchema = z.uuid();
 
@@ -39,11 +41,20 @@ export const listMeetingsQuerySchema = z.strictObject({
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
-export const chunkUploadSchema = z.strictObject({
-  seq: z.number().int().min(0).max(MAX_CHUNK_SEQ),
-  sizeBytes: z.number().int().min(1).max(MAX_CHUNK_BYTES),
-  durationSeconds: z.number().int().min(1).max(300),
-});
+/** CR-037: `video` is the picture (with the sound) of the same 5 minutes, beside the sound file. */
+export const chunkKindSchema = z.enum(['audio', 'video']);
+export const chunkUploadSchema = z
+  .strictObject({
+    seq: z.number().int().min(0).max(MAX_CHUNK_SEQ),
+    kind: chunkKindSchema.default('audio'),
+    sizeBytes: z.number().int().min(1).max(MAX_VIDEO_PART_BYTES),
+    durationSeconds: z.number().int().min(1).max(300),
+  })
+  .refine((v) => v.kind === 'video' || v.sizeBytes <= MAX_CHUNK_BYTES, {
+    path: ['sizeBytes'],
+    message: 'At most 5 MB.',
+  });
+export const completeChunkQuerySchema = z.strictObject({ kind: chunkKindSchema.default('audio') });
 export type ChunkUploadInput = z.infer<typeof chunkUploadSchema>;
 
 export const chunkSeqSchema = z.coerce.number().int().min(0).max(MAX_CHUNK_SEQ);

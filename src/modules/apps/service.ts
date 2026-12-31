@@ -61,7 +61,6 @@ const SENDING_MS = 2 * 60_000;
 export const MAILS_PER_DAY = 20;
 /** The database allows 20,000 bytes for a card, written with spaces. */
 const MAX_CARD_BYTES = 18_000;
-const CHARS_PER_TOKEN = 3.5;
 /** Room in the request for the descriptions of the calendar tools, and of the mail tools. */
 const TOOL_OVERHEAD = 700;
 
@@ -569,8 +568,8 @@ export class AppService {
     messageId: string;
     web: boolean;
     lock: ToolBase['lock'];
-    /** Room for events and mails in this answer. */
-    tokens: number;
+    /** Characters of events and mails that still fit in this answer. */
+    room: { left: number };
   }): Promise<AppTools | null> {
     const { db, clock } = this.deps;
     const { accountId, agentId, messageId, lock } = context;
@@ -588,7 +587,7 @@ export class AppService {
     };
     const base = {
       lock,
-      room: { left: Math.floor(context.tokens * CHARS_PER_TOKEN), cards: 0 },
+      room: Object.assign(context.room, { cards: 0 }),
       now: clock.now(),
       zone: await repo.timeZone(db),
       prepare: async (card: repo.NewCard) => {

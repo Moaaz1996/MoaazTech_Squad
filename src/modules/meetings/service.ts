@@ -12,19 +12,22 @@ import { majorityLanguage } from '@/lib/text-direction';
 import type { Clock } from '@/lib/time/clock';
 import { localParts, zonedToUtc } from '@/lib/time/local';
 import type { ModelGateway, PreferredModel, SpeechGateway } from '@/modules/ai';
+import type { StorageUse } from '@/modules/accounts';
 import type { Notify } from '@/modules/notifications';
-import { neutralise } from '@/modules/web';
+import { neutralise, type AnswerLock } from '@/modules/web';
 
 import { momPrompt, parseMom, summaryPrompt, type MomContent } from './mom';
 import * as repo from './repo';
 import {
   MAX_MEETING_SECONDS,
   MAX_MEETING_UPLOAD_BYTES,
+  MAX_VIDEO_PART_BYTES,
   MEETING_AUDIO_TYPES,
   type ChunkUploadInput,
   type CreateMeetingInput,
   type MomInput,
 } from './schemas';
+import { meetingTools, type MeetingTools } from './tools';
 
 /**
  * Meetings (FR-035..FR-039; US-035..US-038): consent first (RULE-033), recording in 5-minute chunks straight to
@@ -60,10 +63,34 @@ export interface MeetingApi {
   audioDeleteAfter: string | null;
   /** Why a `failed` meeting failed (CR-005 §6.1 point 2, DEV-58); null otherwise. */
   failureCode: string | null;
+  /** RULE-180: the preparation of the minutes failed and can be started again (API-273). Only in API-088. */
+  canRetryMom?: boolean;
   chunks?: { seq: number; status: repo.ChunkStatus }[];
   transcript?: string | null;
   summary?: string | null;
   mom?: MomApi | null;
+}
+
+/** API-272 (RULE-178): the recording in its parts of 5 minutes, beside the text of the same part. */
+export interface RecordingPart {
+  seq: number;
+  startSeconds: number;
+  durationSeconds: number;
+  /** Null: this part was not transcribed. An empty text: nobody spoke. */
+  text: string | null;
+  audio: RecordingFile | null;
+  video: RecordingFile | null;
+}
+export interface RecordingFile {
+  url: string;
+  downloadUrl: string;
+}
+export interface RecordingApi {
+  parts: RecordingPart[];
+  /** When the whole recording was deleted (RULE-036); null while there is one. */
+  deletedAt: string | null;
+  /** The addresses work until then. */
+  expiresAt: string;
 }
 
 export interface MeetingDeps {
@@ -86,6 +113,9 @@ export interface MeetingDeps {
     tasks: { title: string; assignee: string | null; dueAt: string | null; sourceMeetingId: string }[],
   ) => Promise<string[]>;
   ownerZone: (accountId: string) => Promise<string>;
+  /** CR-037 (RULE-176, RULE-179): the storage of the plan, and the notices when a mark is passed. */
+  linkOf: (id: string, language: 'ar' | 'en') => string;
+  storage: { use(): Promise<StorageUse>; check(accountId: string): Promise<void> };
 }
 
 /** EC-040: a recording with no chunk for 15 minutes is finished by the server. */
@@ -93,6 +123,12 @@ export const IDLE_FINISH_MS = 15 * 60_000;
 /** Large uploads need longer than a document's 10 minutes. */
 export const MEETING_UPLOAD_TTL_SECONDS = 3_600;
 export const CHUNK_UPLOAD_TTL_SECONDS = 600;
+/** ADR-051: the addresses of a recording live one hour. */
+export const RECORDING_URL_TTL_SECONDS = 3_600;
+/** RULE-034: a part whose length is not known counts as a whole one. */
+const PART_SECONDS = 300;
+/** What the descriptions of the two reading tools take in a request. */
+const TOOL_OVERHEAD_TOKENS = 500;
 /** Speech provider limit per request (Groq free tier: 25 MB) with a margin. */
 export const MAX_PIECE_BYTES = 20 * 1024 * 1024;
 /** Chunk transcription: 1 attempt + 3 retries (sequence diagram), then the chunk is failed. */
@@ -167,6 +203,14 @@ function meetingToApi(row: repo.MeetingRow): MeetingApi {
 function chunkKey(accountId: string, meetingId: string, seq: number, ext = 'audio'): string {
   return `${STORAGE_PREFIX.meetingAudio}${accountId}/${meetingId}/${String(seq).padStart(2, '0')}.${ext}`;
 }
+
+/** CR-037: beside the sound, under the prefix of the meeting, so every way of deleting takes it along. */
+function videoKey(accountId: string, meetingId: string, seq: number): string {
+  return `${STORAGE_PREFIX.meetingAudio}${accountId}/${meetingId}/${String(seq).padStart(2, '0')}-video.webm`;
+}
+
+const hasWords = (c: repo.ChunkRow) =>
+  c.status === 'transcribed' && /[\p{L}\p{N}]/u.test(c.transcript_text ?? '');
 
 /** Media type of a probed container (chunks are uploaded as octet-stream). */
 function mimeOf(format: string): string {
@@ -322,6 +366,7 @@ export class MeetingService {
     }
     return {
       ...meetingToApi(row),
+      canRetryMom: row.status === 'failed' && !mom && chunkRows.some(hasWords),
       chunks: chunkRows.map((c) => ({ seq: c.seq, status: c.status })),
       transcript,
       summary: row.summary,
@@ -329,13 +374,78 @@ export class MeetingService {
     };
   }
 
-  /** API-084 (RULE-034): signed PUT for the next chunk of a recording. */
+  /**
+   * API-272 (RULE-178): the parts of the recording with their text and addresses that live one hour. A part that never arrived
+   * is in the list without a file, so the page can name it (EC-362).
+   */
+  async recording(accountId: string, id: string): Promise<RecordingApi> {
+    const { db, clock, store } = this.deps;
+    await this.live(accountId, id);
+    const rows = await repo.chunks(db, accountId, id);
+    const now = clock.now();
+    const file = async (key: string | null, contentType?: string): Promise<RecordingFile | null> => {
+      if (!key || !store) return null;
+      const options = { expiresInSeconds: RECORDING_URL_TTL_SECONDS, now, contentType };
+      const ext = contentType ? (EXTENSIONS[contentType] ?? 'webm') : 'webm';
+      const filename = `meeting-part-${/\/(\d+)[^/]*$/u.exec(key)?.[1] ?? '00'}.${ext}`;
+      return {
+        url: await store.presignGet(key, options),
+        downloadUrl: await store.presignGet(key, { ...options, filename }),
+      };
+    };
+    const parts: RecordingPart[] = [];
+    let start = 0;
+    for (let seq = 0; seq <= (rows.at(-1)?.seq ?? -1); seq += 1) {
+      const row = rows.find((r) => r.seq === seq);
+      const durationSeconds = row?.duration_seconds ?? PART_SECONDS;
+      parts.push({
+        seq,
+        startSeconds: start,
+        durationSeconds,
+        text: row?.status === 'transcribed' ? (row.transcript_text ?? '').trim() : null,
+        audio: await file(row?.storage_key ?? null, row?.mime_type ?? undefined),
+        video: await file(row?.video_key ?? null, 'video/webm'),
+      });
+      start += durationSeconds;
+    }
+    const gone = rows.length > 0 && rows.every((r) => r.storage_key === null);
+    return {
+      parts,
+      deletedAt: gone
+        ? new Date(Math.max(...rows.map((r) => new Date(r.updated_at).getTime()))).toISOString()
+        : null,
+      expiresAt: new Date(now.getTime() + RECORDING_URL_TTL_SECONDS * 1000).toISOString(),
+    };
+  }
+
+  /**
+   * API-273 (RULE-180): the preparation of the minutes starts again, only after it failed and only when there are words. Minutes that
+   * exist, also written by hand, are never made a second time.
+   */
+  async retryMom(accountId: string, id: string): Promise<MeetingApi> {
+    const { db, clock, jobs } = this.deps;
+    const meeting = await this.get(accountId, id);
+    if (!meeting.canRetryMom)
+      throw new AppError('CONFLICT', { rule: 'RULE-180', detail: 'There is nothing to prepare again.' });
+    const now = clock.now();
+    const jobId = await db.transaction(async (tx) => {
+      if (!(await repo.transitionMeeting(tx, accountId, id, ['failed'], 'transcribing', now)))
+        throw new AppError('CONFLICT');
+      await repo.updateMeeting(tx, accountId, id, { failureCode: null }, now);
+      return this.queueFinalize(tx, accountId, id);
+    });
+    if (jobId) jobs.start(jobId);
+    return this.get(accountId, id);
+  }
+
+  /** API-084 (RULE-034): signed PUT for the next chunk of a recording; CR-037: also for its video (RULE-176). */
   async chunkUploadUrl(accountId: string, id: string, input: ChunkUploadInput) {
     const { db, clock } = this.deps;
     const store = this.requireStore();
     const row = await this.live(accountId, id);
     if (row.status !== 'recording')
       throw new AppError('CONFLICT', { detail: 'This meeting is not recording.' });
+    if (input.kind === 'video') return this.videoUploadUrl(accountId, id, input);
     const recorded = (await repo.chunks(db, accountId, id))
       .filter((c) => c.seq !== input.seq)
       .reduce((sum, c) => sum + (c.duration_seconds ?? 300), 0);
@@ -352,16 +462,56 @@ export class MeetingService {
     return this.uploadApi(upload);
   }
 
+  /** RULE-176, EC-360: no video when it does not fit into the storage of the plan. */
+  private async videoUploadUrl(accountId: string, id: string, input: ChunkUploadInput) {
+    const maxBytes = effectiveMaxBytes(MAX_VIDEO_PART_BYTES, this.deps.storageMaxFileBytes);
+    if (input.sizeBytes > maxBytes) throw new AppError('FILE_TOO_LARGE', { extensions: { maxBytes } });
+    const { usedBytes, limitBytes } = await this.deps.storage.use();
+    if (limitBytes !== null && usedBytes + input.sizeBytes > limitBytes) throw new AppError('STORAGE_FULL');
+    return this.uploadApi(
+      await this.requireStore().presignPut(videoKey(accountId, id, input.seq), {
+        contentType: 'video/webm',
+        contentLength: input.sizeBytes,
+        expiresInSeconds: CHUNK_UPLOAD_TTL_SECONDS,
+        now: this.deps.clock.now(),
+      }),
+    );
+  }
+
+  /** API-085 for the video of a part: its sound is stored first, and only the sound is transcribed. */
+  private async completeVideo(accountId: string, id: string, seq: number) {
+    const key = videoKey(accountId, id, seq);
+    const bytes = await this.requireStore().size(key);
+    const stored =
+      bytes !== null &&
+      bytes > 0 &&
+      bytes <= MAX_VIDEO_PART_BYTES &&
+      (await repo.setChunkVideo(this.deps.db, {
+        accountId,
+        meetingId: id,
+        seq,
+        key,
+        bytes,
+        now: this.deps.clock.now(),
+      }));
+    if (!stored)
+      throw new AppError('CONFLICT', { detail: 'The video or its sound has not been uploaded yet.' });
+    await this.deps.storage.check(accountId);
+    const chunk = await repo.findChunk(this.deps.db, accountId, id, seq);
+    return { seq, status: chunk?.status ?? 'uploaded' };
+  }
+
   /** API-085: the chunk is in storage; its transcription job starts. */
-  async completeChunk(accountId: string, id: string, seq: number) {
+  async completeChunk(accountId: string, id: string, seq: number, kind: 'audio' | 'video' = 'audio') {
     const { db, clock, jobs } = this.deps;
     const store = this.requireStore();
     const row = await this.live(accountId, id);
     if (row.status !== 'recording')
       throw new AppError('CONFLICT', { detail: 'This meeting is not recording.' });
+    if (kind === 'video') return this.completeVideo(accountId, id, seq);
     const key = chunkKey(accountId, id, seq);
-    if (!(await store.exists(key)))
-      throw new AppError('CONFLICT', { detail: 'The chunk has not been uploaded yet.' });
+    const size = await store.size(key);
+    if (size === null) throw new AppError('CONFLICT', { detail: 'The chunk has not been uploaded yet.' });
     const now = clock.now();
     const { chunk, jobId } = await db.transaction(async (tx) => {
       const c = await repo.upsertChunk(tx, {
@@ -370,7 +520,7 @@ export class MeetingService {
         seq,
         storageKey: key,
         durationSeconds: null,
-        sizeBytes: null,
+        sizeBytes: size || null, // CR-037: recorded sound counts in the storage of the plan
         mimeType: null,
         now,
       });
@@ -385,6 +535,7 @@ export class MeetingService {
       return { chunk: c, jobId: job };
     });
     if (jobId) jobs.start(jobId);
+    await this.deps.storage.check(accountId);
     return { seq: chunk.seq, status: chunk.status };
   }
 
@@ -552,6 +703,7 @@ export class MeetingService {
     // The original is not kept once it is in chunks (the chunks are the audio, RULE-036).
     await store.delete(uploadKey).catch(() => undefined);
     for (const id of ids) jobs.start(id);
+    await this.deps.storage.check(accountId);
   }
 
   private async refuse(
@@ -633,6 +785,7 @@ export class MeetingService {
                 300,
               ),
               errorCode: null,
+              mimeType,
             },
             clock.now(),
           );
@@ -708,9 +861,7 @@ export class MeetingService {
         chunkRows.reduce((s, c) => s + (c.duration_seconds ?? 0), 0),
         MAX_MEETING_SECONDS,
       );
-    const words = chunkRows.some(
-      (c) => c.status === 'transcribed' && /[\p{L}\p{N}]/u.test(c.transcript_text ?? ''),
-    );
+    const words = chunkRows.some(hasWords);
     const transcriptKey = `${STORAGE_PREFIX.meetingText}${accountId}/${meetingId}.txt`;
     await store?.put(transcriptKey, transcript, 'text/plain; charset=utf-8');
     await repo.updateMeeting(
@@ -850,6 +1001,54 @@ export class MeetingService {
       notes.push(await this.ask(accountId, light, 'meeting_notes', prompt, part, 2_000));
     }
     return notes.join('\n\n');
+  }
+
+  /**
+   * RULE-180: the reading tools of one answer of the Coordinator. They run with the person's own rights, so another member's
+   * meetings do not exist here. Null: another agent.
+   */
+  async tools(context: {
+    accountId: string;
+    agentId: string;
+    lock: AnswerLock;
+    room: { left: number };
+  }): Promise<(Pick<MeetingTools, 'tools' | 'block'> & Partial<MeetingTools> & { overhead: number }) | null> {
+    const { db } = this.deps;
+    const { accountId, agentId, lock, room } = context;
+    const access = await repo.meetingAccess(db, accountId, agentId);
+    if (!access.coordinator) return null;
+    if (!access.meetings)
+      return {
+        tools: {},
+        block:
+          'The person has no recorded meetings yet. If they ask for minutes, say so and name the page Meetings, where they can record or upload one.',
+        overhead: 0,
+      };
+    const [zone, language] = await Promise.all([
+      this.deps.ownerZone(accountId),
+      this.ownerLanguage(accountId),
+    ]);
+    const made = meetingTools({
+      lock,
+      room,
+      zone,
+      find: (from, to) => repo.findMeetings(db, { accountId, from, to, zone, limit: 16 }),
+      read: async (id) => {
+        const [row, mom] = await Promise.all([this.live(accountId, id), repo.findMom(db, accountId, id)]);
+        return { mom: mom ? momToApi(mom) : null, summary: row.summary };
+      },
+      parts: async (id) => {
+        await this.live(accountId, id);
+        let start = 0;
+        return (await repo.chunks(db, accountId, id)).map((c) => {
+          const startSeconds = start;
+          start += c.duration_seconds ?? PART_SECONDS;
+          return { startSeconds, text: c.transcript_text };
+        });
+      },
+      linkOf: (id) => this.deps.linkOf(id, language),
+    });
+    return { ...made, overhead: TOOL_OVERHEAD_TOKENS };
   }
 
   /** API-091 (RULE-036): rename, or keep the audio (no deletion date). */

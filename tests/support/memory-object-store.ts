@@ -37,6 +37,10 @@ export class MemoryObjectStore implements ObjectStore {
     return this.objects.has(key);
   }
 
+  async size(key: string): Promise<number | null> {
+    return this.objects.get(key)?.byteLength ?? null;
+  }
+
   async get(key: string): Promise<Uint8Array | null> {
     return this.objects.get(key) ?? null;
   }

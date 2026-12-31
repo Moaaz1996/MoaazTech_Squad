@@ -2111,3 +2111,15 @@ the migrations 20270118000000 to 20270124000000. **No new security finding.** Tw
 - **Supabase's own check of staging:** 23 notes "row rules without a policy" are meant that way (closed tables of the platform, read only through functions). Two warnings are known: `pg_net` is
   in the schema `public`, and Supabase's check of leaked passwords is off, because our own check (CR-018) does it.
 - **To check with a real Microsoft account:** whether Teams sends `<`, `>` and `&` in a person's text as they are or as `&lt;` (R-55); it changes only how the text reads.
+
+## 21. Recording online meetings (CR-037), 2026-12-31
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-107 | High | Can somebody else see or hear a recording, or can a page record without the person? | **Closed.** The browser asks the person at each start and shows that it shares; only our own pages may ask. Row rules give a meeting to its person alone, also against the owner of the team. The addresses for playing live one hour and are made only for the own meeting. The video goes to no AI provider; only the sound does, as before |
+| SEC-108 | High | Can words spoken in a meeting give an agent orders, or leave through a search? | **Closed for sending, reduced for the rest.** The Coordinator only reads; transcripts and minutes are given to the model as untrusted text. An answer that read a meeting cannot use the web, nor the other way round. Only the own meetings outside the Trash are read, and only for answers in the web app |
+
+Also checked: the size of a video is read from the storage, not taken from the browser; a full storage never costs the sound; the export has the video without storage keys; "Delete everything",
+the Trash and the nightly step delete the video with the sound; `app.note_storage_use()` works for the account of the request only and gives the people to tell, no numbers.
+**Accepted (R-56):** a person can share the whole screen with private things on it; the rules on the page advise the tab of the meeting. The person confirms that everybody agreed (RULE-033); the
+lawyer still checks that text with the others before production. **Not proved:** a real meeting and the real file storage.

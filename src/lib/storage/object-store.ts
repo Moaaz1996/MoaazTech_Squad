@@ -21,6 +21,8 @@ export interface ObjectStore {
   get(key: string): Promise<Uint8Array | null>;
   /** True when the object exists (HEAD; no download). */
   exists(key: string): Promise<boolean>;
+  /** Bytes of the object from the same HEAD, or null when it does not exist; 0 when the store does not say. */
+  size(key: string): Promise<number | null>;
   put(key: string, body: Uint8Array | string, contentType: string): Promise<void>;
   /** Deleting a missing key is not an error. */
   delete(key: string): Promise<void>;
@@ -32,11 +34,11 @@ export interface ObjectStore {
   list(prefix: string, options?: { modifiedBefore?: Date }): Promise<string[]>;
   /**
    * Presigned GET for one key, valid `expiresInSeconds` (exports, RULE-063). `filename` sets the download name
-   * (Content-Disposition of the response).
+   * (Content-Disposition of the response), `contentType` its media type (recordings are uploaded as octet-stream).
    */
   presignGet(
     key: string,
-    options: { expiresInSeconds: number; now: Date; filename?: string },
+    options: { expiresInSeconds: number; now: Date; filename?: string; contentType?: string },
   ): Promise<string>;
 }
 
@@ -167,10 +169,14 @@ export class S3CompatibleObjectStore implements ObjectStore {
   }
 
   async exists(key: string): Promise<boolean> {
+    return (await this.size(key)) !== null;
+  }
+
+  async size(key: string): Promise<number | null> {
     const res = await this.send(key, { method: 'HEAD' });
-    if (res.status === 404) return false;
+    if (res.status === 404) return null;
     if (!res.ok) throw new Error(`STORAGE_HEAD_FAILED_${res.status}`);
-    return true;
+    return Number(res.headers.get('content-length')) || 0;
   }
 
   async put(key: string, body: Uint8Array | string, contentType: string): Promise<void> {
@@ -219,7 +225,7 @@ export class S3CompatibleObjectStore implements ObjectStore {
 
   async presignGet(
     key: string,
-    options: { expiresInSeconds: number; now: Date; filename?: string },
+    options: { expiresInSeconds: number; now: Date; filename?: string; contentType?: string },
   ): Promise<string> {
     const url = new URL(this.url(key));
     url.searchParams.set('X-Amz-Expires', String(options.expiresInSeconds));
@@ -229,6 +235,7 @@ export class S3CompatibleObjectStore implements ObjectStore {
         `attachment; filename="${options.filename.replace(/[^A-Za-z0-9._-]/g, '_')}"`,
       );
     }
+    if (options.contentType) url.searchParams.set('response-content-type', options.contentType);
     const signed = await this.client.sign(url.toString(), {
       method: 'GET',
       aws: { signQuery: true, datetime: amzDate(options.now) },

@@ -28,6 +28,8 @@ export interface RetentionDeps {
   /** Steps owned by other modules (chat retention, Trash, proposals, notifications), in order. */
   nightlySteps: RetentionStep[];
   hourlySteps: RetentionStep[];
+  /** CR-037 (RULE-179): after the deletions of the night. */
+  checkStorage: (accountId: string) => Promise<unknown>;
 }
 
 /**
@@ -44,6 +46,7 @@ export class RetentionService {
       ...this.deps.nightlySteps,
       { name: 'activity_log', run: (a) => this.purgeActivityLog(a), accountWide: true },
       { name: 'meeting_audio', run: (a) => this.purgeMeetingAudio(a) },
+      { name: 'storage_notice', run: (a) => this.deps.checkStorage(a), accountWide: true }, // RULE-179
       { name: 'housekeeping', run: (a) => this.housekeeping(a), accountWide: true },
     ];
     return this.runSteps(accountId, steps);
@@ -80,6 +83,7 @@ export class RetentionService {
     if (!store) return 0;
     const due = await repo.dueMeetingAudio(db, accountId, clock.now());
     for (const chunk of due) {
+      if (chunk.video_key) await store.delete(chunk.video_key); // RULE-176: the video goes with the sound
       await store.delete(chunk.storage_key);
       await repo.clearChunkAudio(db, accountId, chunk.id);
     }

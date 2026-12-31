@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Status | **Proposed** (CR-037, 2026-12-31); accepted when CR-037 is merged. Extends [ADR-008](ADR-008-speech-to-text.md) and [ADR-006](ADR-006-file-storage.md) |
+| Status | **Accepted** (CR-037, merged 2026-12-31). Extends [ADR-008](ADR-008-speech-to-text.md) and [ADR-006](ADR-006-file-storage.md) |
 | Date | 2026-12-31 |
 | Deciders | The owner (decision of 2026-12-31), solution-architect, security-reviewer |
 | Related | BR-011, BR-018; RULE-033..RULE-036, RULE-175..RULE-180; FR-193..FR-197; EC-357..EC-364; US-173..US-176; API-083..API-085, API-272, API-273; R-56; SEC-107, SEC-108 |

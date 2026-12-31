@@ -88,7 +88,7 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
   'reminders.json': [{ table: 'public.reminder' }],
   'meetings.json': [
     { table: 'public.meeting', omit: ['upload_key', 'transcript_key'] },
-    { table: 'public.meeting_chunk', omit: ['storage_key'] },
+    { table: 'public.meeting_chunk', omit: ['storage_key', 'video_key'] },
     { table: 'public.mom' },
   ],
   'reports.json': [{ table: 'public.daily_report' }],
@@ -281,8 +281,13 @@ export async function buildExport(
       `files/meetings/${m.id}/audio/${safeName(m.upload_key?.split('/').pop() ?? 'original')}`,
     );
   }
-  const chunks = await db.query<{ meeting_id: string; seq: number; storage_key: string }>(
-    `select meeting_id, seq, storage_key from public.meeting_chunk
+  const chunks = await db.query<{
+    meeting_id: string;
+    seq: number;
+    storage_key: string;
+    video_key: string | null;
+  }>(
+    `select meeting_id, seq, storage_key, video_key from public.meeting_chunk
      where account_id = $1 and storage_key is not null order by meeting_id, seq`,
     [accountId],
   );
@@ -290,6 +295,10 @@ export async function buildExport(
     await add(
       c.storage_key,
       `files/meetings/${c.meeting_id}/audio/${safeName(c.storage_key.split('/').pop() ?? String(c.seq))}`,
+    );
+    await add(
+      c.video_key,
+      `files/meetings/${c.meeting_id}/video/${safeName(c.video_key?.split('/').pop() ?? String(c.seq))}`,
     );
   }
 

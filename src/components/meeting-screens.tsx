@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState } from 'react';
+import { useEffect, useId, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
@@ -10,395 +10,27 @@ import { useHasCoordinator } from './account-role';
 import { api } from './api-client';
 import { dateTimeFormat } from './coordinator-types';
 import { meetingFailureKey } from './meeting-failure';
-import { recorderMimeType } from './voice-input';
+import {
+  AUDIO_ACCEPT,
+  AUDIO_TYPES,
+  clock,
+  Consent,
+  input,
+  LanguagePick,
+  LIMIT_MS,
+  MAX_UPLOAD_BYTES,
+  primary,
+  secondary,
+  type MeetingView,
+  type MomView,
+} from './meeting-parts';
+import { Recorder, type StorageView } from './meeting-recorder';
+import { RecordingAndTranscript } from './meeting-recording';
 import { nonCredentialInputProps } from './form-fields';
 import { chipClasses } from './ui/chip';
 import { PAGE_TITLE, PageHeader, SECTION_TITLE } from './ui/card';
 import { EmptyState } from './ui/empty-state';
 import { useToast, useUndo } from './ui/toast';
-
-/** Shapes from openapi.yaml (Meeting, Mom). */
-export interface MomView {
-  status: 'draft' | 'saved';
-  title: string;
-  dateTime?: string;
-  participants: string[];
-  topics: string[];
-  decisions: string[];
-  actionItems: { text: string; owner: string | null; dueDate: string | null }[];
-  openIssues: string[];
-  language: 'ar' | 'en';
-  savedAt: string | null;
-}
-
-export interface MeetingView {
-  id: string;
-  title: string;
-  source: 'recorded' | 'uploaded';
-  status: 'recording' | 'uploading' | 'transcribing' | 'summarising' | 'ready' | 'failed';
-  startedAt?: string;
-  endedAt: string | null;
-  durationSeconds: number | null;
-  languageHint: 'ar' | 'en' | 'mixed' | 'auto';
-  consentConfirmedAt: string;
-  keepAudio: boolean;
-  audioDeleteAfter: string | null;
-  /** Why processing failed (only when `status` is failed; TD-055). */
-  failureCode?: string | null;
-  chunks?: { seq: number; status: string }[];
-  transcript?: string | null;
-  summary?: string | null;
-  mom?: MomView | null;
-}
-
-/** ADR-008: 5-minute chunks. RULE-034: 3 hours, warning 10 minutes before. RULE-071: 300 MB per file. */
-export const CHUNK_MS = 5 * 60 * 1000;
-export const LIMIT_MS = 3 * 60 * 60 * 1000;
-export const WARNING_MS = LIMIT_MS - 10 * 60 * 1000;
-export const MAX_UPLOAD_BYTES = 300 * 1024 * 1024;
-const AUDIO_ACCEPT = '.mp3,.m4a,.wav,.ogg,.webm,audio/mpeg,audio/mp4,audio/wav,audio/ogg,audio/webm';
-const AUDIO_TYPES: Record<string, string> = {
-  mp3: 'audio/mpeg',
-  m4a: 'audio/mp4',
-  mp4: 'audio/mp4',
-  wav: 'audio/wav',
-  ogg: 'audio/ogg',
-  webm: 'audio/webm',
-};
-
-const input =
-  'mt-1 block w-full rounded-control border-[1.5px] border-line bg-bg text-ink placeholder:text-mute transition-[border-color] duration-200 hover:border-accent/60 focus:border-accent px-3 py-2';
-const primary =
-  'rounded-control press bg-brand-gradient-strong px-4 py-2 font-semibold text-on-brand shadow-card hover:shadow-pop disabled:cursor-not-allowed disabled:opacity-60';
-const secondary =
-  'rounded-control border border-line bg-surface px-3 py-1.5 text-sm font-medium hover:bg-surface-2 disabled:opacity-60';
-
-function clock(ms: number): string {
-  const s = Math.floor(ms / 1000);
-  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
-}
-
-function Consent({ checked, onChange }: { checked: boolean; onChange: (v: boolean) => void }) {
-  const t = useTranslations('meetings');
-  const id = useId();
-  return (
-    <div className="mt-3 flex items-start gap-2 rounded-control bg-warn-bg p-3 text-sm">
-      <input
-        {...nonCredentialInputProps}
-        id={id}
-        type="checkbox"
-        checked={checked}
-        onChange={(e) => onChange(e.target.checked)}
-        className="mt-1"
-        data-testid="consent"
-      />
-      <label htmlFor={id}>
-        <span className="font-medium">{t('consent')}</span>
-        <span className="block text-mute">{t('consentHint')}</span>
-      </label>
-    </div>
-  );
-}
-
-function LanguagePick({ value, onChange }: { value: string; onChange: (v: string) => void }) {
-  const t = useTranslations('meetings');
-  const id = useId();
-  return (
-    <div>
-      <label htmlFor={id} className="block text-sm font-medium">
-        {t('language')}
-      </label>
-      <select
-        {...nonCredentialInputProps}
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        className={input}
-      >
-        {(['auto', 'ar', 'en', 'mixed'] as const).map((l) => (
-          <option key={l} value={l}>
-            {t(`language_${l}`)}
-          </option>
-        ))}
-      </select>
-    </div>
-  );
-}
-
-/**
- * US-035 recorder: Record stays disabled until consent is ticked (RULE-033, EC-039); audio is cut into
- * 5-minute chunks uploaded at once (an interruption keeps every uploaded chunk, EC-040); pause/resume; a warning
- * at 2:50:00 and an automatic stop at 3:00:00 (RULE-034).
- */
-function Recorder() {
-  const t = useTranslations('meetings');
-  const tv = useTranslations('voice');
-  const locale = useLocale() as Locale;
-  const router = useRouter();
-  const ids = useId();
-  const [consent, setConsent] = useState(false);
-  const [title, setTitle] = useState('');
-  const [language, setLanguage] = useState('auto');
-  const [state, setState] = useState<'idle' | 'recording' | 'paused' | 'finishing'>('idle');
-  const [elapsed, setElapsed] = useState(0);
-  const [error, setError] = useState<string | null>(null);
-  const run = useRef<{
-    meetingId: string;
-    stream: MediaStream;
-    recorder: MediaRecorder | null;
-    seq: number;
-    segmentMs: number;
-    totalMs: number;
-    paused: boolean;
-    stopping: 'stopped' | 'limit_reached' | null;
-    uploads: Promise<void>[];
-    timer: ReturnType<typeof setInterval> | null;
-    mimeType: string;
-  } | null>(null);
-
-  useEffect(() => {
-    const warn = (e: BeforeUnloadEvent) => {
-      if (run.current) e.preventDefault();
-    };
-    window.addEventListener('beforeunload', warn);
-    return () => window.removeEventListener('beforeunload', warn);
-  }, []);
-
-  async function uploadChunk(meetingId: string, seq: number, blob: Blob, ms: number) {
-    {
-      const slot = await api<{ uploadUrl: string; headers?: Record<string, string> }>(
-        locale,
-        `/meetings/${meetingId}/chunks/upload-url`,
-        {
-          method: 'POST',
-          body: {
-            seq,
-            sizeBytes: blob.size,
-            durationSeconds: Math.min(Math.max(Math.ceil(ms / 1000), 1), 300),
-          },
-        },
-      );
-      if (!slot.ok) throw new Error(slot.problem.code);
-      const put = await fetch(slot.data.uploadUrl, { method: 'PUT', headers: slot.data.headers, body: blob });
-      if (!put.ok) throw new Error('UPLOAD_FAILED');
-      const done = await api(locale, `/meetings/${meetingId}/chunks/${seq}/complete`, { method: 'POST' });
-      if (!done.ok) throw new Error(done.problem.code);
-    }
-  }
-
-  /** One MediaRecorder per chunk, so each chunk is a complete, playable file. */
-  function startSegment() {
-    const r = run.current;
-    if (!r) return;
-    const recorder = new MediaRecorder(r.stream, { mimeType: r.mimeType, audioBitsPerSecond: 32_000 });
-    const parts: Blob[] = [];
-    const seq = r.seq;
-    recorder.ondataavailable = (e) => {
-      if (e.data.size > 0) parts.push(e.data);
-    };
-    recorder.onstop = () => {
-      const current = run.current;
-      if (!current) return;
-      const blob = new Blob(parts, { type: r.mimeType.split(';')[0] });
-      if (blob.size > 0) {
-        current.uploads.push(
-          uploadChunk(current.meetingId, seq, blob, current.segmentMs).catch(() =>
-            setError(t('chunkFailed')),
-          ),
-        );
-      }
-      current.segmentMs = 0;
-      current.seq += 1;
-      if (!current.stopping && current.seq <= 35) startSegment();
-      else void finish();
-    };
-    r.recorder = recorder;
-    recorder.start();
-  }
-
-  async function finish() {
-    const r = run.current;
-    if (!r) return;
-    setState('finishing');
-    if (r.timer) clearInterval(r.timer);
-    r.stream.getTracks().forEach((track) => track.stop());
-    await Promise.all(r.uploads);
-    const res = await api<MeetingView>(locale, `/meetings/${r.meetingId}/finish`, {
-      method: 'POST',
-      body: { reason: r.stopping ?? 'stopped' },
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
-    });
-    run.current = null;
-    if (res.ok) router.push(`/meetings/${r.meetingId}`);
-    else {
-      setError(res.problem.detail ?? res.problem.title);
-      setState('idle');
-    }
-  }
-
-  async function start() {
-    setError(null);
-    const mimeType = recorderMimeType();
-    if (!navigator.mediaDevices?.getUserMedia || !mimeType) {
-      setError(tv('error_unsupported'));
-      return;
-    }
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    } catch {
-      setError(tv('error_denied'));
-      return;
-    }
-    const res = await api<{ meeting: MeetingView }>(locale, '/meetings', {
-      method: 'POST',
-      body: {
-        source: 'recorded',
-        consentConfirmed: consent,
-        languageHint: language,
-        ...(title.trim() ? { title: title.trim() } : {}),
-      },
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
-    });
-    if (!res.ok) {
-      stream.getTracks().forEach((track) => track.stop());
-      setError(res.problem.detail ?? res.problem.title);
-      return;
-    }
-    run.current = {
-      meetingId: res.data.meeting.id,
-      stream,
-      recorder: null,
-      seq: 0,
-      segmentMs: 0,
-      totalMs: 0,
-      paused: false,
-      stopping: null,
-      uploads: [],
-      timer: null,
-      mimeType,
-    };
-    setElapsed(0);
-    setState('recording');
-    startSegment();
-    let last = Date.now();
-    run.current.timer = setInterval(() => {
-      const r = run.current;
-      const now = Date.now();
-      const step = now - last;
-      last = now;
-      if (!r || r.paused || r.stopping) return;
-      r.totalMs += step;
-      r.segmentMs += step;
-      setElapsed(r.totalMs);
-      if (r.totalMs >= LIMIT_MS) stop('limit_reached');
-      else if (r.segmentMs >= CHUNK_MS && r.recorder?.state === 'recording') r.recorder.stop();
-    }, 250);
-  }
-
-  function stop(reason: 'stopped' | 'limit_reached' = 'stopped') {
-    const r = run.current;
-    if (!r || r.stopping) return;
-    r.stopping = reason;
-    if (r.recorder && r.recorder.state !== 'inactive') r.recorder.stop();
-    else void finish();
-  }
-
-  function togglePause() {
-    const r = run.current;
-    if (!r?.recorder) return;
-    if (r.paused) {
-      r.recorder.resume();
-      r.paused = false;
-      setState('recording');
-    } else {
-      r.recorder.pause();
-      r.paused = true;
-      setState('paused');
-    }
-  }
-
-  const active = state !== 'idle';
-  return (
-    <section
-      aria-labelledby={`${ids}-rec`}
-      className="rounded-card border border-line bg-surface shadow-card p-4"
-    >
-      <h2 id={`${ids}-rec`} className={SECTION_TITLE}>
-        {t('recordTitle')}
-      </h2>
-      <div className="mt-2 grid gap-3 sm:grid-cols-2">
-        <div>
-          <label htmlFor={`${ids}-title`} className="block text-sm font-medium">
-            {t('meetingTitle')}
-          </label>
-          <input
-            {...nonCredentialInputProps}
-            id={`${ids}-title`}
-            value={title}
-            dir="auto"
-            maxLength={200}
-            disabled={active}
-            onChange={(e) => setTitle(e.target.value)}
-            className={input}
-          />
-        </div>
-        <LanguagePick value={language} onChange={setLanguage} />
-      </div>
-      <Consent checked={consent} onChange={setConsent} />
-      <div className="mt-3 flex flex-wrap items-center gap-2">
-        {!active ? (
-          <button
-            type="button"
-            className={primary}
-            disabled={!consent}
-            onClick={() => void start()}
-            data-testid="record"
-          >
-            {t('record')}
-          </button>
-        ) : (
-          <>
-            <button
-              type="button"
-              className={secondary}
-              onClick={togglePause}
-              disabled={state === 'finishing'}
-              data-testid="pause"
-            >
-              {state === 'paused' ? t('resume') : t('pause')}
-            </button>
-            <button
-              type="button"
-              className={primary}
-              onClick={() => stop()}
-              disabled={state === 'finishing'}
-              data-testid="stop-recording"
-            >
-              {state === 'finishing' ? t('finishing') : t('stop')}
-            </button>
-          </>
-        )}
-        {active ? (
-          <span className="font-mono" aria-live="off" data-testid="recording-time">
-            <bdi dir="ltr">{clock(elapsed)}</bdi> / <bdi dir="ltr">3:00:00</bdi>
-          </span>
-        ) : null}
-      </div>
-      {!consent && !active ? <p className="mt-2 text-sm text-mute">{t('consentRequired')}</p> : null}
-      {elapsed >= WARNING_MS && active ? (
-        <p role="alert" className="mt-2 text-sm font-semibold text-warn">
-          {t('limitWarning')}
-        </p>
-      ) : null}
-      {error ? (
-        <p role="alert" className="mt-2 text-sm text-err">
-          {error}
-        </p>
-      ) : null}
-    </section>
-  );
-}
 
 /** Duration from the file's own metadata, read by the browser before upload (API-083). */
 function audioDuration(file: File): Promise<number | null> {
@@ -527,9 +159,11 @@ function Uploader() {
 /** US-035..US-038: recorder, upload and the list of meetings. */
 export function MeetingsScreen({
   initial,
+  storage,
   timeZone,
 }: {
   initial: { items: MeetingView[] };
+  storage: StorageView;
   timeZone: string;
 }) {
   const t = useTranslations('meetings');
@@ -539,7 +173,7 @@ export function MeetingsScreen({
     <>
       <PageHeader title={t('title')} subtitle={t('intro')} />
       <div className="mt-4 grid gap-4 lg:grid-cols-2">
-        <Recorder />
+        <Recorder storage={storage} />
         <Uploader />
       </div>
       <h2 className="mt-8 text-xl font-semibold">{t('listTitle')}</h2>
@@ -612,6 +246,14 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
     if (res.ok) setMeeting(res.data);
   }
 
+  /** API-273 (RULE-180): only after the preparation failed; minutes are never made a second time. */
+  async function retryMom() {
+    setError(null);
+    const res = await api<MeetingView>(locale, `/meetings/${meeting.id}/mom/retry`, { method: 'POST' });
+    if (res.ok) setMeeting(res.data);
+    else setError(res.problem.detail ?? res.problem.title);
+  }
+
   async function saveMom() {
     if (!mom) return;
     setError(null);
@@ -682,24 +324,6 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
       <p className="mt-1 text-xs text-mute">
         {t('consentStored')} <bdi>{format.format(new Date(meeting.consentConfirmedAt))}</bdi>
       </p>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input
-          {...nonCredentialInputProps}
-          type="checkbox"
-          checked={meeting.keepAudio}
-          onChange={(e) => void keepAudio(e.target.checked)}
-        />
-        {t('keepAudio')}
-      </label>
-      <p className="text-xs text-mute">
-        {meeting.audioDeleteAfter ? (
-          <>
-            {t('audioDeletedOn')} <bdi>{format.format(new Date(meeting.audioDeleteAfter))}</bdi>
-          </>
-        ) : (
-          t('audioRule')
-        )}
-      </p>
       {busy ? (
         <p role="status" className="mt-4 rounded-control bg-surface-2 p-3 text-sm">
           {t('processing')}
@@ -715,6 +339,16 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
               }),
             })}
           </p>
+          {meeting.canRetryMom ? (
+            <button
+              type="button"
+              className={`${secondary} mt-2 text-ink`}
+              onClick={() => void retryMom()}
+              data-testid="retry-mom"
+            >
+              {t('tryAgain')}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
@@ -829,23 +463,7 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
         </p>
       ) : null}
 
-      {meeting.transcript ? (
-        <section className="mt-6" aria-labelledby={`${ids}-transcript`}>
-          <h2 id={`${ids}-transcript`} className="text-xl font-semibold">
-            {t('transcript')}
-          </h2>
-          <div
-            className="mt-2 space-y-2 rounded-card border border-line bg-surface shadow-card p-4"
-            data-testid="transcript"
-          >
-            {meeting.transcript.split('\n\n').map((p, i) => (
-              <p key={i} dir="auto" className="whitespace-pre-wrap break-words">
-                {p}
-              </p>
-            ))}
-          </div>
-        </section>
-      ) : null}
+      {!busy ? <RecordingAndTranscript meeting={meeting} timeZone={timeZone} onKeep={keepAudio} /> : null}
 
       <button type="button" className={`${secondary} mt-6`} onClick={() => void remove()}>
         {t('delete')}

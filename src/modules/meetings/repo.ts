@@ -46,9 +46,13 @@ export interface ChunkRow {
   size_bytes: number | null;
   mime_type: string | null;
   error_code: string | null;
+  /** CR-037: the video of the same 5 minutes. `size_bytes` counts sound and video together. */
+  video_key: string | null;
+  updated_at: Date;
 }
 
-const CHUNK_COLUMNS = `id, seq, storage_key, duration_seconds, status, transcript_text, size_bytes, mime_type, error_code`;
+const CHUNK_COLUMNS = `id, seq, storage_key, duration_seconds, status, transcript_text, size_bytes, mime_type, error_code,
+  video_key, updated_at`;
 
 export interface MomRow {
   status: 'draft' | 'saved';
@@ -114,6 +118,35 @@ export async function listMeetings(
   );
 }
 
+/** RULE-180: the person's meetings of some days (their local dates), newest first; the Trash is never in it. */
+export async function findMeetings(
+  db: Db,
+  q: { accountId: string; from: string | null; to: string | null; zone: string; limit: number },
+): Promise<MeetingRow[]> {
+  return db.query<MeetingRow>(
+    `select ${MEETING_COLUMNS} from public.meeting
+     where account_id = $1 and trashed_at is null
+       and ($2::date is null or (coalesce(started_at, created_at) at time zone $4::text)::date >= $2::date)
+       and ($3::date is null or (coalesce(started_at, created_at) at time zone $4::text)::date <= $3::date)
+     order by coalesce(started_at, created_at) desc, id desc limit $5`,
+    [q.accountId, q.from, q.to, q.zone, q.limit],
+  );
+}
+
+/** RULE-180: only the Coordinator reads meetings, and only when there is one. */
+export async function meetingAccess(
+  db: Db,
+  accountId: string,
+  agentId: string,
+): Promise<{ coordinator: boolean; meetings: boolean }> {
+  const [row] = await db.query<{ coordinator: boolean; meetings: boolean }>(
+    `select exists (select 1 from public.agent where account_id = $1 and id = $2 and is_coordinator) as coordinator,
+            exists (select 1 from public.meeting where account_id = $1 and trashed_at is null) as meetings`,
+    [accountId, agentId],
+  );
+  return row ?? { coordinator: false, meetings: false };
+}
+
 export async function updateMeeting(
   db: Db,
   accountId: string,
@@ -148,6 +181,7 @@ export async function updateMeeting(
        ended_at = coalesce($12, ended_at),
        last_chunk_at = coalesce($13, last_chunk_at),
        upload_key = case when $14::boolean then $15 else upload_key end,
+       upload_size_bytes = case when $14::boolean and $15::text is null then null else upload_size_bytes end,
        finish_reason = coalesce($16, finish_reason),
        failure_code = case when $17::boolean then $18 else failure_code end,
        trashed_at = case when $19::boolean then $20::timestamptz else trashed_at end,
@@ -254,12 +288,26 @@ export async function upsertChunk(
      values ($1, $2, $3, $4, $5, $6, $7, 'uploaded', $8, $8)
      on conflict (meeting_id, seq) do update set storage_key = excluded.storage_key,
        duration_seconds = coalesce(excluded.duration_seconds, meeting_chunk.duration_seconds),
-       size_bytes = excluded.size_bytes, mime_type = coalesce(excluded.mime_type, meeting_chunk.mime_type),
+       size_bytes = nullif(coalesce(excluded.size_bytes, 0) + coalesce(meeting_chunk.video_bytes, 0), 0), mime_type = coalesce(excluded.mime_type, meeting_chunk.mime_type),
        status = 'uploaded', transcript_text = null, error_code = null, updated_at = excluded.updated_at
      returning ${CHUNK_COLUMNS}`,
     [c.accountId, c.meetingId, c.seq, c.storageKey, c.durationSeconds, c.sizeBytes, c.mimeType, c.now],
   );
   return row as ChunkRow;
+}
+
+/** CR-037: the video of a part whose sound is stored. False: there is no such part, or its recording was deleted. */
+export async function setChunkVideo(
+  db: Db,
+  v: { accountId: string; meetingId: string; seq: number; key: string; bytes: number; now: Date },
+): Promise<boolean> {
+  const rows = await db.query(
+    `update public.meeting_chunk set video_key = $4, video_bytes = $5::integer,
+       size_bytes = coalesce(size_bytes, 0) - coalesce(video_bytes, 0) + $5::integer, updated_at = $6
+     where account_id = $1 and meeting_id = $2 and seq = $3 and storage_key is not null returning id`,
+    [v.accountId, v.meetingId, v.seq, v.key, v.bytes, v.now],
+  );
+  return rows.length > 0;
 }
 
 export async function updateChunk(
@@ -271,6 +319,7 @@ export async function updateChunk(
     transcript?: string | null;
     durationSeconds?: number | null;
     errorCode?: string | null;
+    mimeType?: string;
   },
   now: Date,
 ): Promise<void> {
@@ -278,7 +327,7 @@ export async function updateChunk(
     `update public.meeting_chunk set status = $3,
        transcript_text = case when $4::boolean then $5 else transcript_text end,
        duration_seconds = coalesce($6, duration_seconds),
-       error_code = $7, updated_at = $8
+       error_code = $7, updated_at = $8, mime_type = coalesce($9, mime_type)
      where account_id = $1 and id = $2`,
     [
       accountId,
@@ -289,6 +338,7 @@ export async function updateChunk(
       set.durationSeconds ?? null,
       set.errorCode ?? null,
       now,
+      set.mimeType ?? null,
     ],
   );
 }
@@ -337,7 +387,7 @@ export async function idleRecordings(db: Db, accountId: string, before: Date): P
 /** RULE-064: meetings 30 days in the Trash, with their storage keys for deletion. */
 export async function purgeExpired(db: Db, accountId: string, now: Date): Promise<{ keys: string[] }> {
   const rows = await db.query<{ key: string | null }>(
-    `select c.storage_key as key from public.meeting_chunk c join public.meeting m
+    `select unnest(array[c.storage_key, c.video_key]) as key from public.meeting_chunk c join public.meeting m
        on m.id = c.meeting_id and m.account_id = c.account_id
      where m.account_id = $1 and m.trashed_at is not null and m.purge_at <= $2
      union all

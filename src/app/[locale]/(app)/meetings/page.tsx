@@ -10,9 +10,10 @@ export default async function MeetingsPage({ params }: { params: Promise<{ local
   const user = await currentUser();
   if (!user) return null;
   const c = container();
-  const [page, settings] = await Promise.all([
+  const [page, settings, storage] = await Promise.all([
     c.meetings.list(user.accountId, { limit: 50 }),
     c.settings.get(user.accountId),
+    c.storage.use(), // RULE-179: how much video still fits
   ]);
-  return <MeetingsScreen initial={page} timeZone={settings.timeZone} />;
+  return <MeetingsScreen initial={page} storage={storage} timeZone={settings.timeZone} />;
 }

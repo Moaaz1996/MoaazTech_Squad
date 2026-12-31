@@ -55,7 +55,7 @@ import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/lim
 import type { ObjectStore } from '@/lib/storage/object-store';
 import { systemClock, type Clock } from '@/lib/time/clock';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
-import { AccountService, DeletionService, sendDeletionMail } from '@/modules/accounts';
+import { AccountService, DeletionService, sendDeletionMail, StorageService } from '@/modules/accounts';
 import { AgentService } from '@/modules/agents';
 import { AppService } from '@/modules/apps';
 import {
@@ -201,6 +201,8 @@ export interface Container {
   /** CR-035 (ADR-049): the person's own calendars at Microsoft and Google, and the cards they confirm. */
   apps: AppService;
   meetings: MeetingService;
+  /** CR-037: the storage of the plan and how much of it is used. */
+  storage: StorageService;
   speech: SpeechService;
   reports: ReportService;
   scheduler: SchedulerService;
@@ -950,6 +952,7 @@ export function buildContainer(parts: ContainerParts): Container {
     web,
     memory: { recall: (...args) => memory.recall(...args), block: memoryBlock },
     apps,
+    meetings: { tools: (context) => meetings.tools(context) },
   });
   const engine = new TurnEngine({
     db,
@@ -975,6 +978,27 @@ export function buildContainer(parts: ContainerParts): Container {
   const storageMaxFileBytes = storageMaxFileBytesFor(env);
   const staffKnowledge = new KnowledgeAccessService({ db: staffDb, store, clock });
   const catalogueTraining = new CatalogueTrainingService({ db: staffDb, store, storageMaxFileBytes, clock });
+  /** CR-037 (RULE-179): each person reads the notice in the own language and by the own channels. */
+  const storage = new StorageService({
+    db,
+    tell: async (accountId, userId, level, use) => {
+      const { language } = await auth.preferences(userId);
+      const gb = (bytes: number) =>
+        new Intl.NumberFormat(language, { maximumFractionDigits: 1, numberingSystem: 'latn' }).format(
+          bytes / 1024 ** 3,
+        );
+      await withAccountContext({ accountId, userId, actor: 'member' }, () =>
+        notifications.notify({
+          accountId,
+          type: 'system_alert',
+          template: level === 100 ? 'storageFull' : 'storageAlmostFull',
+          params: { used: gb(use.usedBytes), limit: gb(use.limitBytes ?? 0) },
+          link: '/settings/plan',
+          dedupeKey: `storage-${level}:${crypto.randomUUID()}`,
+        }),
+      );
+    },
+  });
   const documents: DocumentService = new DocumentService({
     db,
     clock,
@@ -986,6 +1010,7 @@ export function buildContainer(parts: ContainerParts): Container {
     // CR-009 (FR-049): a ready knowledge file is added to knowledge by itself.
     onKnowledgeReady: (accountId: string, documentId: string): Promise<unknown> =>
       kb.fromDocument(accountId, { documentId }),
+    onStored: (accountId) => storage.check(accountId),
   });
   const kb: KbService = new KbService({
     db,
@@ -1051,7 +1076,7 @@ export function buildContainer(parts: ContainerParts): Container {
     );
     return row?.time_zone ?? 'Asia/Riyadh';
   };
-  const meetings = new MeetingService({
+  const meetings: MeetingService = new MeetingService({
     db,
     clock,
     store,
@@ -1090,6 +1115,9 @@ export function buildContainer(parts: ContainerParts): Container {
       return ids;
     },
     ownerZone,
+    storage,
+    linkOf: (id, language) =>
+      `${(env.NEXT_PUBLIC_APP_URL ?? 'http://localhost:3000').replace(/\/+$/, '')}/${language}/meetings/${id}`,
   });
   const trash = new TrashService({
     db,
@@ -1126,6 +1154,7 @@ export function buildContainer(parts: ContainerParts): Container {
     },
   });
   const retention = new RetentionService({
+    checkStorage: (accountId) => storage.check(accountId),
     db,
     system: systemDb,
     clock,
@@ -1399,6 +1428,7 @@ export function buildContainer(parts: ContainerParts): Container {
     activityLog: new ActivityLogService({ db }),
     coordinator,
     meetings,
+    storage,
     speech,
     reports,
     scheduler,

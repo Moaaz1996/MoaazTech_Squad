@@ -52,6 +52,7 @@
 | 0.46 | 2026-12-30 | developer (CR-035) | `public.app_connection`, `public.app_action` (§2.12.1); `plan.app_files_calendars`, `plan.app_mail`, `setting.apps_open`, `account.app_links_enabled`, `oauth_pkce_state.app_request`; three activity events; `app.linked_secrets()`. Migration `20270122000000_wave_c_app_links.sql` (RULE-149, RULE-153, RULE-154, ADR-049) |
 | 0.47 | 2026-12-30 | developer (CR-035) | `public.document_source`, `ops.storage_deletion`, trigger `app_connection_google_files` (§2.12.1). Migration `20270123000000_wave_c_app_files.sql` |
 | 0.48 | 2026-12-30 | developer (CR-035) | `public.app_recipient`, `app_connection.mail_paused_since`, kinds `mail` / `reply` of `app_action`, kind `mail` of `message_citation`, event `app_mail_sent` (§2.12.1). Migration `20270124000000_wave_c_app_mail.sql` |
+| 0.49 | 2026-12-31 | developer (CR-037) | `meeting_chunk.video_key`, `meeting_chunk.video_bytes`, `account.storage_notice`, function `app.note_storage_use()`, kind `meeting` of `message_citation`; `meeting_chunk.size_bytes` is all stored bytes of a part. Transcripts and minutes stay until the user deletes them (owner, 2026-12-31). Migration `20270125000000_wave_c_online_meetings.sql` |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -505,9 +506,11 @@ erDiagram
     int duration_seconds "max 300"
     text status
     text transcript_text
-    bigint size_bytes "CR-005"
+    bigint size_bytes "CR-005; CR-037: sound and video"
     text mime_type "CR-005, read from the bytes"
     text error_code "CR-005"
+    text video_key "CR-037"
+    int video_bytes "CR-037, max 48 MB"
   }
   mom {
     uuid meeting_id PK
@@ -1544,8 +1547,8 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | Knowledge files (CR-009) | Until deleted by the owner; after 30 days in the Trash the row, text and object are deleted; the KB items taken from it stay (`source_document_id` set null) | Nightly purge job | RULE-064, EC-073 |
 | Chat attachments (CR-009) | As long as their conversation; trashed and restored with it; deleted (row, text, object) when the conversation is purged (Trash, retention or "Delete everything") | Nightly purge / retention job | RULE-075, EC-066 |
 | In-chat questions (CR-009) | As proposals: pending ≤ 7 days, decided kept 90 days | Hourly/nightly jobs | RULE-078, RULE-024, RULE-072 |
-| Meeting audio | 30 days after transcription unless "keep audio" | Daily purge job | RULE-036 |
-| Transcripts, summaries, MoM | Like daily memory (365 days default) | Retention job | RULE-036, RULE-018 |
+| Recording of a meeting: sound and video (CR-037) | 30 days after transcription unless "Keep the recording" | Daily purge job | RULE-036 |
+| Transcripts, summaries, MoM | Until the user deletes them (owner, 2026-12-31) | User (Trash 30 days) | RULE-036, RULE-180 |
 | Daily reports | Like daily memory | Retention job | RULE-018 |
 | Notifications + deliveries | 90 days | Nightly job | RULE-072 (CR-003) |
 | Activity log | 365 days | Nightly job | FR-067, RULE-072 (CR-003) |
