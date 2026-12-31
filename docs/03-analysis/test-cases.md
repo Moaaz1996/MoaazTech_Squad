@@ -57,7 +57,7 @@ CR-033 (2026-12-30, owner decision): TC-559, TC-560 added for the price page (RU
 CR-034 (2026-12-30, owner decision): TC-563, TC-564 added for the themes (RULE-170), TC-565 for movement (RULE-171), TC-566, TC-567 for the menu, the tabs and the phone (RULE-172), TC-568 for Home.
 CR-035 (2026-12-30): TC-569, TC-570, TC-571 added for the design of the app links (ADR-049).
 CR-036 (2026-12-30, owner decision): TC-572..TC-575 added for Microsoft Teams (RULE-173). TC-134..TC-139 for WhatsApp stay deferred (RULE-174).
-CR-037 (2026-12-31, owner decision): TC-576..TC-579 added for online meetings with sound and video (RULE-175..RULE-177).
+CR-037 (2026-12-31, owner decision): TC-576..TC-580 added for online meetings with sound and video, and the recording beside the transcript (RULE-175..RULE-178).
 
 CR-030 (2026-12-26, owner decision, Release: Wave C): TC-550 added for the form of a plan (RULE-163, EC-327).
 
@@ -695,6 +695,7 @@ member. The owner decided Q-13..Q-20 on 2026-12-16 (CR-019 §7.2); values marked
 | TC-577 | Rules and browsers on the page (CR-037) | US-173, RULE-177, EC-359 | F | High | — | Browser with and without recording of a tab; Arabic and English | 1. Open Meetings in each | Rules shown before the start; closed with the reason where it cannot work; "In this room" works | E2E | Not run | |
 | TC-578 | Optional video (CR-037) | US-174, RULE-176, EC-360 | F | High | Online meeting | Video off and on; storage full; part of 48 MB and 1 byte more | 1. Record each 2. Watch and download 3. Another member and another customer ask for the video | 1: no video, video, sound only with a notice; the part above 48 MB refused; 2: works; 3: not found | Integration, E2E | Not run | |
 | TC-579 | Video is deleted and exported (CR-037) | US-174, RULE-036, RULE-064, RULE-176 | S | High | Meetings with video, one kept | Day 29 and 30 | 1. Retention 2. Trash and purge 3. Export 4. Delete the category and the account | 1: deleted on day 30, not the kept one; storage number goes down; 2, 4: no file left; 3: video parts in the export | Integration | Not run | |
+| TC-580 | Recording beside the transcript (CR-037) | US-175, RULE-178, EC-362 | F | High | Meetings: room, online with video, uploaded; one older than 30 days; one with a missing part | — | 1. Play 2. Press a time of the transcript 3. Download both 4. Open the old one 5. The one with a missing part 6. Another member and another customer ask for the recording | 1, 2: plays, from that time; 3: files; 4: transcript and the note; 5: says which part, goes on; 6: not found | Integration, E2E | Not run | |
 
 ## 15. Non-functional checks (planned; executed in phases 07/08)
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |

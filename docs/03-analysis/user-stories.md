@@ -30,7 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
-| E-21 | Online meetings (CR-037) | US-173, US-174 |
+| E-21 | Online meetings (CR-037) | US-173..US-175 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4628,4 +4628,25 @@ Scenario: Storage is full
 Scenario: Deleted with the sound
   Given "keep" is not ticked
   Then the video is deleted 30 days after the transcript
+```
+
+### US-175 — Hear the recording beside its transcript (CR-037, owner decision 2026-12-31)
+**As a** customer **I want** the recording next to the transcript **so that** I can check what was really said.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-195, RULE-036, RULE-178, EC-362 |
+
+```gherkin
+Scenario: Play from the text
+  Given a meeting with a transcript
+  When I press the time of a part of the transcript
+  Then the recording plays from that time
+
+Scenario: Take both along
+  Then I can download the recording and the transcript
+
+Scenario: After 30 days
+  Given the recording was deleted
+  Then I still see the transcript and when the recording was deleted
 ```

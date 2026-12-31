@@ -368,6 +368,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-035 | FR-192 (CR-036) | RULE-173, RULE-042, RULE-043, RULE-044, RULE-045, RULE-105, EC-352..EC-355 | — | US-171, US-172 | API-269, API-270, API-271 | ADR-050 | — | TC-572..TC-575 | Not run | ENH-036 | CR-036 |
 | BR-011 | FR-193 (CR-037) | RULE-033, RULE-034, RULE-175, RULE-177, EC-357..EC-359, EC-361 | UC-015 | US-173 | API-083, API-084, API-085 | ADR-051 | — | TC-576, TC-577 | Not run | | CR-037 |
 | BR-011, BR-018 | FR-194 (CR-037) | RULE-036, RULE-176, EC-360 | UC-015 | US-174 | API-084, API-085, API-272 | ADR-051 | — | TC-578, TC-579 | Not run | | CR-037 |
+| BR-011 | FR-195 (CR-037) | RULE-036, RULE-178, EC-362 | UC-015 | US-175 | API-272 | ADR-051 | — | TC-580 | Not run | | CR-037 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
@@ -740,6 +741,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-175 | Record an online meeting (CR-037) | FR-193 | TC-576 | Not run |
 | RULE-176 | Video is a choice (CR-037) | FR-194 | TC-578, TC-579 | Not run |
 | RULE-177 | Rules and browsers on the page (CR-037) | FR-193 | TC-577 | Not run |
+| RULE-178 | Recording beside its transcript (CR-037) | FR-195 | TC-580 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -932,6 +934,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-359 | Browser cannot do it (CR-037) | FR-193 | TC-577 | Not run |
 | EC-360 | Storage full or video part lost (CR-037) | FR-194 | TC-578 | Not run |
 | EC-361 | Microphone refused (CR-037) | FR-193 | TC-576 | Not run |
+| EC-362 | Recording deleted or a part missing (CR-037) | FR-195 | TC-580 | Not run |
 
 ## 3. Phase 03 coverage check
 

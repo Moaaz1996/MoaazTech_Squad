@@ -36,7 +36,7 @@
 | 0.29 | 2026-12-30 | business-analyst (CR-034) | Owner (2026-12-29 in chat) | Modern design: **FR-187**..**FR-191** added; NFR-022 noted |
 | 0.30 | 2026-12-30 | business-analyst (CR-035) | Owner (2026-12-29 in chat) | App links: built before online payment; design in ADR-049 |
 | 0.31 | 2026-12-30 | business-analyst (CR-036) | Owner (2026-12-29 in chat) | **FR-192** Microsoft Teams added (builds FR-046, FR-089); WhatsApp waits: FR-044 and FR-090 noted |
-| 0.32 | 2026-12-31 | business-analyst (CR-037) | Owner (2026-12-31 in chat) | **FR-193**, **FR-194** online meetings with sound and optional video |
+| 0.32 | 2026-12-31 | business-analyst (CR-037) | Owner (2026-12-31 in chat) | **FR-193..FR-195** online meetings with sound and optional video; recording beside the transcript |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -299,6 +299,7 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-192 | (CR-036, owner decision of 2026-12-29) The system shall let a person use their agents, quick commands, reminders and reports in a private chat in **Microsoft Teams**, after the company's administrator installed the app and the person linked it with a one-time code | BR-035 | Must | RULE-173, RULE-042, RULE-043, RULE-044, RULE-045, RULE-105, EC-352..EC-355 | After Wave C |
 | FR-193 | (CR-037, owner decision of 2026-12-31) The system shall record an **online meeting** of any service from the shared tab, window or screen together with the microphone, after consent, and show the rules and the browsers that work before the start | BR-011 | Must | RULE-033, RULE-034, RULE-175, RULE-177, EC-357..EC-359, EC-361 | After Wave C |
 | FR-194 | (CR-037, owner decision of 2026-12-31) The system shall record the **video** of an online meeting when the person ticks it, let them watch and download it, count it in the storage and delete it with the sound | BR-011, BR-018 | Should | RULE-036, RULE-176, EC-360 | After Wave C |
+| FR-195 | (CR-037, owner decision of 2026-12-31) The system shall let the person **play the recording beside its transcript**, start it from a time of the transcript, and download both | BR-011 | Must | RULE-036, RULE-178, EC-362 | After Wave C |
 
 ### 5.4 App links (CR-025, Release: App links; CR-035: built now, before online payment)
 Technology-neutral; the design is a separate change request before the build.
