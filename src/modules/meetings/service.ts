@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
-import { AudioUnreadableError, probeAudio, splitAudio } from '@/lib/audio/media';
+import { AudioUnreadableError, cutAudio, probeAudio, splitAudio } from '@/lib/audio/media';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
@@ -11,11 +11,12 @@ import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/stora
 import { majorityLanguage } from '@/lib/text-direction';
 import type { Clock } from '@/lib/time/clock';
 import { localParts, zonedToUtc } from '@/lib/time/local';
-import type { ModelGateway, PreferredModel, SpeechGateway } from '@/modules/ai';
+import type { ModelGateway, PreferredModel, SpeechGateway, SpeechOutcome } from '@/modules/ai';
 import type { StorageUse } from '@/modules/accounts';
 import type { Notify } from '@/modules/notifications';
 import { neutralise, type AnswerLock } from '@/modules/web';
 
+import { assemble, heard, pieces, plan, type Stretch } from './second-look';
 import { momPrompt, parseMom, summaryPrompt, type MomContent } from './mom';
 import * as repo from './repo';
 import {
@@ -779,7 +780,13 @@ export class MeetingService {
             chunk.id,
             {
               status: 'transcribed',
-              transcript: outcome.text,
+              transcript: await this.fullText(
+                accountId,
+                meeting.language_hint,
+                bytes,
+                info.durationSeconds,
+                outcome,
+              ),
               durationSeconds: Math.min(
                 Math.max(Math.round(outcome.durationSeconds ?? info.durationSeconds), 1),
                 300,
@@ -803,6 +810,53 @@ export class MeetingService {
       const jobId = await this.queueFinalize(db, accountId, meetingId);
       if (jobId) jobs.start(jobId);
     }
+  }
+
+  /**
+   * DEF-056: stretches of a part for which the speech service wrote nothing, or far too little, are sent once more in short pieces. It is
+   * an extra: when it fails, the text of the first look stays. The log has numbers only, never a text.
+   */
+  private async fullText(
+    accountId: string,
+    languageHint: string,
+    bytes: Uint8Array,
+    seconds: number,
+    first: Extract<SpeechOutcome, { ok: true }>,
+  ): Promise<string> {
+    if (!first.segments?.length) return first.text;
+    const parts = plan(first.segments, seconds);
+    const stretches = parts.filter((p) => typeof p !== 'string');
+    const found = new Map<Stretch, string[]>();
+    // "Both languages" stays open; otherwise the language of the whole part, because a short piece is easily mistaken.
+    const known = languageHint === 'auto' ? first.language : languageHint;
+    for (const piece of pieces(stretches)) {
+      const cut = await cutAudio(bytes, piece.from, piece.to);
+      if (!cut) continue;
+      const again = await this.deps.speech.transcribe({
+        accountId,
+        audio: cut.bytes,
+        mimeType: cut.mimeType,
+        filename: `piece.${cut.ext}`,
+        language: known === 'ar' || known === 'en' ? known : null,
+        jobKind: 'meeting_transcription',
+        durationSeconds: piece.to - piece.from,
+      });
+      if (!again.ok) break;
+      const text = heard(again.segments ?? [], true)
+        .map((s) => s.text.trim())
+        .join(' ');
+      found.set(piece.stretch, [...(found.get(piece.stretch) ?? []), text]);
+    }
+    const text = assemble(parts, found);
+    if (stretches.length > 0)
+      logger.info({
+        event: 'meetings.second_look',
+        seconds: Math.round(seconds),
+        missingSeconds: Math.round(stretches.reduce((sum, s) => sum + s.to - s.from, 0)),
+        lettersBefore: first.text.length,
+        lettersAfter: text.length,
+      });
+    return text;
   }
 
   /** Job `meeting.finalize`: transcript, summary and MoM draft once every chunk is done. */

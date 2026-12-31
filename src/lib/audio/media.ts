@@ -174,6 +174,48 @@ export async function splitAudio(
   }
 }
 
+/** The sound from `from` to `to` seconds as a file of its own, by copying its packets (DEF-056); null when there is none. */
+export async function cutAudio(
+  bytes: Uint8Array,
+  from: number,
+  to: number,
+): Promise<{ bytes: Uint8Array; mimeType: string; ext: string } | null> {
+  const input = openInput(bytes);
+  try {
+    const track = await input.getPrimaryAudioTrack();
+    const target = track?.codec ? outputFor(track.codec) : null;
+    const config = await track?.getDecoderConfig();
+    if (!track?.codec || !target || !config) return null;
+    const output = new Output({ format: target.format(), target: new BufferTarget() });
+    const source = new EncodedAudioPacketSource(track.codec);
+    output.addAudioTrack(source);
+    await output.start();
+    let start: number | null = null;
+    for await (const packet of new EncodedPacketSink(track).packets()) {
+      if (packet.timestamp < from) continue;
+      if (packet.timestamp >= to) break;
+      const first = start === null;
+      start ??= packet.timestamp;
+      await source.add(
+        packet.clone({ timestamp: packet.timestamp - start }),
+        first ? { decoderConfig: config } : undefined,
+      );
+    }
+    if (start === null) {
+      await output.cancel();
+      return null;
+    }
+    source.close();
+    await output.finalize();
+    const buffer = output.target.buffer;
+    return buffer ? { bytes: new Uint8Array(buffer), mimeType: target.mimeType, ext: target.ext } : null;
+  } catch {
+    return null;
+  } finally {
+    input.dispose();
+  }
+}
+
 export class AudioTooLongError extends Error {
   constructor() {
     super('AUDIO_TOO_LONG');

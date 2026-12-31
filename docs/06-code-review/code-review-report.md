@@ -154,6 +154,8 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 | DEF-053 | Low | Operability | Connected apps (US-150, RULE-125) | A change refused by the calendar left no reason in the Logs page. **Fixed** (progress §3by) |
 | DEF-054 | Medium | Usability | Answers in the chat (US-050) | Bold words, lists and tables were shown as raw signs. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
 | DEF-055 | High | Correctness | Connected apps, Google (US-150, ADR-049) | Google asks the person itself before a cancellation or a guest from outside; our call could not show that, so Google refused. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
+| DEF-056 | High | Correctness | Meetings (US-036, US-173) | The transcript of a real meeting missed large parts: 195 characters for 2:19 minutes. The speech service leaves out quiet voices, overlapping speech and silence, and nobody noticed. Found by the owner on staging, 2026-12-31. **Fixed** as far as our side can: a second look at stretches without text, quiet voices louder (progress §3bz); to be proved with a real meeting |
+| DEF-057 | Medium | Correctness | Minutes of a meeting (US-037, RULE-035) | The minutes named three participants who did not exist, and the summary guessed from a transcript with gaps. Found by the owner on staging, 2026-12-31. **Fixed**: only people clearly named as present, nothing guessed (progress §3bz) |
 
 Also corrected: a comment at the wrong function in `src/modules/staff/service.ts`.
 

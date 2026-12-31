@@ -510,6 +510,9 @@ function silentWav(bytes: Uint8Array): boolean {
   return bytes.slice(44).every((b) => b === first);
 }
 
+/** DEF-056: answers for the next transcriptions, first in first out; empty = the usual fake text. */
+export const speechAnswers: Record<string, unknown>[] = [];
+
 export async function transcriptionResponse(headers: Headers, form: FormData): Promise<Response> {
   const key = keyFrom(headers);
   if (key.startsWith('sk-busy')) return json(429, { error: { message: 'Rate limit reached' } });
@@ -528,6 +531,8 @@ export async function transcriptionResponse(headers: Headers, form: FormData): P
     prompt,
     temperature: typeof form.get('temperature') === 'string' ? (form.get('temperature') as string) : null,
   });
+  const scripted = speechAnswers.shift();
+  if (scripted) return json(200, scripted);
   // EC-094: a key starting "sk-valid-echo" plays the provider that answers a silent clip with the prompt itself.
   const silent = silentWav(bytes);
   const text =

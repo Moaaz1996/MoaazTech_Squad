@@ -31,8 +31,23 @@ export type SpeechFailure =
   /** The connection's provider has no transcription endpoint (Anthropic, Google, OpenRouter). */
   | 'SPEECH_NOT_SUPPORTED';
 
+/** One sentence with its time, as far as the provider tells it (DEF-056). */
+export interface SpeechSegment {
+  start: number;
+  end: number;
+  text: string;
+  noSpeechProb: number | null;
+  avgLogprob: number | null;
+}
+
 export type SpeechOutcome =
-  | { ok: true; text: string; language: string | null; durationSeconds: number | null }
+  | {
+      ok: true;
+      text: string;
+      language: string | null;
+      durationSeconds: number | null;
+      segments?: SpeechSegment[];
+    }
   | { ok: false; code: SpeechFailure; retryAfterSeconds?: number };
 
 export interface SpeechRequest {
@@ -82,11 +97,32 @@ export const SPEECH_MODELS: Partial<Record<AiProvider, string>> = {
 const LANGUAGE_NAMES: Record<string, string> = { arabic: 'ar', english: 'en' };
 
 type Attempt =
-  | { kind: 'ok'; text: string; language: string | null; duration: number | null }
+  | {
+      kind: 'ok';
+      text: string;
+      language: string | null;
+      duration: number | null;
+      segments: SpeechSegment[];
+    }
   | { kind: 'retry'; retryAfterMs?: number }
   | { kind: 'key_invalid' | 'no_credit' | 'rejected' };
 
 const defaultSleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
+const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? v : null);
+
+function segmentsOf(value: unknown): SpeechSegment[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((v: unknown) => {
+    const s = (v ?? {}) as Record<string, unknown>;
+    const start = num(s.start);
+    const end = num(s.end);
+    if (start === null || end === null || end < start || typeof s.text !== 'string') return [];
+    return [
+      { start, end, text: s.text, noSpeechProb: num(s.no_speech_prob), avgLogprob: num(s.avg_logprob) },
+    ];
+  });
+}
 
 export class SpeechGateway {
   private readonly limits: {
@@ -148,6 +184,7 @@ export class SpeechGateway {
           text: outcome.text,
           language: outcome.language,
           durationSeconds: outcome.duration,
+          segments: outcome.segments,
         };
       }
       if (outcome.kind === 'key_invalid' || outcome.kind === 'no_credit') {
@@ -261,6 +298,7 @@ export class SpeechGateway {
         text?: unknown;
         language?: unknown;
         duration?: unknown;
+        segments?: unknown;
       };
       const language = typeof body.language === 'string' ? body.language.toLowerCase() : null;
       return {
@@ -268,6 +306,7 @@ export class SpeechGateway {
         text: typeof body.text === 'string' ? body.text.trim() : '',
         language: language ? (LANGUAGE_NAMES[language] ?? language.slice(0, 10)) : null,
         duration: typeof body.duration === 'number' && Number.isFinite(body.duration) ? body.duration : null,
+        segments: segmentsOf(body.segments),
       };
     }
     // DEF-021: shared classification; a Groq rate limit whose message links the billing page is not "no credit".
