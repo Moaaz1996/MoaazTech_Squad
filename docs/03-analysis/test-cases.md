@@ -57,6 +57,7 @@ CR-033 (2026-12-30, owner decision): TC-559, TC-560 added for the price page (RU
 CR-034 (2026-12-30, owner decision): TC-563, TC-564 added for the themes (RULE-170), TC-565 for movement (RULE-171), TC-566, TC-567 for the menu, the tabs and the phone (RULE-172), TC-568 for Home.
 CR-035 (2026-12-30): TC-569, TC-570, TC-571 added for the design of the app links (ADR-049).
 CR-036 (2026-12-30, owner decision): TC-572..TC-575 added for Microsoft Teams (RULE-173). TC-134..TC-139 for WhatsApp stay deferred (RULE-174).
+CR-037 (2026-12-31, owner decision): TC-576..TC-579 added for online meetings with sound and video (RULE-175..RULE-177).
 
 CR-030 (2026-12-26, owner decision, Release: Wave C): TC-550 added for the form of a plan (RULE-163, EC-327).
 
@@ -690,6 +691,10 @@ member. The owner decided Q-13..Q-20 on 2026-12-16 (CR-019 §7.2); values marked
 | TC-573 | Only Microsoft can call the webhook (CR-036) | RULE-173, SEC-105 | S | High | Requests without a signature, with a wrong key, issuer, app, service address, an old one | — | 1. Send each | 401 or 403, nothing stored, no call to any address of the request | Unit, Integration | Not run |
 | TC-574 | Chat, commands and reminders in Teams (CR-036) | US-172, RULE-043, RULE-044, RULE-045, RULE-105, EC-355 | F | High | Linked person, Coordinator and experts | Arabic and English; an answer of 25,000 characters | 1. Ask an expert 2. "remind me tomorrow 9am" 3. A reminder with its buttons 4. The same message twice 5. Switch place 6. Group chat | 1: answer with the AI mark; the long one as a summary with a link; 2, 3, 5: as on Telegram; 4: one answer; 6: the fixed sentence | Integration | Not run |
 | TC-575 | Teams is blocked or gone (CR-036) | RULE-044, RULE-173, EC-352 | N | Medium | The test double answers 403, 404, 429 and 503 | — | 1. Send a reminder with each answer | 403, 404: link marked as blocked, other channels used; 429, 503: tried again within 15 minutes | Integration | Not run |
+| TC-576 | Record an online meeting with sound (CR-037) | US-173, RULE-033, RULE-175, EC-357, EC-358, EC-361 | F | High | Consent ticked; simulated screen and microphone | With and without sound of the screen | 1. Share with sound, stop 2. Share without sound 3. End the sharing during the recording 4. Refuse the microphone | 1: transcript and minutes; 2: nothing stored, hint shown; 3: saved until then; 4: nothing stored, hint shown | E2E | Not run | |
+| TC-577 | Rules and browsers on the page (CR-037) | US-173, RULE-177, EC-359 | F | High | — | Browser with and without recording of a tab; Arabic and English | 1. Open Meetings in each | Rules shown before the start; closed with the reason where it cannot work; "In this room" works | E2E | Not run | |
+| TC-578 | Optional video (CR-037) | US-174, RULE-176, EC-360 | F | High | Online meeting | Video off and on; storage full; part of 48 MB and 1 byte more | 1. Record each 2. Watch and download 3. Another member and another customer ask for the video | 1: no video, video, sound only with a notice; the part above 48 MB refused; 2: works; 3: not found | Integration, E2E | Not run | |
+| TC-579 | Video is deleted and exported (CR-037) | US-174, RULE-036, RULE-064, RULE-176 | S | High | Meetings with video, one kept | Day 29 and 30 | 1. Retention 2. Trash and purge 3. Export 4. Delete the category and the account | 1: deleted on day 30, not the kept one; storage number goes down; 2, 4: no file left; 3: video parts in the export | Integration | Not run | |
 
 ## 15. Non-functional checks (planned; executed in phases 07/08)
 | TC ID | Title | Story / Rule / EC | Type | Priority | Preconditions | Test data | Steps | Expected result | Automation | Status | Actual / notes |

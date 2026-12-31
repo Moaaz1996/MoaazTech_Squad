@@ -30,6 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
+| E-21 | Online meetings (CR-037) | US-173, US-174 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4574,4 +4575,57 @@ Scenario: Reminder
 Scenario: In a group
   When somebody mentions the app in a group chat
   Then it answers only that it works in the private chat
+```
+
+## Epic E-21 — Online meetings (CR-037)
+
+### US-173 — Record an online meeting (CR-037, owner decision 2026-12-31)
+**As a** customer **I want** to record a meeting in Meet, Teams, Zoom or another service **so that** I get the minutes of what everybody said.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-193, RULE-033, RULE-034, RULE-175, RULE-177, EC-357..EC-359, EC-361 |
+
+```gherkin
+Scenario: Everybody is heard
+  Given I use headphones and ticked the consent
+  When I choose "Online meeting", share the tab with its sound and stop later
+  Then the transcript has the others and me
+
+Scenario: Sound forgotten
+  When I share without the sound
+  Then nothing is recorded, and the page shows me the switch
+
+Scenario: Rules first
+  When I choose "Online meeting"
+  Then I see the rules and that Chrome or Edge on a computer is needed
+
+Scenario: Browser that cannot do it
+  Given I use a phone, Safari or Firefox
+  Then "Online meeting" is closed and tells me which browsers work
+```
+
+### US-174 — Keep the video of a meeting (CR-037, owner decision 2026-12-31)
+**As a** customer **I want** to record the video too when I need it **so that** I can see again what was shown.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-194, RULE-036, RULE-176, EC-360 |
+
+```gherkin
+Scenario: Off at first
+  When I choose "Online meeting"
+  Then "Also record the video" is not ticked
+
+Scenario: Watch it
+  Given I recorded with video
+  Then I can watch and download it on the page of the meeting
+
+Scenario: Storage is full
+  When the storage of my plan is full
+  Then the sound is recorded and I am told that the video is missing
+
+Scenario: Deleted with the sound
+  Given "keep" is not ticked
+  Then the video is deleted 30 days after the transcript
 ```

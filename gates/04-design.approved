@@ -1,7 +1,7 @@
 # Gate file — this only counts as an approval once the PR is merged into main by the product owner.
 phase: 04-design
 status: approved-on-merge
-revision: 31  # CR-004, CR-005, CR-006, CR-007, CR-008, CR-009, CR-010, CR-011, CR-012, CR-014, CR-015, CR-016, CR-017, CR-018, CR-020, CR-021, CR-022, CR-023, CR-024, CR-026, CR-027, CR-028, CR-029, CR-030, CR-031, CR-032, CR-033, CR-034, CR-035, CR-036
+revision: 32  # CR-004, CR-005, CR-006, CR-007, CR-008, CR-009, CR-010, CR-011, CR-012, CR-014, CR-015, CR-016, CR-017, CR-018, CR-020, CR-021, CR-022, CR-023, CR-024, CR-026, CR-027, CR-028, CR-029, CR-030, CR-031, CR-032, CR-033, CR-034, CR-035, CR-036, CR-037
 deliverables:
   - docs/04-design/tech-options.md
   - docs/04-design/adr/ADR-001-frontend.md
@@ -54,6 +54,7 @@ deliverables:
   - docs/04-design/adr/ADR-048-themes-movement-shorter-menu.md
   - docs/04-design/adr/ADR-049-app-links.md
   - docs/04-design/adr/ADR-050-microsoft-teams.md
+  - docs/04-design/adr/ADR-051-record-online-meetings.md
   - docs/04-design/architecture.md
   - docs/04-design/data-model.md
   - docs/04-design/openapi.yaml
