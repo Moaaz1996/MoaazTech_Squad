@@ -109,6 +109,7 @@ Stable HTTP error codes (problem+json `code`), mapped to business rules:
 | 422 | `INSTRUCTIONS_TOO_LONG` | Instructions over 8,000 characters (code points), also when an accepted instruction correction would make them longer (DEV-22, DEV-40) | RULE-047 |
 | 422 | `KB_TRANSFER_TARGET_INVALID` | Agent delete: the agent chosen to receive its private KB items is the agent itself, does not exist or belongs to another account (CR-005, DEV-23) | RULE-017 |
 | 422 | `FILE_TOO_LARGE` | File over 25 MB (documents) or 300 MB (meeting audio) | RULE-011, RULE-071 |
+| 422 | `STORAGE_FULL` | The video of a recording does not fit into the storage of the plan (CR-037); the sound goes on | RULE-176 |
 | 422 | `TOO_MANY_FILES` | More than 10 files on one message | RULE-011 |
 | 422 | `FILE_TYPE_NOT_ALLOWED` | File type not on the allowed list | RULE-011 |
 | 422 | `TASK_LIMIT_REACHED` | More than 20 active scheduled tasks | RULE-026 |
@@ -2027,9 +2028,10 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | No |
 | Rate limit | 60/min per session |
 
-**Request:** JSON `ChunkUploadRequest`: `seq`*, `sizeBytes`*, `durationSeconds`* (`*` = required).  
+**Request:** JSON `ChunkUploadRequest`: `seq`*, `sizeBytes`*, `durationSeconds`*, `kind` `audio` (default) or `video` (CR-037) (`*` = required).  
 **Validation & business rules:** `seq` 0–35 (36 × 5 min = 3 h, RULE-034); ≤ 5 MB per chunk; meeting must be `recording`. CR-005 (DEV-56): the chunk is signed as `application/octet-stream`; its container type (WebM in most browsers, MP4 in Safari) is read from the bytes when it is transcribed.  
 **Responses:** `201` Upload slot. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `422 MEETING_LIMIT_REACHED`, `409 CONFLICT`.  
+**Video (CR-037, RULE-176):** at most 48 MB, signed as `video/webm`. `422 FILE_TOO_LARGE`; `422 STORAGE_FULL` when it does not fit into the storage of the plan. The sound is never refused for this reason (EC-360).  
 **Side effects:** None.  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
 
@@ -2044,8 +2046,9 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Idempotent | No |
 | Rate limit | 120/min per session |
 
-**Request:** No body.  
+**Request:** No body. Query `kind` = `audio` (default) or `video` (CR-037).  
 **Responses:** `202` Queued. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`, `409 CONFLICT`.  
+**Video (CR-037):** its size is read from the storage; the sound of the same part must be there first, otherwise `409`. A video is not transcribed and starts no job. Each finished part checks the storage notice (RULE-179).  
 **Side effects:** Enqueues `meeting.transcribe_chunk` (retried after 30 s, 2 min, 5 min; a part that still fails is marked in the transcript, CR-005 DEV-63).  
 **Sequence diagram:** [api-sequence-diagrams.md#meeting-recording](api-sequence-diagrams.md#meeting-recording)
 
@@ -2095,6 +2098,17 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body.  
 **Responses:** `200` Meeting. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
+
+#### API-272 — The recording of a meeting — `GET /meetings/{meetingId}/recording` (CR-037, RULE-178)
+
+Signed-in person, own meetings only (`404` otherwise). Answers the parts in their order: number, start and length in seconds, the text that was spoken, and for sound and video an address to
+play and one to download. Each address lives one hour. A part that is missing has no address and no text (EC-362). After the recording was deleted, the texts and times stay. Works for recorded and
+uploaded meetings.
+
+#### API-273 — Prepare the minutes again after a failure — `POST /meetings/{meetingId}/mom/retry` (CR-037, RULE-180)
+
+Signed-in person, own meetings only. Allowed only while `Meeting.canRetryMom` is true: the preparation failed, somebody spoke, and there are no minutes. Otherwise `409 CONFLICT`; finished minutes are
+never made a second time. Answers `202` with the meeting; the job is the one of API-086.
 
 #### API-089 — Save the edited Minutes of Meeting — `PUT /meetings/{meetingId}/mom`
 
@@ -4807,3 +4821,5 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-254 | DELETE | `/memories` | US-162 (CR-032) |
 | API-255 | PUT | `/memories` | US-162 (CR-032) |
 | API-256 | POST | `/admin/catalogue/agents/{catalogueAgentId}/versions/{version}/language-check` | US-163 (CR-032) |
+| API-272 | GET | `/meetings/{meetingId}/recording` | US-174, US-175 (CR-037) |
+| API-273 | POST | `/meetings/{meetingId}/mom/retry` | US-176 (CR-037) |

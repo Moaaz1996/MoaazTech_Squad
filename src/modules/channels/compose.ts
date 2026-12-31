@@ -84,7 +84,7 @@ export function splitDisclaimer(
 }
 
 export interface SourceLine {
-  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail' | 'meeting';
   title: string;
   url: string | null;
   accessedAt: string | null;

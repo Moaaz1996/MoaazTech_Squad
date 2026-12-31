@@ -328,8 +328,23 @@ async function handleStorage(req: IncomingMessage, res: ServerResponse, url: URL
     res.writeHead(404, cors);
     return res.end();
   }
-  res.writeHead(200, { ...cors, 'content-type': 'application/octet-stream' });
-  return res.end(body);
+  // CR-037: a player asks for ranges, and the size of a file comes from the headers.
+  const type = url.searchParams.get('response-content-type') ?? 'application/octet-stream';
+  const range = /^bytes=(\d+)-(\d*)$/u.exec(req.headers.range ?? '');
+  const from = Number(range?.[1] ?? 0);
+  const to = Math.min(Number(range?.[2] || body.length - 1), body.length - 1);
+  if (range && from >= body.length) {
+    res.writeHead(416, { ...cors, 'content-range': `bytes */${body.length}` });
+    return res.end();
+  }
+  res.writeHead(range ? 206 : 200, {
+    ...cors,
+    'content-type': type,
+    'accept-ranges': 'bytes',
+    'content-length': to - from + 1,
+    ...(range ? { 'content-range': `bytes ${from}-${to}/${body.length}` } : {}),
+  });
+  return res.end(req.method === 'HEAD' ? undefined : body.subarray(from, to + 1));
 }
 
 async function main() {

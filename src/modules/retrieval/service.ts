@@ -13,6 +13,7 @@ import {
 } from '@/modules/ai';
 import type { AppService } from '@/modules/apps';
 import { KB_TOP_K, orQuery } from '@/modules/kb';
+import type { MeetingService } from '@/modules/meetings';
 import {
   AnswerLock,
   APPS_USED,
@@ -37,13 +38,14 @@ export const EXPERTISE_TOP_K = 8;
 /** ADR-049 §2.3: calendar entries in one answer. */
 export const APP_TOKEN_BUDGET = 3_000;
 const MAX_STEPS_WITH_APPS = 8;
+const CHARS_PER_TOKEN = 3.5;
 /** Tool calls plus the final answer (RULE-015 allows 5 lookups). */
 export const MAX_STEPS_WITH_WEB = 6;
 
 export type Language = 'ar' | 'en';
 
 export interface CitationInput {
-  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail' | 'meeting';
   title: string;
   url: string | null;
   accessedAt: Date | null;
@@ -127,6 +129,8 @@ export interface RetrievalDeps {
   memory?: Recall;
   /** CR-035: the connected apps of the person of the request. */
   apps?: Pick<AppService, 'tools'>;
+  /** CR-037 (RULE-180): the person's meetings, for the Coordinator only. */
+  meetings?: Pick<MeetingService, 'tools'>;
 }
 
 const NOTES = {
@@ -371,17 +375,24 @@ export class RetrievalService {
     const mode = await this.searchMode(accountId, agentId);
     const lock = new AnswerLock();
     const appTokens = Math.min(APP_TOKEN_BUDGET, Math.floor((budget?.inputTokens ?? Infinity) / 4));
-    const apps = args.messageId
+    const appRoom = { left: Math.floor(appTokens * CHARS_PER_TOKEN) };
+    // RULE-180: like mails, meetings are read only for an answer in the web app.
+    const meetings = args.web
+      ? ((await this.deps.meetings?.tools({ accountId, agentId, lock, room: appRoom })) ?? null)
+      : null;
+    const links = args.messageId
       ? ((await this.deps.apps?.tools({
           accountId,
           agentId,
           messageId: args.messageId,
           web: args.web ?? false,
           lock,
-          tokens: appTokens,
+          room: appRoom,
         })) ?? null)
       : null;
-    const hasApps = apps !== null && Object.keys(apps.tools).length > 0;
+    const own = [links, meetings].flatMap((x) => (x ? [x] : []));
+    const appTools: ToolSet = Object.assign({}, ...own.map((x) => x.tools));
+    const hasApps = Object.keys(appTools).length > 0;
     const model =
       mode !== 'off' || hasApps
         ? await this.deps.gateway.resolveModel(accountId, args.preferred).catch(() => null)
@@ -415,7 +426,7 @@ export class RetrievalService {
     if (appsWork) {
       // The AI provider's own search cannot be closed in the middle of an answer, so here it is a tool of its own.
       if (search) tools = { web_search: this.providerLookup(args, search, lock, tools?.web_search) };
-      tools = { ...tools, ...apps.tools };
+      tools = { ...tools, ...appTools };
     }
 
     const documents = [...new Map(chunks.map((c) => [c.document_id, c.filename])).entries()];
@@ -446,10 +457,10 @@ export class RetrievalService {
         `Attached files with no extracted text: ${unread.map((u) => `"${u.filename}"`).join(', ')}. You have not read them; never claim you did.`,
       );
     }
-    if (apps && !(hasApps && !appsWork)) lines.push(apps.block);
+    if (!(hasApps && !appsWork)) lines.push(...own.map((x) => x.block));
     if (hasApps && !appsWork)
       lines.push(
-        "The person's connected calendar and mail cannot be read with this AI model. If they ask about them, say so; never guess events or mails.",
+        "The person's connected calendar, mail and meetings cannot be read with this AI model. If they ask about them, say so; never guess events, mails or meetings.",
       );
     lines.push(
       tools?.web_search || search
@@ -466,7 +477,7 @@ export class RetrievalService {
         : tools
           ? Math.min(MAX_STEPS_WITH_WEB, maxLookups + 1)
           : undefined,
-      toolTokens: appsWork ? appTokens + apps.overhead : undefined,
+      toolTokens: appsWork ? appTokens + own.reduce((sum, x) => sum + x.overhead, 0) : undefined,
       finish: (language, answer) => {
         const accessedAt = this.deps.clock.now();
         // One of the two answered: the platform's search only runs where the provider's did not.
@@ -505,8 +516,14 @@ export class RetrievalService {
                 },
               ]
             : []),
-          ...(appsWork ? (apps.sources?.(answer) ?? []) : []).map((s) => ({
-            kind: 'mail' as const,
+          ...(appsWork
+            ? [
+                ...(links?.sources?.(answer) ?? []).map((s) => ({ kind: 'mail' as const, ...s })),
+                ...(meetings?.sources?.(answer) ?? []).map((s) => ({ kind: 'meeting' as const, ...s })),
+              ]
+            : []
+          ).map((s) => ({
+            kind: s.kind,
             title: s.title,
             url: s.url,
             accessedAt: null,

@@ -60,9 +60,9 @@ export async function dueMeetingAudio(
   db: Db,
   accountId: string,
   now: Date,
-): Promise<{ id: string; storage_key: string }[]> {
+): Promise<{ id: string; storage_key: string; video_key: string | null }[]> {
   return db.query(
-    `select c.id, c.storage_key from public.meeting_chunk c
+    `select c.id, c.storage_key, c.video_key from public.meeting_chunk c
      join public.meeting m on m.id = c.meeting_id and m.account_id = c.account_id
      where c.account_id = $1 and c.storage_key is not null
        and m.audio_delete_after is not null and m.audio_delete_after <= $2
@@ -73,7 +73,8 @@ export async function dueMeetingAudio(
 
 export async function clearChunkAudio(db: Db, accountId: string, chunkId: string): Promise<void> {
   await db.query(
-    `update public.meeting_chunk set storage_key = null, updated_at = now() where account_id = $1 and id = $2`,
+    `update public.meeting_chunk set storage_key = null, video_key = null, video_bytes = null,
+       size_bytes = null, updated_at = now() where account_id = $1 and id = $2`,
     [accountId, chunkId],
   );
 }

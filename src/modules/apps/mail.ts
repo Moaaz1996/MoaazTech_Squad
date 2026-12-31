@@ -2,7 +2,7 @@ import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 
 import { addLocalDays, isoDate, localParts } from '@/lib/time/local';
-import { wrapUntrusted } from '@/modules/web';
+import { WEB_USED, wrapUntrusted } from '@/modules/web';
 
 import { toInstant, toLocal } from './draft';
 import {
@@ -15,7 +15,7 @@ import {
   type MailText,
 } from './provider';
 import type { ConnectionRow, MailBefore, NewCard } from './repo';
-import { chooseRow, MAX_CARDS, nameOf, WEB_USED, type AnswerTools, type ToolBase } from './tools';
+import { chooseRow, MAX_CARDS, nameOf, type AnswerTools, type ToolBase } from './tools';
 
 /** RULE-153 (P): recipients of one mail, all fields together. */
 export const MAX_RECIPIENTS = 10;

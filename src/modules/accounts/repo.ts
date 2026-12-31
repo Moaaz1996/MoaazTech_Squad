@@ -77,6 +77,11 @@ export async function currentUsage(db: Db): Promise<UsageRow | undefined> {
   return row;
 }
 
+/** RULE-179: rows only when the use of the account passed a mark (80 or 100 %) just now; one row for each person to tell. */
+export async function noteStorageUse(db: Db): Promise<{ level: 80 | 100; user_id: string }[]> {
+  return db.query(`select level, user_id from app.note_storage_use()`);
+}
+
 /** Returns false when nothing changed (the same name). */
 export async function renameAccount(db: Db, accountId: string, name: string): Promise<boolean> {
   const rows = await db.query(

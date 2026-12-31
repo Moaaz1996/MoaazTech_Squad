@@ -5923,6 +5923,8 @@ paths:
       description: >-
         `seq` 0–35 (36 × 5 min = 3 h, RULE-034); ≤ 5 MB per chunk; meeting must be `recording`. CR-005 (DEV-56): the chunk is signed as
         `application/octet-stream`; its container type (WebM in most browsers, MP4 in Safari) is read from the bytes when it is transcribed.
+        CR-037 (RULE-176): with `kind: video` the slot is for the video of the same part (WebM, ≤ 48 MB); `422 STORAGE_FULL` when it does not
+        fit into the storage of the plan (the sound is always accepted).
       parameters:
       - name: meetingId
         in: path
@@ -5965,7 +5967,7 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '422':
-          description: 'Problem details. Codes: MEETING_LIMIT_REACHED'
+          description: 'Problem details. Codes: FILE_TOO_LARGE, MEETING_LIMIT_REACHED, STORAGE_FULL'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -6001,6 +6003,11 @@ paths:
         in: path
         required: true
         schema: {type: integer, minimum: 0, maximum: 35}
+      - name: kind
+        in: query
+        required: false
+        description: 'CR-037: `video` confirms the video of the part; its sound must be confirmed first'
+        schema: {type: string, enum: [audio, video], default: audio}
       responses:
         '202':
           description: Queued
@@ -6247,6 +6254,56 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /meetings/{meetingId}/recording:
+    get:
+      tags: [meetings]
+      operationId: getMeetingRecording
+      summary: The parts of a recording with their text and playable addresses
+      x-id: API-272
+      x-stories: [US-174, US-175]
+      x-requirements: [FR-194, FR-195]
+      x-rules: [RULE-036, RULE-176, RULE-178]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: 'CR-037 (ADR-051). Sound, and video if there is one, of each 5 minutes with signed addresses that live one hour. Works for every meeting; after the recording was deleted the text stays and `deletedAt` says when.'
+      parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The recording
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/MeetingRecording'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /meetings/{meetingId}/mom:
     put:
       tags: [meetings]
@@ -6291,6 +6348,66 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
         '404':
           description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /meetings/{meetingId}/mom/retry:
+    post:
+      tags: [meetings]
+      operationId: retryMeetingMinutes
+      summary: Prepare the minutes again after the preparation failed
+      x-id: API-273
+      x-stories: [US-176]
+      x-requirements: [FR-197]
+      x-rules: [RULE-035, RULE-180]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: 'CR-037 (ADR-051). Only while `canRetryMom` is true: the meeting failed, its transcript has words and there are no minutes. Otherwise `409 CONFLICT`; minutes are never made a second time.'
+      parameters:
+      - name: meetingId
+        in: path
+        required: true
+        schema: {type: string, format: uuid}
+      responses:
+        '202':
+          description: The preparation runs again
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Meeting'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -16072,7 +16189,7 @@ components:
       properties:
         kind:
           type: string
-          enum: [web, kb, document, expertise, mail]
+          enum: [web, kb, document, expertise, mail, meeting]
         title: {type: string}
         url:
           type: [string, 'null']
@@ -17196,6 +17313,43 @@ components:
         savedAt:
           type: [string, 'null']
           format: date-time
+    RecordingFile:
+      type: object
+      required: [url, downloadUrl]
+      properties:
+        url: {type: string, format: uri}
+        downloadUrl: {type: string, format: uri, description: The same file with a name for saving it}
+    MeetingRecording:
+      type: object
+      description: 'CR-037 (RULE-178). The recording in parts of 5 minutes, each with its text. A part that is missing has no file (EC-362).'
+      required: [parts, deletedAt, expiresAt]
+      properties:
+        parts:
+          type: array
+          maxItems: 36
+          items:
+            type: object
+            required: [seq, startSeconds, durationSeconds, text, audio, video]
+            properties:
+              seq: {type: integer, minimum: 0, maximum: 35}
+              startSeconds: {type: integer, minimum: 0}
+              durationSeconds: {type: integer, minimum: 1, maximum: 300}
+              text:
+                type: [string, 'null']
+                description: 'null: not transcribed; empty: nobody spoke'
+              audio:
+                oneOf:
+                - {$ref: '#/components/schemas/RecordingFile'}
+                - {type: 'null'}
+              video:
+                oneOf:
+                - {$ref: '#/components/schemas/RecordingFile'}
+                - {type: 'null'}
+        deletedAt:
+          type: [string, 'null']
+          format: date-time
+          description: When the whole recording was deleted (RULE-036)
+        expiresAt: {type: string, format: date-time, description: 'The addresses work until then (one hour)'}
     MeetingChunk:
       type: object
       required: [seq, status]
@@ -17231,6 +17385,7 @@ components:
         audioDeleteAfter:
           type: [string, 'null']
           format: date-time
+        canRetryMom: {type: boolean, description: 'CR-037 (RULE-180): the preparation of the minutes failed and can start again (API-273). Only in API-088.'}
         failureCode:
           type: [string, 'null']
           maxLength: 64
@@ -17284,7 +17439,12 @@ components:
       required: [seq, sizeBytes, durationSeconds]
       properties:
         seq: {type: integer, minimum: 0, maximum: 35}
-        sizeBytes: {type: integer, minimum: 1, maximum: 5242880}
+        kind:
+          type: string
+          enum: [audio, video]
+          default: audio
+          description: 'CR-037: `video` is the picture with the sound of the same 5 minutes, at most 48 MB; sound at most 5 MB (5242880 bytes).'
+        sizeBytes: {type: integer, minimum: 1, maximum: 50331648}
         durationSeconds: {type: integer, minimum: 1, maximum: 300}
     FinishMeetingRequest:
       type: object

@@ -12,14 +12,17 @@ export {
   type MeetingDeps,
   type MomApi,
 } from './service';
+export { meetingTools, type MeetingTools } from './tools';
 export { parseMom, momPrompt, summaryPrompt, type MomContent } from './mom';
 export {
   MAX_CHUNK_BYTES,
   MAX_MEETING_SECONDS,
   MAX_MEETING_UPLOAD_BYTES,
   MEETING_AUDIO_TYPES,
+  MAX_VIDEO_PART_BYTES,
   chunkSeqSchema,
   chunkUploadSchema,
+  completeChunkQuerySchema,
   createMeetingSchema,
   finishMeetingSchema,
   listMeetingsQuerySchema,

@@ -63,7 +63,7 @@ export const TOOL_OVERHEAD_TOKENS = 300;
 
 /** A source shown under an answer (API Citation; RULE-014, FR-021). */
 export interface CitationInput {
-  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail';
+  kind: 'web' | 'kb' | 'document' | 'expertise' | 'mail' | 'meeting';
   title: string;
   url: string | null;
   accessedAt: Date | null;

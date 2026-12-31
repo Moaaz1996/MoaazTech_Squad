@@ -15,6 +15,7 @@ export {
 } from './search';
 export {
   AnswerLock,
+  WEB_USED,
   APPS_USED,
   MAX_LOOKUPS_PER_REPLY,
   WEB_EXTRACT_CHARS,

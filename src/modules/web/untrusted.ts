@@ -18,7 +18,7 @@ function attribute(value: string): string {
 }
 
 export function wrapUntrusted(
-  kind: 'web' | 'document' | 'expertise' | 'memory' | 'app',
+  kind: 'web' | 'document' | 'expertise' | 'memory' | 'app' | 'meeting',
   label: string,
   text: string,
 ): string {

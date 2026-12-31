@@ -300,9 +300,9 @@ test('US-035 TC-114/TC-115 Record stays disabled until consent; a browser record
   // US-037 TC-122: an action item becomes a task; TC-121: the MoM is saved.
   await mom.getByRole('checkbox', { name: 'Select action item 1' }).check();
   await page.getByTestId('create-tasks').click();
-  await expect(page.getByRole('status')).toHaveText('1 task created.');
+  await expect(page.getByRole('status').filter({ hasText: '1 task created.' })).toBeVisible();
   await page.getByTestId('save-mom').click();
-  await expect(page.getByRole('status')).toHaveText(en.meetings.momSaved);
+  await expect(page.getByRole('status').filter({ hasText: en.meetings.momSaved })).toBeVisible();
   await expect(mom).toContainText(en.meetings.mom_saved);
   await expectNoSeriousA11yViolations(page);
 });
@@ -323,6 +323,119 @@ test('US-038 TC-123 an uploaded recording with consent is transcribed and summar
     timeout: 30_000,
   });
   await expect(page.getByRole('heading', { level: 1 })).toHaveText('board-call');
+});
+
+/**
+ * CR-037: a test double of the browser's share dialog, because a headless browser has no tab sound to share. The recorder, the mixing, the
+ * uploads and the player are the real ones.
+ */
+async function shareDialog(answer: 'sound' | 'noSound' | 'cancel') {
+  await page.evaluate((kind) => {
+    navigator.mediaDevices.getDisplayMedia = async () => {
+      if (kind === 'cancel') throw new DOMException('no', 'NotAllowedError');
+      const canvas = document.createElement('canvas');
+      canvas.width = 320;
+      canvas.height = 180;
+      const ink = canvas.getContext('2d');
+      let n = 0;
+      setInterval(() => {
+        if (!ink) return;
+        ink.fillStyle = `hsl(${(n += 20) % 360} 80% 50%)`;
+        ink.fillRect(0, 0, 320, 180);
+      }, 100);
+      const stream = canvas.captureStream(10);
+      if (kind === 'sound') {
+        const audio = new AudioContext();
+        const tone = audio.createOscillator();
+        const out = audio.createMediaStreamDestination();
+        tone.connect(out);
+        tone.start();
+        stream.addTrack(out.stream.getAudioTracks()[0] as MediaStreamTrack);
+      }
+      (window as unknown as { shared: MediaStream }).shared = stream;
+      return stream;
+    };
+  }, answer);
+}
+
+test('US-173 TC-576/TC-577 the rules stand before the start; without sound or sharing nothing starts (EC-357)', async () => {
+  await page.goto('/en/meetings');
+  await expect(page.getByTestId('place-room')).toBeChecked();
+  await expect(page.getByTestId('online-rules')).toHaveCount(0);
+  await page.getByTestId('place-online').check();
+  const rules = page.getByTestId('online-rules');
+  for (const rule of ['agree', 'browser', 'sound', 'screen', 'open', 'limits'] as const)
+    await expect(rules).toContainText(en.meetings[`rule_${rule}`]);
+  await expect(page.getByTestId('with-video')).not.toBeChecked();
+  await expect(page.getByTestId('record')).toBeDisabled();
+  await expectNoSeriousA11yViolations(page);
+  await page.getByTestId('consent').first().check();
+  const started: string[] = [];
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/meetings')) started.push(r.url());
+  });
+  await shareDialog('noSound');
+  await page.getByTestId('record').click();
+  await expect(page.getByTestId('recorder-error')).toHaveText(en.meetings.capture_noSound);
+  await shareDialog('cancel');
+  await page.getByTestId('record').click();
+  await expect(page.getByTestId('recorder-error')).toHaveText(en.meetings.capture_cancelled);
+  await page.evaluate(() => {
+    navigator.mediaDevices.getUserMedia = () => Promise.reject(new DOMException('no', 'NotAllowedError'));
+  });
+  await shareDialog('sound');
+  await page.getByTestId('record').click(); // EC-361
+  await expect(page.getByTestId('recorder-error')).toHaveText(en.meetings.capture_noMicrophone);
+  await expect(page.getByTestId('recording-time')).toHaveCount(0);
+  expect(started).toEqual([]);
+});
+
+test('US-173 TC-577/EC-359 a browser that cannot do it closes "Online meeting" and keeps the rest', async () => {
+  const other = await context.newPage();
+  await other.addInitScript(() =>
+    Object.defineProperty(Navigator.prototype, 'userAgentData', { get: () => undefined }),
+  );
+  await other.goto('/en/meetings');
+  await expect(other.getByTestId('online-closed')).toHaveText(en.meetings.onlineClosed);
+  await expect(other.getByTestId('place-online')).toBeDisabled();
+  await other.getByTestId('consent').first().check();
+  await expect(other.getByTestId('record')).toBeEnabled();
+  await other.close();
+});
+
+test('US-173/US-174/US-175 an online meeting with video: sharing ends, it is saved, and plays beside its transcript', async () => {
+  await page.goto('/en/meetings');
+  await page.getByTestId('place-online').check();
+  await page.getByTestId('with-video').check();
+  await page.getByTestId('consent').first().check();
+  await shareDialog('sound');
+  await page.getByTestId('record').click();
+  await expect(page.getByTestId('recording-time')).toContainText('0:00:02', { timeout: 15_000 });
+  // EC-358: "Stop sharing" of the browser. Our own stop() fires no event, so the test sends it.
+  await page.evaluate(() => {
+    const track = (window as unknown as { shared: MediaStream }).shared.getVideoTracks()[0];
+    track?.stop();
+    track?.dispatchEvent(new Event('ended'));
+  });
+  await expect(page).toHaveURL(/\/meetings\/[0-9a-f-]{36}$/);
+  await expect(page.getByTestId('meeting-status')).toContainText(en.meetings.status_ready, {
+    timeout: 30_000,
+  });
+  const player = page.getByTestId('recording-player');
+  await expect(player).toHaveJSProperty('tagName', 'VIDEO');
+  await page.getByTestId('play-from').click();
+  await expect
+    .poll(() => player.evaluate((v: HTMLVideoElement) => v.currentTime > 0.3 && v.videoWidth === 320))
+    .toBe(true);
+  await page.getByRole('button', { name: en.meetings.kind_audio }).click();
+  await expect(player).toHaveJSProperty('tagName', 'AUDIO');
+  await page.getByTestId('play-from').click();
+  await expect.poll(() => player.evaluate((v: HTMLAudioElement) => v.currentTime)).toBeGreaterThan(0.3);
+  const saved = page.waitForEvent('download');
+  await page.getByTestId('download-transcript').click();
+  expect((await saved).suggestedFilename()).toBe('Budget review.txt');
+  await expect(page.getByTestId('download-recording')).toBeVisible();
+  await expectNoSeriousA11yViolations(page);
 });
 
 test('US-050 Coordinator and meetings in Arabic (RTL), axe clean', async () => {

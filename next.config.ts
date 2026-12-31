@@ -15,8 +15,11 @@ const securityHeaders = [
   { key: 'X-Content-Type-Options', value: 'nosniff' },
   { key: 'X-Frame-Options', value: 'DENY' },
   { key: 'Referrer-Policy', value: 'strict-origin-when-cross-origin' },
-  // Microphone for voice input and meeting recording on our own origin only (FR-013, FR-035).
-  { key: 'Permissions-Policy', value: 'microphone=(self), camera=(), geolocation=(), payment=()' },
+  // Microphone for voice input and meeting recording, screen sharing for online meetings: our own origin only (FR-013, FR-035, FR-193).
+  {
+    key: 'Permissions-Policy',
+    value: 'microphone=(self), display-capture=(self), camera=(), geolocation=(), payment=()',
+  },
 ];
 
 const nextConfig: NextConfig = {

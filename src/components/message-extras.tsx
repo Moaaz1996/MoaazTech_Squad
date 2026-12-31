@@ -22,12 +22,14 @@ const SOURCE_NAMES = {
   kb: 'sourceKb',
   document: 'sourceDocument',
   mail: 'sourceMail',
+  meeting: 'sourceMeeting',
 } as const;
 
 export function SourcesList({ citations }: { citations: CitationView[] }) {
   const t = useTranslations('chat');
   const format = useFormatter();
   const id = useId();
+  const path = useAppPath();
   if (citations.length === 0) return null;
   let web = 0;
   let kb = 0;
@@ -54,16 +56,27 @@ export function SourcesList({ citations }: { citations: CitationView[] }) {
             kb: () => `KB${++kb}`,
             document: () => `D${++doc}`,
             mail: () => c.title.split(' ', 1).join(''),
+            meeting: () => c.title.split(' ', 1).join(''),
           }[c.kind]();
-          // A mail keeps the number that the answer gave it; it stands before the subject.
-          const title = c.kind === 'mail' ? c.title.slice(label.length + 1) || t('noSubject') : c.title;
+          // A mail or a meeting keeps the number that the answer gave it; it stands before the name.
+          const title =
+            c.kind === 'mail' || c.kind === 'meeting'
+              ? c.title.slice(label.length + 1) || t(c.kind === 'mail' ? 'noSubject' : 'noTitle')
+              : c.title;
           return (
             <li key={i} className="flex flex-wrap items-baseline gap-1 text-mute">
               <bdi dir="ltr" className="font-mono">
                 [{label}]
               </bdi>
               <span className="rounded-chip bg-surface px-1.5 font-medium">{t(SOURCE_NAMES[c.kind])}</span>
-              {c.url ? (
+              {c.kind === 'meeting' && c.url ? (
+                <Link
+                  href={path(`/meetings/${c.url.split('/').pop() ?? ''}`)}
+                  className="text-accent underline"
+                >
+                  <bdi>{title}</bdi>
+                </Link>
+              ) : c.url ? (
                 <a
                   href={c.url}
                   target="_blank"

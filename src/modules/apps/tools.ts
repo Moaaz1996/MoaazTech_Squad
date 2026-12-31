@@ -2,7 +2,7 @@ import { tool, type ToolSet } from 'ai';
 import { z } from 'zod';
 
 import { addLocalDays, isoDate, localParts } from '@/lib/time/local';
-import { wrapUntrusted, type AnswerLock } from '@/modules/web';
+import { WEB_USED, wrapUntrusted, type AnswerLock } from '@/modules/web';
 
 import { asDraft, changeOf, draftFrom, freeTimes, toInstant, toLocal, type DraftProblem } from './draft';
 import type { AppEvent } from './provider';
@@ -34,9 +34,6 @@ export interface AnswerTools {
   sources?(answer: string): { title: string; url: string | null }[];
 }
 
-export const WEB_USED =
-  'NOT_AVAILABLE: this answer already used the web, so the calendar and the mail stay closed. Say so and offer to look there in a ' +
-  'second question.';
 const day = z.string().describe('Date, YYYY-MM-DD');
 const PROBLEMS: Record<DraftProblem, string> = {
   title: 'a title of at most 200 characters is needed',

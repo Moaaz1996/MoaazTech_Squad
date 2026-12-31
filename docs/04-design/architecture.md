@@ -481,7 +481,7 @@ the server; RLS as a second wall); (3) app ↔ external processors (owner keys, 
   TLS 1.2+), V7 logging without sensitive data, V8 data protection (no-store), V12 files (type/size checks, no inline
   serving), V13 API (problem+json, rate limits), V14 configuration (security headers).
 - Security headers: strict CSP, HSTS, `X-Content-Type-Options`, `X-Frame-Options: DENY`,
-  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` allowing microphone for self only, no
+  `Referrer-Policy: strict-origin-when-cross-origin`, `Permissions-Policy` allowing microphone and sharing the screen (CR-037) for self only, no
   `X-Powered-By`. **CSP as built (CR-005, TD-002):** a new nonce per request in `src/proxy.ts`
   (`script-src 'self' 'nonce-…' 'strict-dynamic'`, no `'unsafe-inline'` scripts); `connect-src` allows only the app, the
   object-storage origin in use (the R2 EU endpoint, or the Supabase Storage origin when `STORAGE_PROVIDER=supabase`, CR-008) and the Supabase project (https and wss); `frame-ancestors 'none'`, `object-src 'none'`; API responses get `default-src 'none'`. The one exception is

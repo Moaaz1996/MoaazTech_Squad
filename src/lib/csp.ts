@@ -68,13 +68,14 @@ export function contentSecurityPolicy(options: {
   /** CR-020 C2 (ADR-039 §1): the bot check is configured, so its frame may be shown on the sign-up page. */
   botCheck?: boolean;
 }): string {
+  const storage = storageOrigins({
+    provider: options.storageProvider,
+    supabaseUrl: options.supabaseUrl,
+    r2AccountId: options.r2AccountId,
+  });
   const connect = [
     "'self'",
-    ...storageOrigins({
-      provider: options.storageProvider,
-      supabaseUrl: options.supabaseUrl,
-      r2AccountId: options.r2AccountId,
-    }),
+    ...storage,
     ...supabaseOrigins(options.supabaseUrl),
     ...(options.extraConnect ?? []),
     ...(options.dev ? ['ws:'] : []),
@@ -87,7 +88,8 @@ export function contentSecurityPolicy(options: {
     "font-src 'self'",
     `connect-src ${[...new Set(connect)].join(' ')}`,
     ...(options.botCheck ? [`frame-src ${TURNSTILE_ORIGIN}`] : []),
-    "media-src 'self' blob:",
+    // CR-037 (RULE-178): recordings are played from their signed addresses in the object storage.
+    `media-src ${[...new Set(["'self'", 'blob:', ...storage, ...(options.extraConnect ?? [])])].join(' ')}`,
     "object-src 'none'",
     "base-uri 'self'",
     "form-action 'self'",

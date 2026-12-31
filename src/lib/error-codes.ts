@@ -102,6 +102,8 @@ export const ERROR_DEFINITIONS = {
   REMINDER_IN_PAST: { status: 422, rule: 'RULE-030' },
   CONSENT_REQUIRED: { status: 422, rule: 'RULE-033' },
   MEETING_LIMIT_REACHED: { status: 422, rule: 'RULE-034' },
+  /** CR-037 (EC-360): no room for the video in the storage of the plan; the sound goes on. */
+  STORAGE_FULL: { status: 422, rule: 'RULE-176' },
   VOICE_TOO_LONG: { status: 422, rule: 'RULE-010' },
   SPEECH_NOT_RECOGNISED: { status: 422, rule: 'RULE-010' },
   AI_KEY_REJECTED: { status: 422, rule: 'RULE-051' },
