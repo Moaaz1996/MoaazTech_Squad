@@ -50,6 +50,7 @@ import { intlLocaleOf } from '@/lib/i18n/config';
 import { messagesFor } from '@/lib/i18n/messages';
 import { logger } from '@/lib/logger';
 import { consumeToken, RATE_LIMITS } from '@/lib/rate-limit';
+import { deleteNow } from '@/lib/storage/delete-now';
 import { objectStoreFromEnv } from '@/lib/storage/from-env';
 import { storageMaxFileBytes as storageMaxFileBytesFor } from '@/lib/storage/limits';
 import type { ObjectStore } from '@/lib/storage/object-store';
@@ -1040,6 +1041,7 @@ export function buildContainer(parts: ContainerParts): Container {
     deleteObjects: async (keys) => {
       for (const key of keys) await store?.delete(key).catch(() => undefined);
     },
+    deleteObjectsNow: (keys) => deleteNow(store, keys),
     knowledgeCards: (accountId, messageIds) => kb.cards(accountId, messageIds),
     live,
   });
@@ -1135,6 +1137,14 @@ export function buildContainer(parts: ContainerParts): Container {
       note: (a, id) => coordinator.restoreNote(a, id),
       task: (a, id) => coordinator.restoreTask(a, id),
       meeting: (a, id) => meetings.restore(a, id),
+    },
+    deleteNow: {
+      thread: (a, id) => chat.deleteTrashed(a, id),
+      kb_item: (a, id) => kb.deleteTrashed(a, id),
+      document: (a, id) => documents.deleteTrashed(a, id),
+      note: (a, id) => coordinator.deleteTrashed(a, 'note', id),
+      task: (a, id) => coordinator.deleteTrashed(a, 'task', id),
+      meeting: (a, id) => meetings.deleteTrashed(a, id),
     },
     restoreThread: async (a, id) => {
       await chat.restoreThread(a, id, 'en'); // API-115 needs only the outcome, not the thread

@@ -320,6 +320,27 @@ export async function purgeExpired(
   );
 }
 
+/** RULE-181: holds a knowledge file of the Trash until the end of the transaction, so nobody restores it meanwhile; undefined: not there. */
+export async function lockTrashed(
+  tx: Db,
+  accountId: string,
+  id: string,
+): Promise<{ storage_key: string; text_key: string | null } | undefined> {
+  const [row] = await tx.query<{ storage_key: string; text_key: string | null }>(
+    `select storage_key, text_key from public.document
+     where account_id = $1 and id = $2 and trashed_at is not null and purpose = 'knowledge' for update`,
+    [accountId, id],
+  );
+  return row;
+}
+
+export async function deleteTrashed(tx: Db, accountId: string, id: string): Promise<void> {
+  await tx.query(
+    `delete from public.document where account_id = $1 and id = $2 and trashed_at is not null and purpose = 'knowledge'`,
+    [accountId, id],
+  );
+}
+
 // --- ENH-005: one live document per file name ------------------------------------------------------------------
 
 /** Job kind that waits for a replacement upload (ENH-005); its payload names the new document. */

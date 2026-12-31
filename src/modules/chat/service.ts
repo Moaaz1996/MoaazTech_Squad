@@ -131,6 +131,8 @@ export interface ChatDeps {
   notify?: Notify;
   /** CR-009 (RULE-075): deletes the stored objects of chat attachments purged with their conversation. */
   deleteObjects?: (keys: string[]) => Promise<void>;
+  /** RULE-181: the same, but an error of the storage is thrown. */
+  deleteObjectsNow?: (keys: string[]) => Promise<void>;
   /** CR-009 (RULE-078): the knowledge cards of agent replies (kb module). */
   knowledgeCards?: (accountId: string, messageIds: string[]) => Promise<Map<string, KnowledgeCard>>;
   /** Live events (ADR-017): the card under a reply changed. */
@@ -166,6 +168,9 @@ export interface ThreadActivity {
   agents: { id: string; nameEn: string; nameAr: string; disclaimer: 'legal' | 'finance' | 'hr' | null }[];
   messages: { author: string; text: string }[];
 }
+
+const attachmentKeys = (attachments: repo.AttachmentKeys[]) =>
+  attachments.flatMap((a) => (a.text_key ? [a.storage_key, a.text_key] : [a.storage_key]));
 
 export class ChatService {
   constructor(private readonly deps: ChatDeps) {}
@@ -379,6 +384,14 @@ export class ChatService {
     await this.purgeExpired(accountId);
   }
 
+  /** API-274 (RULE-181): one conversation at once; knowledge taken from it stays (RULE-008). */
+  async deleteTrashed(accountId: string, id: string): Promise<void> {
+    const gone = await repo.deleteTrashedThread(this.deps.db, accountId, id, async (attachments) =>
+      this.deps.deleteObjectsNow?.(attachmentKeys(attachments)),
+    );
+    if (!gone) throw new AppError('NOT_FOUND');
+  }
+
   /** RULE-008 / RULE-075: expired threads and their attachments, from the database and from file storage. */
   private async purgeExpired(accountId: string): Promise<void> {
     const { attachments } = await repo.purgeExpiredThreads(this.deps.db, accountId, this.deps.clock.now());
@@ -386,7 +399,7 @@ export class ChatService {
   }
 
   private async deleteAttachmentObjects(attachments: repo.AttachmentKeys[]): Promise<void> {
-    const keys = attachments.flatMap((a) => (a.text_key ? [a.storage_key, a.text_key] : [a.storage_key]));
+    const keys = attachmentKeys(attachments);
     if (keys.length > 0) await this.deps.deleteObjects?.(keys).catch(() => undefined);
   }
 

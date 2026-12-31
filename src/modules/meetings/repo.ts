@@ -401,3 +401,26 @@ export async function purgeExpired(db: Db, accountId: string, now: Date): Promis
   );
   return { keys: rows.flatMap((r) => (r.key ? [r.key] : [])) };
 }
+
+/** RULE-181: holds a meeting of the Trash until the end of the transaction and gives its files; null: it is not in the Trash. */
+export async function lockTrashed(tx: Db, accountId: string, id: string): Promise<string[] | null> {
+  const [row] = await tx.query<{ transcript_key: string | null; upload_key: string | null }>(
+    `select transcript_key, upload_key from public.meeting
+     where account_id = $1 and id = $2 and trashed_at is not null for update`,
+    [accountId, id],
+  );
+  if (!row) return null;
+  const parts = await tx.query<{ key: string | null }>(
+    `select unnest(array[storage_key, video_key]) as key from public.meeting_chunk
+     where account_id = $1 and meeting_id = $2`,
+    [accountId, id],
+  );
+  return [row.transcript_key, row.upload_key, ...parts.map((p) => p.key)].filter((key) => key !== null);
+}
+
+export async function deleteTrashed(tx: Db, accountId: string, id: string): Promise<void> {
+  await tx.query(`delete from public.meeting where account_id = $1 and id = $2 and trashed_at is not null`, [
+    accountId,
+    id,
+  ]);
+}

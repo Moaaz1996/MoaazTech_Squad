@@ -2011,7 +2011,14 @@
     "reason_gone": "its 30 days are over, so it was deleted for good",
     "reason_name_exists": "name already used: restore it on its own to replace",
     "reason_conflict": "a chat attachment comes back only with its conversation",
-    "selectLimit": "You can restore up to {max} items at a time."
+    "selectLimit": "You can restore up to {max} items at a time.",
+    "deleteForGood": "Delete for good",
+    "deleteItem": "Delete {title} for good",
+    "deleteTitle": "Delete for good?",
+    "deleteQuestion": "<item></item> and its files are deleted at once. This cannot be undone.",
+    "deleted": "Deleted for good: {title}",
+    "deleteGone": "{title} is no longer in the Trash. Nothing was deleted.",
+    "deleteFailed": "It could not be deleted now and is still in the Trash. Please try again."
   },
   "activity": {
     "title": "Security activity",

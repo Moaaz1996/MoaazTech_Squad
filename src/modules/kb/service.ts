@@ -587,6 +587,14 @@ export class KbService {
     await repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
   }
 
+  /** API-274 (RULE-181). */
+  async deleteTrashed(accountId: string, id: string): Promise<void> {
+    const { db, clock } = this.deps;
+    const current = await repo.find(db, accountId, id, clock.now());
+    if (!current?.can_delete || !(await repo.deleteTrashed(db, accountId, id)))
+      throw new AppError('NOT_FOUND');
+  }
+
   // --- Knowledge from a document (API-056, FR-049) -----------------------------------------------------------
 
   /**

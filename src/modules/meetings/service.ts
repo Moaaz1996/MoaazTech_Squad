@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { AudioUnreadableError, cutAudio, probeAudio, splitAudio } from '@/lib/audio/media';
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { deleteNow } from '@/lib/storage/delete-now';
 import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
@@ -1212,6 +1213,16 @@ export class MeetingService {
       throw new AppError('GONE');
     }
     await repo.updateMeeting(db, accountId, id, { trashedAt: null }, clock.now());
+  }
+
+  /** API-274 (RULE-181): the meeting with its recording, video and transcript, at once. */
+  async deleteTrashed(accountId: string, id: string): Promise<void> {
+    await this.deps.db.transaction(async (tx) => {
+      const keys = await repo.lockTrashed(tx, accountId, id);
+      if (!keys) throw new AppError('NOT_FOUND');
+      await deleteNow(this.deps.store, keys);
+      await repo.deleteTrashed(tx, accountId, id);
+    });
   }
 
   /** RULE-064: 30 days after the Trash the meeting, its audio and transcript are deleted for good. */

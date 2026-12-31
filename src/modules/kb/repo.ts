@@ -205,6 +205,15 @@ export async function purgeExpired(db: Db, accountId: string, now: Date): Promis
   return rows.length;
 }
 
+/** RULE-181: one item of the Trash, at once. False: it is not in the Trash, or not this person's to delete (RULE-158). */
+export async function deleteTrashed(db: Db, accountId: string, id: string): Promise<boolean> {
+  const rows = await db.query(
+    `delete from public.kb_item where account_id = $1 and id = $2 and trashed_at is not null returning id`,
+    [accountId, id],
+  );
+  return rows.length > 0;
+}
+
 export interface CandidateRow {
   id: string;
   body: string;

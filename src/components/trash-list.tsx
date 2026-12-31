@@ -12,6 +12,7 @@ import { useNameConflict } from './name-conflict-dialog';
 import { buttonClasses } from './ui/button';
 import { chipClasses } from './ui/chip';
 import { CARD, PageHeader } from './ui/card';
+import { useConfirm } from './ui/dialog';
 import { CHECK } from './ui/field';
 import { useFormMessage, useToast } from './ui/toast';
 import { EmptyState } from './ui/empty-state';
@@ -41,7 +42,7 @@ const keyOf = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
  * The Trash for every item type (API-106, API-107, API-039; RULE-008, RULE-064): what was deleted in the last
  * 30 days, with the date it is deleted for good, and Restore. CR-012 (FR-107, RULE-082, design-system.md §8.3): tick
  * boxes, "Select all on this page" and "Restore selected" (API-115, up to 50); items that could not come back stay
- * ticked and are listed with the reason. There is no "delete several for good" (D-8).
+ * ticked and are listed with the reason. CR-038 (RULE-181): "Delete for good" for one item after a question; never for several (D-8).
  */
 export function TrashList({
   initial,
@@ -60,8 +61,10 @@ export function TrashList({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [failures, setFailures] = useState<{ item: TrashItemView; status: NotRestoredStatus }[]>([]);
   const [busy, setBusy] = useState(false);
+  const [deleting, setDeleting] = useState<string | null>(null);
   const toast = useToast();
   const conflict = useNameConflict();
+  const [confirm, confirmElement] = useConfirm();
   const tc = useTranslations('nameConflict');
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), { dateStyle: 'medium', timeZone });
   const selectAllRef = useRef<HTMLInputElement>(null);
@@ -106,6 +109,27 @@ export function TrashList({
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     removeItems(new Set([keyOf(item)]));
     setMessage({ kind: 'success', text: t('restored', { title: label(item) }) });
+  }
+
+  /** API-274: an item that is no longer in the Trash leaves the list too (EC-365); after another error it stays (EC-366). */
+  async function deleteForGood(item: TrashItemView) {
+    const title = label(item);
+    const sure = await confirm({
+      title: t('deleteTitle'),
+      description: t.rich('deleteQuestion', { item: () => <bdi className="font-medium">{title}</bdi> }),
+      confirmLabel: t('deleteForGood'),
+    });
+    if (!sure) return;
+    setDeleting(keyOf(item));
+    const res = await api(locale, `/trash/${item.type}/${item.id}`, { method: 'DELETE' });
+    setDeleting(null);
+    const gone = !res.ok && res.problem.code === 'NOT_FOUND';
+    if (res.ok || gone) removeItems(new Set([keyOf(item)]));
+    if (res.ok) setMessage({ kind: 'success', text: t('deleted', { title }) });
+    else {
+      const other = res.problem.code === 'SERVICE_UNAVAILABLE' ? t('deleteFailed') : res.problem.title;
+      setMessage({ kind: 'error', text: gone ? t('deleteGone', { title }) : other });
+    }
   }
 
   async function restoreSelected() {
@@ -238,6 +262,16 @@ export function TrashList({
                     <Icon name="restore" size={16} />
                     {t('restore')}
                   </button>
+                  <button
+                    type="button"
+                    className={buttonClasses('danger', 'sm')}
+                    disabled={deleting !== null}
+                    onClick={() => void deleteForGood(item)}
+                    aria-label={t('deleteItem', { title: label(item) })}
+                  >
+                    <Icon name="trash" size={16} />
+                    {t('deleteForGood')}
+                  </button>
                 </li>
               );
             })}
@@ -250,6 +284,7 @@ export function TrashList({
         </button>
       ) : null}
       {conflict.dialog}
+      {confirmElement}
     </>
   );
 }
