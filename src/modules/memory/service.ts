@@ -2,7 +2,7 @@ import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
 import type { Clock } from '@/lib/time/clock';
-import { estimateTokens, type ModelGateway } from '@/modules/ai';
+import { estimateTokens, SHORT_ANSWER_OUTPUT_TOKENS, type ModelGateway } from '@/modules/ai';
 import { contentHash, orQuery } from '@/modules/kb';
 import { wrapUntrusted } from '@/modules/web';
 
@@ -102,9 +102,9 @@ export class MemoryService {
       preferred: await gateway.lightModel(accountId),
       system: LEARN_PROMPT,
       messages: [{ role: 'user', content: text.slice(0, 8_000) }],
-      maxOutputTokens: 500,
+      maxOutputTokens: SHORT_ANSWER_OUTPUT_TOKENS,
     });
-    return result.status === 'complete' ? parseLearned(result.text, text) : null;
+    return result.status === 'complete' && result.text.trim() ? parseLearned(result.text, text) : null;
   }
 
   /** Job `memory.learn`: the number of entries kept or renewed for each agent that answered. */

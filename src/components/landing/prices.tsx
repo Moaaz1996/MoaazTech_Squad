@@ -1,17 +1,16 @@
 'use client';
 
-import { useFormatter, useLocale, useTranslations } from 'next-intl';
+import { useFormatter, useTranslations } from 'next-intl';
 import { useState } from 'react';
 
-import { yearSaving, type BillingPeriod } from '@/lib/price';
+import type { BillingPeriod } from '@/lib/price';
 import type { PublicPlan } from '@/lib/public-plan';
 
 import { nonCredentialInputProps } from '../form-fields';
+import { bothPeriods, PERIODS, usePlanOffer } from '../plan-offer';
 import { useDollars } from '../price-tag';
 import { MainButton, Reveal } from './parts';
 import { PublicShell } from './shell';
-
-const PERIODS = ['month', 'year'] as const satisfies readonly BillingPeriod[];
 
 function Check() {
   return (
@@ -23,38 +22,15 @@ function Check() {
 
 function PlanCard({ plan, wanted, contact }: { plan: PublicPlan; wanted: BillingPeriod; contact: boolean }) {
   const t = useTranslations('prices');
-  const arabic = useLocale() === 'ar';
   const format = useFormatter();
   const dollars = useDollars();
-  const team = plan.accountType === 'organization';
-  // EC-339: a plan with only one price shows that one, whatever is chosen above.
-  const price = plan.prices.find((p) => p.period === wanted) ?? plan.prices[0];
-  const month = plan.prices.find((p) => p.period === 'month');
-  const saving =
-    price?.period === 'year' && month ? yearSaving(month.priceMinor, price.priceMinor)?.percent : null;
-  const names = plan.agents.map((a) => (arabic ? a.ar : a.en));
-  const gigabytes = plan.storageBytes / 1024 ** 3;
-  const facts = [
-    team ? t('people', { count: plan.seatLimit }) : t('onePerson'),
-    plan.agentLimit >= names.length && names.length > 0
-      ? t('allAgents', { count: names.length })
-      : t('agents', { count: plan.agentLimit }),
-    t('searches', { count: plan.searchLimit }),
-    t('tasks', { count: plan.taskLimit }),
-    ...(plan.storageBytes > 0
-      ? [
-          gigabytes >= 1
-            ? t('storageGb', { size: Math.round(gigabytes * 10) / 10 })
-            : t('storageMb', { size: Math.round(plan.storageBytes / 1024 ** 2) }),
-        ]
-      : []),
-  ];
+  const { name, audience, price, saving, names, facts } = usePlanOffer(plan, wanted);
   return (
     <article className="sp-card" data-kind={plan.kind} data-testid="public-plan">
       <h2>
-        <bdi>{arabic ? plan.nameAr : plan.nameEn}</bdi>
+        <bdi>{name}</bdi>
       </h2>
-      <p className="sp-for">{t(team ? 'forTeam' : 'forOne')}</p>
+      <p className="sp-for">{audience}</p>
       <div className="sp-price">
         {plan.kind === 'trial' ? (
           <>
@@ -122,7 +98,7 @@ export function Prices({
 }) {
   const t = useTranslations('prices');
   const [period, setPeriod] = useState<BillingPeriod>('month');
-  const both = PERIODS.every((p) => plans?.some((plan) => plan.prices.some((x) => x.period === p)));
+  const both = bothPeriods(plans ?? []);
   return (
     <PublicShell page="prices" signUpOpen={signUpOpen} contactEmail={contactEmail}>
       <section className="sp-top">

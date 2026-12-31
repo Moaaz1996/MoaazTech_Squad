@@ -143,7 +143,8 @@ export interface AppProvider {
   granted(scopes: string[], asked: AppPart[]): AppPart[];
   /** Withdraws the access where the provider offers it; never throws. */
   revoke(refreshToken: string): Promise<void>;
-  listEvents(token: string, from: Date, to: Date): Promise<AppEvent[]>;
+  /** `more`: the calendar has more events in this time than were read (DEF-049). */
+  listEvents(token: string, from: Date, to: Date): Promise<{ events: AppEvent[]; more: boolean }>;
   getEvent(token: string, id: string): Promise<AppEvent>;
   createEvent(token: string, event: EventDraft, onceKey: string): Promise<void>;
   updateEvent(token: string, before: AppEvent, change: EventChange): Promise<void>;

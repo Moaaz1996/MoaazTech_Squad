@@ -2098,3 +2098,16 @@ account or the login delete the key at once; closing the app, the plan and the t
 - **Where it is closed:** Telegram, Teams, scheduled tasks and the daily report get no mail tool; the plan, the portal's switch, the team's switch and the connection are checked at each use.
 - **Accepted:** Microsoft gives one key for all parts of a connection. When only the mail part ends (plan, EC-302), our code stops using it, but Microsoft's permission stays until the person
   disconnects or removes it there. **Not proved:** a real mailbox (R-54).
+
+## 20. Second look at everything built since 2026-12-29, 2026-12-31
+
+Read again: connected calendars, files and mail (`src/modules/apps`, `src/apps`), Microsoft Teams (`src/channels/teams`, `src/modules/channels`), skills and memory, the public price page, and
+the migrations 20270118000000 to 20270124000000. **No new security finding.** Two mistakes in how things work were found and fixed: DEF-048 and DEF-049 (`docs/06-code-review/code-review-report.md`).
+
+- **Closed again by reading:** no agent tool can change or send anything; a card is sent once and only in the version the person saw; keys of apps never leave the server or our fixed list of
+  addresses; the Teams webhook checks signature, app, time and address before it stores anything; every new table gives a row to its person alone; only the platform owner can open an app or
+  Teams or give a plan for life.
+- **Libraries:** `npm audit` reports 0 known problems in what we deliver.
+- **Supabase's own check of staging:** 23 notes "row rules without a policy" are meant that way (closed tables of the platform, read only through functions). Two warnings are known: `pg_net` is
+  in the schema `public`, and Supabase's check of leaked passwords is off, because our own check (CR-018) does it.
+- **To check with a real Microsoft account:** whether Teams sends `<`, `>` and `&` in a person's text as they are or as `&lt;` (R-55); it changes only how the text reads.

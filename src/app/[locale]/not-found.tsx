@@ -1,19 +1,18 @@
 import { useTranslations } from 'next-intl';
 
+import { SignedOutFrame } from '@/components/signed-out-frame';
+import { buttonClasses } from '@/components/ui/button';
 import { Link } from '@/lib/i18n/navigation';
-import { PAGE_TITLE } from '@/components/ui/card';
-import { LINK } from '@/components/ui/field';
 
 export default function NotFound() {
-  const t = useTranslations();
+  const t = useTranslations('notFoundPage');
   return (
-    <main id="main" className="mx-auto max-w-5xl px-4 py-10">
-      <h1 className={PAGE_TITLE}>{t('errors.NOT_FOUND')}</h1>
-      <p className="mt-4">
-        <Link href="/" className={LINK}>
-          {t('app.name')}
+    <SignedOutFrame title={t('title')} intro={t('text')} testId="not-found">
+      <p className="mt-6">
+        <Link href="/" className={buttonClasses()}>
+          {t('home')}
         </Link>
       </p>
-    </main>
+    </SignedOutFrame>
   );
 }

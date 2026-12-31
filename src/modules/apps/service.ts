@@ -186,6 +186,8 @@ export interface EventsAnswer {
   events: { event: AppEvent; connection: repo.ConnectionRow }[];
   /** Addresses of calendars that could not be read (EC-305). */
   failed: string[];
+  /** Addresses of calendars with more events in this time than one answer reads (DEF-049). */
+  cut: string[];
 }
 
 /**
@@ -461,12 +463,13 @@ export class AppService {
     keyOf: (row: repo.ConnectionRow) => Promise<string> = (row) =>
       row.state === 'active' ? this.token(accountId, row) : Promise.reject(new AppProviderError('reconnect')),
   ): Promise<EventsAnswer> {
-    const answer: EventsAnswer = { events: [], failed: [] };
+    const answer: EventsAnswer = { events: [], failed: [], cut: [] };
     await Promise.all(
       rows.map(async (connection) => {
         try {
           const key = await keyOf(connection);
-          const events = await this.provider(connection.provider).listEvents(key, from, to);
+          const { events, more } = await this.provider(connection.provider).listEvents(key, from, to);
+          if (more) answer.cut.push(connection.address);
           answer.events.push(...events.map((event) => ({ event, connection })));
         } catch (error) {
           if (!(error instanceof AppProviderError)) throw error;
@@ -494,7 +497,10 @@ export class AppService {
     if (rows.length === 0) return null;
     let timer: NodeJS.Timeout | undefined;
     const late = new Promise<EventsAnswer>((resolve) => {
-      timer = setTimeout(() => resolve({ events: [], failed: rows.map((r) => r.address) }), DAY_WAIT_MS);
+      timer = setTimeout(
+        () => resolve({ events: [], cut: [], failed: rows.map((r) => r.address) }),
+        DAY_WAIT_MS,
+      );
     });
     const { events, failed } = await Promise.race([this.events(accountId, rows, from, to), late]).finally(
       () => clearTimeout(timer),

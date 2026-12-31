@@ -280,6 +280,21 @@ describe('CR-009 in-chat knowledge question (US-062)', () => {
       .map((s) => s.trim())
       .filter((s) => s && !s.endsWith('?'));
 
+  it('DEF-048 the judge has room to think, and an empty answer is not "different"', async () => {
+    await addItem('VAT in KSA is 15%');
+    statementsFor = () => ['Companies in KSA pay VAT of 15% each quarter'];
+    judgeSays = '';
+    const threadId = await newThread();
+    await say(threadId, '@Finance Companies in KSA pay VAT of 15% each quarter');
+    await app.settle();
+    const judged = app.models.calls.filter((c) => c.system.startsWith(JUDGE));
+    expect(judged.length).toBeGreaterThan(0);
+    expect(judged[0]!.maxOutputTokens).toBeGreaterThanOrEqual(1_000);
+    // It waits on the Suggestions tab instead of being taken as new.
+    const waiting = await app.db.query(`select 1 from public.proposal where status = 'pending'`);
+    expect(waiting).toHaveLength(1);
+  });
+
   // --- web card --------------------------------------------------------------------------------------------
 
   it('US-062 TC-233 RULE-078 RULE-016 a contradiction is asked under the reply; Keep old stores nothing', async () => {

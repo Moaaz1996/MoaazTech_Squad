@@ -3689,6 +3689,12 @@
     "daysLeft": "{days, plural, one {# day left} other {# days left}}",
     "change": "You cannot change the plan here yet.",
     "seePrices": "See all plans and prices",
+    "allTitle": "All plans",
+    "back": "Back to your plan",
+    "current": "Your plan now",
+    "how": "To change to one of these plans, write to us and we turn it on for you:",
+    "howLater": "Changing the plan here comes later.",
+    "noPlans": "There are no plans to choose from yet.",
     "limits": "Limits of the plan",
     "limitsHelp": "Web searches start again on the first day of each month (UTC). Everything else counts what you have now.",
     "of": "{used} of {limit}",
@@ -4174,5 +4180,10 @@
     "emptyFolder": "This folder is empty.",
     "notAllowed": "This type or size cannot be added.",
     "more": "Only the first 200 entries are shown. Open a smaller folder to see others."
+  },
+  "notFoundPage": {
+    "title": "Page not found",
+    "text": "There is no page at this address. It may have moved, or the link is not complete.",
+    "home": "Go to the start page"
   }
 }

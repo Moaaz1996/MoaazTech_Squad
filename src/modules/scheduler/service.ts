@@ -19,7 +19,13 @@ import {
   type ConfidentialText,
   type DisclaimerKind,
 } from '@/modules/agents';
-import { ProviderSearch, type GatewayResult, type ModelGateway, type PreferredModel } from '@/modules/ai';
+import {
+  ProviderSearch,
+  SHORT_ANSWER_OUTPUT_TOKENS,
+  type GatewayResult,
+  type ModelGateway,
+  type PreferredModel,
+} from '@/modules/ai';
 import type { Notify } from '@/modules/notifications';
 import {
   guardQuery,
@@ -608,7 +614,7 @@ export class SchedulerService {
       preferred: await gateway.lightModel(accountId), // RULE-053
       system: PLAN_PROMPT,
       messages: [{ role: 'user', content: `Topic: ${task.topic}` }],
-      maxOutputTokens: 200,
+      maxOutputTokens: SHORT_ANSWER_OUTPUT_TOKENS,
     });
     if (plan.status !== 'complete') throw failure(plan);
     if (!web.configured) throw new TrackingError('WEB_NOT_CONFIGURED');

@@ -667,7 +667,7 @@ export class TurnEngine {
           content: `${thread.running_summary ? `Current summary:\n${thread.running_summary}\n\n` : ''}New messages:\n${transcript}`,
         },
       ],
-      maxOutputTokens: 600,
+      maxOutputTokens: 1_536, // 300 words, and the hidden reasoning of some models (DEF-048)
     });
     if (result.status !== 'complete' || !result.text.trim()) return false;
     await repo.setSummary(

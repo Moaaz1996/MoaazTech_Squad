@@ -46,7 +46,10 @@ const eventSchema = z.looseObject({
     )
     .default([]),
 });
-const listSchema = z.looseObject({ value: z.array(z.unknown()) });
+const listSchema = z.looseObject({
+  value: z.array(z.unknown()),
+  '@odata.nextLink': z.string().nullish(),
+});
 const itemSchema = z.looseObject({
   id: z.string().min(1).max(500),
   name: z.string().min(1),
@@ -241,7 +244,7 @@ export class MicrosoftApps implements AppProvider {
     );
   }
 
-  async listEvents(token: string, from: Date, to: Date): Promise<AppEvent[]> {
+  async listEvents(token: string, from: Date, to: Date): Promise<{ events: AppEvent[]; more: boolean }> {
     const query = new URLSearchParams({
       startDateTime: from.toISOString(),
       endDateTime: to.toISOString(),
@@ -252,7 +255,11 @@ export class MicrosoftApps implements AppProvider {
     const { body } = await this.call(token, `/me/calendarView?${query.toString()}`);
     const list = listSchema.safeParse(body);
     if (!list.success) throw new AppProviderError('unavailable');
-    return list.data.value.map(toEvent).filter((e) => e !== null);
+    const { value } = list.data;
+    return {
+      events: value.map(toEvent).filter((e) => e !== null),
+      more: Boolean(list.data['@odata.nextLink']) || value.length >= MAX_EVENTS,
+    };
   }
 
   async getEvent(token: string, id: string): Promise<AppEvent> {
