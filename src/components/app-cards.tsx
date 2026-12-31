@@ -129,7 +129,8 @@ export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next
         </Chip>
       </div>
       <p className={HINT}>
-        {t(isMail ? 'mailAccount' : 'account')} <bdi dir="ltr">{card.address}</bdi>
+        {t(isMail ? 'mailAccount' : 'account')} {t(`app_${card.provider}`)}{' '}
+        <bdi dir="ltr">{card.address}</bdi>
       </p>
       {editing && open && card.mail ? (
         <MailForm

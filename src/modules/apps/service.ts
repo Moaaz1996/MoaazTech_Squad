@@ -6,6 +6,8 @@ import { keyedHash, keyedHashes } from '@/lib/crypto/keyed-hash';
 import { deleteSecret, revealSecret, storeSecret } from '@/lib/crypto/secrets';
 import type { Db } from '@/lib/db/types';
 import type { Locale } from '@/lib/i18n/config';
+import { recordError } from '@/lib/error-log';
+import { errorReference } from '@/lib/error-reference';
 import { AppError } from '@/lib/errors';
 import type { Clock } from '@/lib/time/clock';
 import type { ActivityEvent, ActivityMetadata, RequestMeta, SessionUser } from '@/modules/auth';
@@ -941,6 +943,14 @@ export class AppService {
         await repo.endAction(db, accountId, id, 'sending', 'unclear');
         throw error;
       }
+      // DEF-053: the Logs page shows why; the person sees only that it was refused.
+      if (!error.certain || error.failure === 'refused')
+        await recordError({
+          action: `app:${row.provider}.${row.kind}`,
+          code: error.certain ? `APP_REFUSED_${error.reason ?? 'OTHER'}` : 'APP_UNCLEAR',
+          httpStatus: null,
+          reference: errorReference(id),
+        });
       if (!error.certain) await repo.endAction(db, accountId, id, 'sending', 'unclear');
       else if (error.failure === 'not_found')
         await repo.endAction(db, accountId, id, 'sending', 'changed', { gone: true });

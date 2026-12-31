@@ -62,6 +62,7 @@
 | 1.48 | 2026-12-30 | developer | CR-035, step 2: Outlook mail (US-151, US-152; §3bx, DEV-275). Tested with a test double, not yet with a real account. Migration `20270124000000_wave_c_app_mail.sql` (staging: see staging-status.md) |
 | 1.49 | 2026-12-31 | developer | Owner's wish of 2026-12-31: a tab "Plan" in the settings of the customer app (US-156; §3by, DEV-276). DEF-046 and DEF-047 fixed. No migration |
 | 1.50 | 2026-12-31 | developer | Owner's wish of 2026-12-31: the plans and prices open inside the settings (US-156; §3by, DEV-277). DEF-047 confirmed fixed with the real Groq and Google on staging. DEF-048 to DEF-051 found in a review and a full test, and fixed. No migration |
+| 1.51 | 2026-12-31 | developer | Owner's test with Outlook and Google together: DEF-052 to DEF-054 found and fixed (§3by). No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3571,3 +3572,13 @@ Tests: `apps.test.ts`, `app-links.test.ts`.
 
 **DEF-050, DEF-051 (Low, fixed here).** `[locale]/[...unknown]` leads every unknown address to our own "Page not found" in its language; the language switch is narrower on a phone, so the
 pages before sign-in no longer move sideways. Test: `01-public.spec.ts`.
+
+**DEF-052 (High, fixed here).** With Outlook and Google connected, a new event went to the calendar that was connected first, without a word, and the agent saw only addresses. Now the
+agent knows each calendar and mailbox by app and address, "in Outlook" finds the right one, and without a name it asks (`chooseRow` in `src/modules/apps/tools.ts`). The card names the app.
+Test: `app-links.test.ts`.
+
+**DEF-053 (Low, fixed here).** Google refused a new event with a guest and nothing said why. A refusal is now in the Logs page as a code (`APP_REFUSED_LIMIT`, `_FORBIDDEN`, `_INVALID`, `_OTHER`, or
+`APP_UNCLEAR`), never with the text of the provider. The cause of that one refusal is not known yet. Tests: `app-links.test.ts`.
+
+**DEF-054 (Medium, fixed here).** Answers showed `**bold**`, `-` and `|` as raw signs. `src/lib/message-format.ts` and `MessageText` now show headings, lists, tables, code, bold and italic; no HTML is
+taken from an answer, and a link shows its full address and is not clickable. What a person typed stays as typed. Tests: `message-format.test.ts`, `07-chat.spec.ts`.

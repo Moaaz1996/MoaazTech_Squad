@@ -4,6 +4,7 @@ import { apiRequest, DOWNLOAD_TIMEOUT_MS, tokenRequest } from './oauth';
 import {
   AppProviderError,
   MAX_EVENTS,
+  refusalOf,
   type AppEvent,
   type AppPart,
   type AppProvider,
@@ -252,6 +253,8 @@ export class GoogleApps implements AppProvider {
     if (result.isError)
       throw new AppProviderError(
         /not.?found|\b404\b/iu.test(text) ? 'not_found' : safe ? 'unavailable' : 'refused',
+        true,
+        refusalOf(0, text),
       );
     if (result.structuredContent !== undefined) return result.structuredContent;
     try {

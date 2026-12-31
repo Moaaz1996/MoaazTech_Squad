@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { AppProviderError, type ProviderConfig, type Tokens } from '@/modules/apps';
+import { AppProviderError, refusalOf, type ProviderConfig, type Tokens } from '@/modules/apps';
 
 const tokenSchema = z.looseObject({
   access_token: z.string().min(1),
@@ -86,7 +86,7 @@ export async function apiRequest(
     if (res.status === 401) throw new AppProviderError('reconnect');
     if (res.status === 404 || res.status === 410) throw new AppProviderError('not_found');
     if (res.status === 429 || res.status >= 500) throw new AppProviderError('unavailable');
-    if (!res.ok) throw new AppProviderError('refused');
+    if (!res.ok) throw new AppProviderError('refused', true, refusalOf(res.status, raw));
     return { status: res.status, body: raw ? JSON.parse(raw) : null };
   } catch (error) {
     if (error instanceof AppProviderError) throw error;

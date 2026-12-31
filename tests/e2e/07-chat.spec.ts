@@ -206,6 +206,20 @@ test('US-050 TC-157 US-051 TC-158 Arabic: RTL paragraphs with LTR links and numb
   await expectNoSeriousA11yViolations(page);
 });
 
+test('US-050 DEF-054 an answer shows headings, bold words, lists and tables; typed text stays as typed', async () => {
+  await newThread();
+  await send('@Finance [[format]] a **plan** please');
+  await expect(page.getByTestId('owner-message').last()).toContainText('a **plan** please');
+  const reply = agentMessages().last();
+  await expect(reply).toHaveAttribute('data-status', 'complete');
+  await expect(reply.locator('strong', { hasText: 'Title:' })).toBeVisible();
+  await expect(reply.getByRole('listitem')).toHaveCount(5);
+  await expect(reply.getByRole('cell', { name: '15:00' })).toBeVisible();
+  await expect(reply).not.toContainText('**');
+  await expect(reply).not.toContainText('##');
+  await expectNoSeriousA11yViolations(page);
+});
+
 test('US-005 TC-018 DEF-046 a new version of the notice is asked when a message is sent, and in the settings', async () => {
   const oldNotice = () => page.request.post(`${upstreamOrigin}/__test/old-notice`);
   await newThread();

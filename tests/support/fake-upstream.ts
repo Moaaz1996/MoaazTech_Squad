@@ -181,6 +181,16 @@ export function fakeReply(
   if (question.includes('[[mom]]')) return { pieces: [FAKE_MOM_JSON], delayMs: 10, cut: false };
   if (question.includes('[[report]]')) return { pieces: [FAKE_REPORT_JSON], delayMs: 10, cut: false };
   if (question.includes('[[plan]]')) return { pieces: [FAKE_PLAN_JSON], delayMs: 10, cut: false };
+  if (question.includes('[[format]]'))
+    return {
+      pieces: [
+        '## Plan\n\nI prepared a **meet',
+        'ing** for *Riyadh*:\n\n- **Title:** Test\n- **Place:** Riyadh\n  - Room `B2`\n\n1. First\n2. Second\n\n',
+        '| Day | Time |\n|---|---|\n| **Friday** | 15:00 |\n| Saturday | 09:30 |\n\nPress **Confirm**.',
+      ],
+      delayMs: 10,
+      cut: false,
+    };
   if (question.includes('[[slow]]')) {
     return { pieces: Array.from({ length: 60 }, (_, i) => `piece${i} `), delayMs: 120, cut: false };
   }

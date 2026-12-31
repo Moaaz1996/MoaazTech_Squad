@@ -565,7 +565,40 @@ describe.each(['microsoft', 'google'] as const)('US-150 cards at %s', (provider)
     expect(again.state).toBe('open');
     calendar.script = [403];
     expect((await json<AppAction>(await confirm(again))).state).toBe('failed');
+    // DEF-053: the Logs page gets the reason as a code.
+    expect(
+      await app.db.query(
+        `select action, error_code from ops.error_event where action = $1 and error_code like 'APP_REFUSED%'`,
+        [`app:${provider}.event_create`],
+      ),
+    ).toEqual([{ action: `app:${provider}.event_create`, error_code: 'APP_REFUSED_FORBIDDEN' }]);
     expect(calendar.events).toEqual([]);
+  });
+
+  it('DEF-052 with Outlook and Google the named calendar is used; without a name the agent asks', async () => {
+    await connect('google');
+    await connect('microsoft');
+    const wants = async (calendar?: string) => {
+      steps({
+        toolCalls: [{ toolName: 'prepare_event', input: { ...create, ...(calendar ? { calendar } : {}) } }],
+      });
+      const { threadId, seen } = await ask();
+      return { seen, items: await cards(threadId) };
+    };
+    const open = await wants();
+    expect(open.seen).toContain('WHICH_CALENDAR: there are ');
+    expect(open.seen).toMatch(/Google person@google\.test/u);
+    expect(open.seen).toMatch(/Outlook person@microsoft\.test/u);
+    expect(open.items).toEqual([]);
+    for (const [name, provider] of [
+      ['Outlook', 'microsoft'],
+      ['Google calendar', 'google'],
+      ['person@microsoft.test', 'microsoft'],
+    ] as const)
+      expect((await wants(name)).items).toMatchObject([{ provider }]);
+    const other = await wants('somebody@outlook.com');
+    expect(other.seen).toContain('UNKNOWN_CALENDAR');
+    expect(other.items).toEqual([]);
   });
 
   it('EC-303 a repeated event: one or all; a new time only for one', async () => {
