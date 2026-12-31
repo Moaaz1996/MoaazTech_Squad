@@ -17,7 +17,8 @@ import { storeSecret } from '@/lib/crypto/secrets';
 import { withAccountContext } from '@/lib/db/context';
 import { buildExport } from '@/modules/privacy/export';
 
-import { wavBytes } from '../support/audio';
+import { wavBytes, webmOpusBytes } from '../support/audio';
+import { speechAnswers, transcriptions } from '../support/fake-upstream';
 import type { Script } from '../support/fake-models';
 import { contractErrors } from '../support/openapi';
 import { apiRequest, call, createTestApp, signInOwner, type TestApp } from './support/app';
@@ -67,6 +68,7 @@ beforeEach(async () => {
   await quota(account, null);
   app.store.reset();
   app.models.reset();
+  speechAnswers.length = 0;
   cookie = await signInOwner(app);
   await connectAi(app);
   const secretId = await storeSecret(
@@ -512,5 +514,47 @@ describe('US-176 the Coordinator hands out the minutes (RULE-180, EC-364)', () =
     const legal = await ask('@Legal give me the minutes');
     expect(legal.tools).not.toContain('meetings_find');
     expect(legal.told).not.toContain('meetings_find');
+  });
+});
+
+describe('DEF-056 the parts that the speech service left out', () => {
+  const said = (text: string, start: number, end: number) => ({
+    start,
+    end,
+    text,
+    no_speech_prob: 0.02,
+    avg_logprob: -0.2,
+  });
+  const first = {
+    text: 'We start with the budget of the year. Thank you.',
+    language: 'arabic',
+    duration: 60,
+    segments: [said('We start with the budget of the year.', 0, 5), said('Thank you.', 30, 60)],
+  };
+
+  it('sends them once more and puts the text in its place, in the language of the part', async () => {
+    const id = await begin();
+    await rows(`update public.meeting set language_hint = 'auto' where id = $1`, [id]);
+    transcriptions.length = 0;
+    speechAnswers.push(
+      first,
+      { segments: [said('Sara sends the offer', 0, 20)] },
+      { segments: [said('on Thursday.', 0, 9)] },
+    );
+    expect((await upload(id, 0, await webmOpusBytes(60))).status).toBe(202);
+    await done(id);
+    expect((await meeting(id)).transcript).toBe(
+      'We start with the budget of the year. Sara sends the offer on Thursday.',
+    );
+    expect(transcriptions.map((t) => t.language)).toEqual([null, 'ar', 'ar']);
+    expect(transcriptions[1]?.bytes).toBeLessThan((transcriptions[0]?.bytes ?? 0) * 0.6);
+  });
+
+  it('keeps the first text when the second look finds nothing', async () => {
+    const id = await begin();
+    speechAnswers.push(first, { segments: [] }, { text: '' });
+    await upload(id, 0, await webmOpusBytes(60));
+    await done(id);
+    expect((await meeting(id)).transcript).toBe(first.text);
   });
 });

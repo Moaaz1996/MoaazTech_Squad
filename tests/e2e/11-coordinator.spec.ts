@@ -309,6 +309,7 @@ test('US-035 TC-114/TC-115 Record stays disabled until consent; a browser record
 
 test('US-038 TC-123 an uploaded recording with consent is transcribed and summarised', async () => {
   await page.goto('/en/meetings');
+  await expect(page.getByTestId('meetings-trash')).toHaveAttribute('href', '/en/trash');
   await page.getByTestId('meeting-file').setInputFiles({
     name: 'board-call.wav',
     mimeType: 'audio/wav',

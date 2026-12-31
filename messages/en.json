@@ -1331,6 +1331,7 @@
     "tooLong": "Max 3 hours per meeting.",
     "uploadFailed": "The upload did not finish. Try again.",
     "listTitle": "Your meetings",
+    "inTrash": "Meetings you delete stay in the <trash>Trash</trash> for 30 days. You can restore them there.",
     "empty": "No meetings yet.",
     "untitled": "Untitled meeting",
     "status_recording": "Recording",

@@ -197,6 +197,15 @@ export function MeetingsScreen({
           ))}
         </ul>
       )}
+      <p className="mt-3 text-sm text-mute">
+        {t.rich('inTrash', {
+          trash: (chunks) => (
+            <Link href="/trash" className="font-medium text-ink underline" data-testid="meetings-trash">
+              {chunks}
+            </Link>
+          ),
+        })}
+      </p>
     </>
   );
 }

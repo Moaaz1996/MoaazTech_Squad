@@ -65,6 +65,7 @@
 | 1.51 | 2026-12-31 | developer | Owner's test with Outlook and Google together: DEF-052 to DEF-054 found and fixed (§3by). No migration |
 | 1.52 | 2026-12-31 | developer | Owner's test: Google refused a cancellation and an event with a guest. DEF-055 found and fixed: Google's own question is shown on the card (§3by). No migration |
 | 1.53 | 2026-12-31 | developer | CR-037: record online meetings with sound and optional video, the recording beside its transcript, storage notice, minutes from the Coordinator (US-173 to US-176; §3bz, DEV-278). Tested with a test double of the share dialog, not yet with a real meeting. Migration `20270125000000_wave_c_online_meetings.sql` (staging: see staging-status.md) |
+| 1.54 | 2026-12-31 | developer | First real Google Meet on staging: sound of both sides, video and player work. DEF-056 (gaps in the transcript) and DEF-057 (invented participants) found by the owner and fixed; link to the Trash on the Meetings page (§3bz). No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3608,6 +3609,16 @@ and hands them out in the chat.
 Migration `20270125000000_wave_c_online_meetings.sql`: `meeting_chunk.video_key` and `video_bytes`, `account.storage_notice`, function `app.note_storage_use()`, kind `meeting` of a source. Sizes of
 recordings that were deleted before are cleared, so they stop counting.
 
-**Not proved yet:** a real meeting in Chrome and Edge, the sound of the Teams and Zoom programs through a shared screen, and playing from the real file storage.
+**Proved by the owner on staging (2026-12-31):** a real Google Meet with video; both voices are in the recording and it plays from the real file storage. **Not proved yet:** the sound of the Teams and Zoom programs through a shared screen.
 
 Tests: `online-meetings.test.ts`, `join.test.ts`, `11-coordinator.spec.ts` (in the browser, with a test double of the share dialog). Decisions: DEV-278 (§4).
+
+**DEF-056 (High, fixed here as far as our side can).** Whisper writes nothing, or one short sentence, for stretches with quiet voices, several speakers or silence. The answer has the time of each
+sentence, so `src/modules/meetings/second-look.ts` finds stretches of 6 seconds or more without text (or with fewer than 4 letters a second) and sends them once more: at most 5 pieces for a part of
+5 minutes, about 30 seconds each, in the language of the part. The look that found more is kept; a failure keeps the first text. Sentences that the model marks as probable silence are left out. The
+recorder evens out the loudness of both sides before recording. The log has `meetings.second_look` with numbers only. The extra pieces count in the use of the speech service (Groq limits requests and
+minutes of sound per day). **To be proved with a real meeting.** Tests: `second-look.test.ts`, `online-meetings.test.ts`.
+
+**DEF-057 (Medium, fixed here).** The instructions for the minutes and the summary now say that the transcript can be wrong, and that an empty list or
+"too unclear" is better than a guess. Participants stay empty for the person to fill in: a name that is said is not somebody who is there (owner, 2026-12-31). How the names of those who joined
+can be found is asked in a change request of its own.

@@ -90,8 +90,11 @@ export async function captureOnline(withVideo: boolean): Promise<OnlineCapture> 
   const mixed = context.createMediaStreamDestination();
   mixed.channelCount = 1;
   mixed.channelCountMode = 'explicit';
-  for (const stream of [shared, microphone])
-    context.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(mixed);
+  for (const stream of [shared, microphone]) {
+    // DEF-056: quiet voices come closer to loud ones, because the speech service skips what is too quiet.
+    const even = new DynamicsCompressorNode(context, { threshold: -40, knee: 20, ratio: 4 });
+    context.createMediaStreamSource(new MediaStream(stream.getAudioTracks())).connect(even).connect(mixed);
+  }
   return {
     sound: mixed.stream,
     picture: new MediaStream([...shared.getVideoTracks(), ...mixed.stream.getAudioTracks()]),

@@ -228,7 +228,7 @@ describe('US-035 consent and recording (API-083..086)', () => {
     expect(meeting.mom).toMatchObject({
       status: 'draft',
       title: 'Budget review',
-      participants: ['Moaaz', 'Sara'],
+      participants: [], // a name that is said is not somebody who is there (DEF-057)
       topics: ['Budget', 'Delivery'],
       decisions: ['Deliver on Thursday'],
       openIssues: ['Vendor price'],

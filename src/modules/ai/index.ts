@@ -69,5 +69,6 @@ export {
   type SpeechDeps,
   type SpeechFailure,
   type SpeechOutcome,
+  type SpeechSegment,
   type SpeechRequest,
 } from './speech';
