@@ -3619,5 +3619,6 @@ sentence, so `src/modules/meetings/second-look.ts` finds stretches of 6 seconds 
 recorder evens out the loudness of both sides before recording. The log has `meetings.second_look` with numbers only. The extra pieces count in the use of the speech service (Groq limits requests and
 minutes of sound per day). **To be proved with a real meeting.** Tests: `second-look.test.ts`, `online-meetings.test.ts`.
 
-**DEF-057 (Medium, fixed here).** The instructions for the minutes and the summary now say that the transcript can be wrong, that a participant is only somebody clearly named as present, and that an
-empty list or "too unclear" is better than a guess. Voices are not recognised, so nobody is named who was not named in the meeting.
+**DEF-057 (Medium, fixed here).** The instructions for the minutes and the summary now say that the transcript can be wrong, and that an empty list or
+"too unclear" is better than a guess. Participants stay empty for the person to fill in: a name that is said is not somebody who is there (owner, 2026-12-31). How the names of those who joined
+can be found is asked in a change request of its own.
