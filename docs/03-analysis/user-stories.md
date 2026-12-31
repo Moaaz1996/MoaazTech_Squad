@@ -30,7 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
-| E-21 | Online meetings (CR-037) | US-173..US-176 |
+| E-21 | Online meetings (CR-037) | US-173..US-176; US-177 Trash (CR-038) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4680,4 +4680,28 @@ Scenario: Ask about a meeting
 Scenario: Preparation failed
   Given the AI could not make the minutes
   Then the page offers "Try again"
+```
+
+### US-177 — Delete for good from the Trash (CR-038, owner decision 2026-12-31)
+**As a** customer **I want** to delete an item of the Trash at once **so that** it is really gone and its storage is free.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-198, FR-107, RULE-181, RULE-064, EC-365, EC-366, UC-021 |
+
+```gherkin
+Scenario: Delete for good
+  Given a meeting with a video is in the Trash
+  When I press "Delete for good" and confirm
+  Then the meeting, its recording and its video are deleted at once
+  And their storage no longer counts
+
+Scenario: Change my mind
+  When I press "Delete for good" and then "Cancel"
+  Then the item stays in the Trash
+
+Scenario: Restored in another window
+  Given I restored the item in another window
+  When I confirm "Delete for good"
+  Then nothing is deleted and I am told that it is no longer in the Trash
 ```
