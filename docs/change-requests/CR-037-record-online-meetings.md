@@ -20,6 +20,7 @@
 > 7. **Notice at 80 % of the storage** and again when it is full. When it is full only the video stops; the sound and the minutes go on.
 > 8. **Minutes:** made by themselves, once, after every meeting, as today. New: ask the **Coordinator** in the chat for them, or what was decided. It hands them out and never changes them.
 >    "Try again" shows only when the preparation failed.
+> 9. **Minutes and transcript stay until the user deletes them.** The old rule said 365 days like the chats; the software never did that, and the rule is corrected now.
 
 ## 1. What is wrong or missing
 The recorder hears only the microphone. With headphones the other people in an online meeting are missing. Video cannot be recorded. The sound is stored, but
@@ -32,7 +33,7 @@ about the rules and it is only from which browsers to remember the users"; 12:33
 ## 3. Proposed change
 | Document | Section | Current | Proposed |
 |---|---|---|---|
-| BRD | Rules, edge cases | RULE-033..RULE-036 (microphone, audio only) | RULE-175..RULE-180; EC-357..EC-364; note on RULE-036 |
+| BRD | Rules, edge cases | RULE-033..RULE-036 (microphone, audio only) | RULE-175..RULE-180; EC-357..EC-364; RULE-036: minutes and transcript stay until deleted |
 | PRD, user stories, test cases | Epic E-21 | FR-035 | FR-193..FR-197; US-173..US-176; TC-576..TC-583 |
 | ADR-051 | New | None | Record in the browser, in parts of 5 minutes; no bot, no link to the meeting services |
 | Data model, API documentation, OpenAPI | Meetings | Audio only | Change with the build (API-084, API-085 extended; API-272, API-273 new) |
@@ -54,5 +55,6 @@ ADR-006, ADR-008, ADR-051 · R-56 · SEC-107, SEC-108
 - 2026-12-31 12:33 UTC: the recording together with the transcript.
 - 2026-12-31 12:35 UTC: a notice before the storage is full, at 80 %.
 - 2026-12-31 12:38 and 12:41 UTC: the minutes by themselves; the Coordinator provides them if needed, but they are not made again.
+- 2026-12-31 12:43 UTC (card): minutes and transcripts are kept until the user deletes them.
 - Merging this CR PR = approval, including the proposed values of §4. Gate files `revision:` bumped:
   `gates/03-analysis.approved` to 33 and `gates/04-design.approved` to 32.
