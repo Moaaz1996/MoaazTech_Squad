@@ -38,8 +38,8 @@ Way A and video A.
   there is one) with their start times and signed addresses that live one hour; the page plays them one after the other beside the text of the same part.
 - The bytes of video count in the account's storage. When the storage of the plan is full, no video is accepted; the sound goes on.
 - After each stored file the use is compared with the marks of 80 % and 100 %; the notices use the existing notifications, once for each time a mark is passed.
-- The Coordinator gets three tools: find my meetings, read one meeting (its transcript inside the same data marks as today, RULE-069), and prepare its minutes with a wish. They run with the person's
-  own account and rights. The minutes tool uses the same way as the page (API-273); it writes a draft and asks before it replaces saved minutes.
+- The Coordinator gets two reading tools: find my meetings, and read one meeting (minutes, and the transcript inside the same data marks as today, RULE-069). They run with the person's own account and
+  rights and change nothing. API-273 starts the preparation of the minutes again, only for a meeting where it failed.
 
 ## Consequences
 - Good: works with any meeting service; one code path for the minutes.

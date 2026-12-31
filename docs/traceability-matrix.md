@@ -745,7 +745,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-177 | Rules and browsers on the page (CR-037) | FR-193 | TC-577 | Not run |
 | RULE-178 | Recording beside its transcript (CR-037) | FR-195 | TC-580 | Not run |
 | RULE-179 | Warning before the storage is full (CR-037) | FR-196 | TC-581 | Not run |
-| RULE-180 | Minutes by themselves and by the agent (CR-037) | FR-197 | TC-582, TC-583 | Not run |
+| RULE-180 | Minutes by themselves; the Coordinator hands them out (CR-037) | FR-197 | TC-582, TC-583 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |

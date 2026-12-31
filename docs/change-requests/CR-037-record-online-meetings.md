@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Raised by | Owner (Moaaz), 2026-12-31 11:56, 12:27, 12:28, 12:30, 12:33, 12:35 and 12:38 UTC; written up by the business-analyst and solution-architect |
+| Raised by | Owner (Moaaz), 2026-12-31 11:56, 12:27, 12:28, 12:30, 12:33, 12:35, 12:38 and 12:41 UTC; written up by the business-analyst and solution-architect |
 | Raised in phase | 05 |
 | Date | 2026-12-31 |
 | Affects approved phase(s) | 03, 04 |
@@ -18,8 +18,8 @@
 > 5. **The recording stands beside its transcript** on the page of every meeting: play it, press a time in the text to hear that place, download both.
 > 6. Nothing has to be linked, no other company is added, and there is no cost per hour. Video needs much storage: about 450 MB for an hour.
 > 7. **Notice at 80 % of the storage** and again when it is full. When it is full only the video stops; the sound and the minutes go on.
-> 8. **Minutes:** made by themselves after every meeting, as today. New: prepare them again with a wish, on the page or by asking the **Coordinator** in the chat. The Coordinator can also answer questions
->    about your meetings. Minutes that you saved are never replaced without your confirmation.
+> 8. **Minutes:** made by themselves, once, after every meeting, as today. New: ask the **Coordinator** in the chat for them, or what was decided. It hands them out and never changes them.
+>    "Try again" shows only when the preparation failed.
 
 ## 1. What is wrong or missing
 The recorder hears only the microphone. With headphones the other people in an online meeting are missing. Video cannot be recorded. The sound is stored, but
@@ -53,6 +53,6 @@ ADR-006, ADR-008, ADR-051 · R-56 · SEC-107, SEC-108
 - 2026-12-31 12:30 UTC: "sounds great" to sound always and video as a tick box, with the rules and browsers shown to the users.
 - 2026-12-31 12:33 UTC: the recording together with the transcript.
 - 2026-12-31 12:35 UTC: a notice before the storage is full, at 80 %.
-- 2026-12-31 12:38 UTC: the minutes also by the agent, or by themselves.
+- 2026-12-31 12:38 and 12:41 UTC: the minutes by themselves; the Coordinator provides them if needed, but they are not made again.
 - Merging this CR PR = approval, including the proposed values of §4. Gate files `revision:` bumped:
   `gates/03-analysis.approved` to 33 and `gates/04-design.approved` to 32.

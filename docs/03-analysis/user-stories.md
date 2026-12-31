@@ -4656,8 +4656,8 @@ Scenario: After 30 days
   Then I still see the transcript and when the recording was deleted
 ```
 
-### US-176 — Get the minutes by themselves or from the Coordinator (CR-037, owner decision 2026-12-31)
-**As a** customer **I want** the minutes ready after the meeting, and the Coordinator to prepare them as I ask **so that** I do not write them.
+### US-176 — Get the minutes by themselves and from the Coordinator (CR-037, owner decision 2026-12-31)
+**As a** customer **I want** the minutes ready after the meeting, and to ask the Coordinator for them **so that** I do not write or look for them.
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -4667,17 +4667,17 @@ Scenario: After 30 days
 Scenario: By themselves
   When a recording is finished
   Then a draft of the minutes is made without a click
+  And there is no button to make them again
 
-Scenario: Ask the Coordinator
-  When I write "prepare the minutes of today's meeting, short and in Arabic"
-  Then I get a new draft and a link to the meeting
+Scenario: Ask the Coordinator for them
+  When I write "give me the minutes of today's meeting"
+  Then I get the minutes and a link to the meeting
 
 Scenario: Ask about a meeting
   When I ask "what did we decide about the budget yesterday?"
-  Then the Coordinator answers from the transcript and names the meeting
+  Then the Coordinator answers from the meeting and names it
 
-Scenario: My own changes are safe
-  Given I saved the minutes
-  When new ones are prepared
-  Then mine are replaced only after I confirm
+Scenario: Preparation failed
+  Given the AI could not make the minutes
+  Then the page offers "Try again"
 ```
