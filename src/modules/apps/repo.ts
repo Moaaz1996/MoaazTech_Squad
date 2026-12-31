@@ -1,7 +1,15 @@
 import { jsonParam, toBuffer, type Db } from '@/lib/db/types';
 import type { Locale } from '@/lib/i18n/config';
 
-import type { AppEvent, AppGuest, AppPart, AppProviderId, EventDraft, MailDraft } from './provider';
+import type {
+  AppEvent,
+  AppGuest,
+  AppPart,
+  AppProviderId,
+  AppQuestion,
+  EventDraft,
+  MailDraft,
+} from './provider';
 
 /** SQL of `public.app_connection` and `public.app_action`. The row rules allow only the rows of the person (RULE-149). */
 const MINE = `account_id = $1 and owner_user_id = (select app.current_user_id())`;
@@ -270,6 +278,8 @@ export interface EventPayload {
   /** The whole event as it will be; for a cancellation as it is. */
   event: EventDraft;
   scope: 'one' | 'all';
+  /** DEF-055: what Google asks the person before it does this. A change of the card takes it away. */
+  ask?: AppQuestion;
   /** EC-299: the event is not there any more. */
   gone?: boolean;
 }
@@ -363,6 +373,16 @@ export async function changeAction(
     `update public.app_action set payload = $4::jsonb, version = version + 1
      where ${MINE} and id = $2 and state = 'open' and version = $3 and expires_at > $5 returning id`,
     [accountId, id, version, jsonParam(payload), now],
+  );
+  return rows.length > 0;
+}
+
+/** Google asks first (DEF-055): the card is open again, with its question. */
+export async function askAction(db: Db, accountId: string, id: string, ask: AppQuestion): Promise<boolean> {
+  const rows = await db.query(
+    `update public.app_action set state = 'open', version = version + 1, payload = payload || jsonb_build_object('ask', $3::jsonb)
+     where ${MINE} and id = $2 and state = 'sending' returning id`,
+    [accountId, id, jsonParam(ask)],
   );
   return rows.length > 0;
 }

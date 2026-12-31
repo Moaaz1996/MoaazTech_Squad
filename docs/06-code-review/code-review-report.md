@@ -153,6 +153,7 @@ comparing every operation of `openapi.yaml` with the routes in the code.
 | DEF-052 | High | Correctness | Connected calendars and mail (US-150, US-151) | With two calendars a new event went to the one connected first, and the agent could not tell Outlook from Google. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
 | DEF-053 | Low | Operability | Connected apps (US-150, RULE-125) | A change refused by the calendar left no reason in the Logs page. **Fixed** (progress §3by) |
 | DEF-054 | Medium | Usability | Answers in the chat (US-050) | Bold words, lists and tables were shown as raw signs. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
+| DEF-055 | High | Correctness | Connected apps, Google (US-150, ADR-049) | Google asks the person itself before a cancellation or a guest from outside; our call could not show that, so Google refused. Found by the owner on staging, 2026-12-31. **Fixed** (progress §3by) |
 
 Also corrected: a comment at the wrong function in `src/modules/staff/service.ts`.
 

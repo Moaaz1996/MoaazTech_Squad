@@ -575,6 +575,45 @@ describe.each(['microsoft', 'google'] as const)('US-150 cards at %s', (provider)
     expect(calendar.events).toEqual([]);
   });
 
+  it('DEF-055 Google asks first: the person sees its question, and the answer goes with the same change', async () => {
+    await connect('google');
+    google.asks = true;
+    google.events = [event()];
+    const cancel = await prepared({ action: 'cancel', event: 'E1' });
+    expect(cancel.question).toBeNull();
+    const asked = await json<AppAction>(await confirm(cancel));
+    expect(contractErrors('AppAction', asked)).toEqual([]);
+    expect(asked).toMatchObject({
+      state: 'open',
+      version: cancel.version + 1,
+      question: {
+        title: 'Allow this?',
+        message: '**delete_event** for this person',
+        options: [
+          { id: 'ALLOW_ONCE', label: 'Allow once' },
+          { id: 'DENY_ONCE', label: "Don't allow" },
+        ],
+      },
+    });
+    expect(JSON.stringify(asked)).not.toContain('state of');
+    expect(google.events).toHaveLength(1);
+    const reply = (card: AppAction, answer: string) =>
+      onCard(confirmRoute, 'POST', card, { version: card.version, answer }, '/confirm');
+    expect((await reply(asked, 'ALLOW_EVERYTHING')).status).toBe(400);
+    expect((await json<AppAction>(await reply(asked, 'ALLOW_ONCE'))).state).toBe('done');
+    expect(google.events).toEqual([]);
+
+    // A change of the card takes the question away; "Don't allow" ends the card without a call.
+    const made = await json<AppAction>(await confirm(await prepared(create)));
+    const edited = await json<AppAction>(await edit(made, { title: 'Other' }));
+    expect(edited.question).toBeNull();
+    const again = await json<AppAction>(await confirm(edited));
+    const before = google.calls.length;
+    expect((await json<AppAction>(await reply(again, 'DENY_ONCE'))).state).toBe('discarded');
+    expect(google.calls).toHaveLength(before);
+    expect(google.changes.map((c) => c.name)).toEqual(['delete']);
+  });
+
   it('DEF-052 with Outlook and Google the named calendar is used; without a name the agent asks', async () => {
     await connect('google');
     await connect('microsoft');

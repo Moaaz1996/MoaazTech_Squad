@@ -66,6 +66,15 @@ export async function tokenRequest(
   };
 }
 
+/** Google may send its one answer as a stream of events; the last one holds it. */
+const lastEvent = (raw: string) =>
+  raw
+    .replace(/\r\n?/gu, '\n')
+    .split(/\n{2,}/u)
+    .map((part) => [...part.matchAll(/^data: ?(.*)$/gmu)].map((m) => m[1]).join('\n'))
+    .filter(Boolean)
+    .at(-1) ?? '';
+
 /** One call with the access key. Only `safe` calls may be repeated by the caller: a changing one without an answer is unclear. */
 export async function apiRequest(
   config: ProviderConfig,
@@ -87,7 +96,10 @@ export async function apiRequest(
     if (res.status === 404 || res.status === 410) throw new AppProviderError('not_found');
     if (res.status === 429 || res.status >= 500) throw new AppProviderError('unavailable');
     if (!res.ok) throw new AppProviderError('refused', true, refusalOf(res.status, raw));
-    return { status: res.status, body: raw ? JSON.parse(raw) : null };
+    return {
+      status: res.status,
+      body: raw ? JSON.parse(/^(event|data|id):/u.test(raw) ? lastEvent(raw) : raw) : null,
+    };
   } catch (error) {
     if (error instanceof AppProviderError) throw error;
     throw new AppProviderError('unavailable', safe);

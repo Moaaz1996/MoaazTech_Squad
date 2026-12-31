@@ -107,9 +107,10 @@ export interface MailApi {
 
 /** `none`: it is certain that nothing was done. `unclear`: it may have been done (EC-298). */
 export type AppFailure = 'reconnect' | 'unavailable' | 'not_found' | 'refused' | 'too_large';
-export type AppRefusal = 'LIMIT' | 'FORBIDDEN' | 'INVALID' | 'OTHER';
+export type AppRefusal = 'CONSENT' | 'LIMIT' | 'FORBIDDEN' | 'INVALID' | 'OTHER';
 /** DEF-053: what a refusal means, from its status and text. */
 export function refusalOf(status: number, text: string): AppRefusal {
+  if (/elicitation|user confirmation|ClientCapability/iu.test(text)) return 'CONSENT';
   if (/usage ?limit|quota|rate ?limit|too many|throttl/iu.test(text)) return 'LIMIT';
   if (
     status === 403 ||
@@ -130,6 +131,32 @@ export class AppProviderError extends Error {
     super(`APP_${failure.toUpperCase()}`);
     this.name = 'AppProviderError';
   }
+}
+
+/**
+ * DEF-055: Google asks the person itself before some changes (a cancellation, a guest from outside). Nothing has happened yet; the
+ * same call with the person's answer goes on. We show the question and never answer it ourselves.
+ */
+export interface AppQuestion {
+  title: string;
+  message: string;
+  options: { id: string; label: string }[];
+  /** For the second call: the names in Google's form, its own mark, and earlier answers. */
+  key: string;
+  field: string;
+  state: string | null;
+  answers: Record<string, unknown>;
+}
+export class AppQuestionError extends Error {
+  constructor(readonly question: AppQuestion) {
+    super('APP_QUESTION');
+    this.name = 'AppQuestionError';
+  }
+}
+/** The person who confirms: the language for a question, and the answer to the last one. */
+export interface AppReply {
+  locale: string;
+  answered?: { question: AppQuestion; option: string };
 }
 
 export interface Tokens {
@@ -160,9 +187,9 @@ export interface AppProvider {
   /** `more`: the calendar has more events in this time than were read (DEF-049). */
   listEvents(token: string, from: Date, to: Date): Promise<{ events: AppEvent[]; more: boolean }>;
   getEvent(token: string, id: string): Promise<AppEvent>;
-  createEvent(token: string, event: EventDraft, onceKey: string): Promise<void>;
-  updateEvent(token: string, before: AppEvent, change: EventChange): Promise<void>;
-  cancelEvent(token: string, event: AppEvent): Promise<void>;
+  createEvent(token: string, event: EventDraft, onceKey: string, reply: AppReply): Promise<void>;
+  updateEvent(token: string, before: AppEvent, change: EventChange, reply: AppReply): Promise<void>;
+  cancelEvent(token: string, event: AppEvent, reply: AppReply): Promise<void>;
   /** Google: the address of its own window to choose files. Null: we show the folders ourselves. */
   windowUrl(args: { state: string; redirectUri: string; address: string }): string | null;
   /** One folder, the top one without an id. `more`: not everything fits. */

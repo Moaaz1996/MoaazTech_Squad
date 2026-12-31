@@ -6976,7 +6976,7 @@ paths:
       x-rules: [RULE-153]
       x-rate-limit: 300/min per session (default)
       x-idempotent: true
-      description: 'CR-035 (ADR-049, SEC-104). The plan, the switches, the connection, the time and the event itself are checked again. The card is done once, also after two presses (EC-297); an answer that never came makes it `unclear` and it is not sent again (EC-298). An event that was changed elsewhere makes it `changed` (EC-299). `503`: it is certain that nothing happened, the card stays open. A mail or a reply (US-152) is sent from the own mailbox; at most 20 in 24 hours, then `429` and the card stays open.'
+      description: 'CR-035 (ADR-049, SEC-104). The plan, the switches, the connection, the time and the event itself are checked again. The card is done once, also after two presses (EC-297); an answer that never came makes it `unclear` and it is not sent again (EC-298). An event that was changed elsewhere makes it `changed` (EC-299). `503`: it is certain that nothing happened, the card stays open. A mail or a reply (US-152) is sent from the own mailbox; at most 20 in 24 hours, then `429` and the card stays open. Google can ask first (DEF-055): the card stays open with a `question` and a new version, and nothing has happened.'
       parameters:
       - {name: actionId, in: path, required: true, schema: {type: string, format: uuid}}
       requestBody:
@@ -16999,7 +16999,7 @@ components:
         guests: {type: array, items: {type: string}}
     AppAction:
       type: object
-      required: [id, messageId, kind, state, version, expiresAt, provider, address, timeZone, scope, repeats, gone, event, before, mail]
+      required: [id, messageId, kind, state, version, expiresAt, provider, address, timeZone, scope, repeats, gone, event, before, mail, question]
       description: 'CR-035 (RULE-153): a card under an answer. An event has `event`, a mail or a reply has `mail`'
       properties:
         id: {type: string, format: uuid}
@@ -17029,6 +17029,27 @@ components:
           oneOf:
           - {$ref: '#/components/schemas/AppMail'}
           - {type: 'null'}
+        question:
+          description: 'DEF-055: what Google asks the person before it does this, in its own words; the chosen option goes with the next Confirm. Nothing has happened yet'
+          oneOf:
+          - {$ref: '#/components/schemas/AppQuestion'}
+          - {type: 'null'}
+    AppQuestion:
+      type: object
+      required: [title, message, options]
+      properties:
+        title: {type: string}
+        message: {type: string}
+        options:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items:
+            type: object
+            required: [id, label]
+            properties:
+              id: {type: string}
+              label: {type: string}
     AppMail:
       type: object
       required: [to, cc, subject, text, answers]
@@ -17083,6 +17104,7 @@ components:
       additionalProperties: false
       properties:
         version: {type: integer, minimum: 1}
+        answer: {type: string, minLength: 1, maxLength: 100, description: 'The id of the chosen option when the card has a `question`; an option that starts with DENY discards the card'}
     Agenda:
       type: object
       required: [date, timeZone, items]

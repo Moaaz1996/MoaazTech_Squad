@@ -368,10 +368,49 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
   await expect(card).toHaveAttribute('data-state', 'done');
   expect(await (await calendar()).text()).toContain('"title":"Budget review, short"');
 
+  // DEF-055: a card with a question of Google; "Don't allow" changes nothing.
+  const asked = await page.request.post(`${upstreamOrigin}/__test/app-card`, {
+    data: {
+      threadId: page.url().split('/').at(-1),
+      kind: 'event_cancel',
+      payload: {
+        event: {
+          ...view,
+          title: event.title,
+          start: `${today}T09:00:00.000Z`,
+          end: `${today}T10:00:00.000Z`,
+        },
+        scope: 'one',
+        ask: {
+          title: 'Allow MoaazTech Squad to use delete_event?',
+          message: 'This will cancel **Budget review** for `sara@example.test`.',
+          options: [
+            { id: 'ALLOW_ONCE', label: 'Allow once' },
+            { id: 'DENY_ONCE', label: "Don't allow" },
+          ],
+          key: 'approval_choice',
+          field: 'approval_choice',
+          state: 'mark',
+          answers: {},
+        },
+      },
+      before,
+    },
+  });
+  expect(asked.status()).toBe(201);
+  await page.reload();
+  const question = page.getByTestId('app-question');
+  await expect(question.locator('strong')).toHaveText('Budget review');
+  await expect(question.getByRole('button')).toHaveText(['Allow once', "Don't allow"]);
+  await expectNoSeriousA11yViolations(page);
+  await question.getByRole('button', { name: "Don't allow" }).click();
+  await expect(question).toBeHidden();
+  await expect(card.last()).toHaveAttribute('data-state', 'discarded');
+
   await page.setViewportSize({ width: 360, height: 740 });
   for (const path of [page.url().replace('/en/', '/ar/'), '/ar/settings/apps']) {
     await page.goto(path);
-    await expect(page.getByTestId('app-card').or(page.getByTestId('app-connections'))).toBeVisible();
+    await expect(page.getByTestId('app-card').or(page.getByTestId('app-connections')).first()).toBeVisible();
     expect(
       await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
     ).toBeLessThanOrEqual(0);

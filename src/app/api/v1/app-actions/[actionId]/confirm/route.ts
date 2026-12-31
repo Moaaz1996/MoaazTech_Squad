@@ -14,7 +14,9 @@ export const POST = withApi<Params>(
   async (request, ctx, { params }) => {
     const user = await requireOwner(request);
     const id = parseWith(appIdSchema, (await params).actionId, ctx.locale);
-    const { version } = await parseJsonBody(request, appActionConfirmSchema, { locale: ctx.locale });
-    return jsonResponse(await container().apps.confirm(user, id, version, requestMeta(request)));
+    const { version, answer } = await parseJsonBody(request, appActionConfirmSchema, { locale: ctx.locale });
+    return jsonResponse(
+      await container().apps.confirm(user, id, version, requestMeta(request), { answer, locale: ctx.locale }),
+    );
   },
 );

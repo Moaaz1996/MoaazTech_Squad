@@ -3,7 +3,7 @@ import path from 'node:path';
 
 import { describe, expect, it } from 'vitest';
 
-import { AppProviderError } from '@/modules/apps';
+import { AppProviderError, AppQuestionError } from '@/modules/apps';
 
 import { GOOGLE_OPERATIONS, GoogleApps, MicrosoftApps } from '.';
 
@@ -26,7 +26,7 @@ describe('CR-035 adapters of Microsoft and Google', () => {
       'download_file_content',
     ]);
     const source = readFileSync(path.join(import.meta.dirname, 'google.ts'), 'utf8');
-    expect(source.match(/\.call\(token, '[a-z_]+'/gu)?.map((m) => m.split("'")[1])).toEqual([
+    expect(source.match(/\.call\(\s*token,\s*'[a-z_]+'/gu)?.map((m) => m.split("'")[1])).toEqual([
       ...GOOGLE_OPERATIONS,
     ]);
   });
@@ -137,8 +137,74 @@ describe('CR-035 adapters of Microsoft and Google', () => {
     });
     const event = { id: 'e', guests: [] } as never;
     for (const provider of [new MicrosoftApps(lost), new GoogleApps(lost)]) {
-      await expect(provider.cancelEvent('t', event)).rejects.toMatchObject({ certain: false });
+      await expect(provider.cancelEvent('t', event, { locale: 'en' })).rejects.toMatchObject({
+        certain: false,
+      });
       await expect(provider.getEvent('t', 'e')).rejects.toMatchObject({ certain: true });
     }
+  });
+
+  it('DEF-055 a change at Google can be asked for: headers, the question from a stream, and the second call', async () => {
+    const sent: { headers: Record<string, string>; body: { id: number; params: Record<string, unknown> } }[] =
+      [];
+    const question = (properties: unknown) => ({
+      resultType: 'input_required',
+      requestState: 'mark',
+      inputRequests: {
+        q: {
+          method: 'elicitation/create',
+          params: { mode: 'form', message: 'M', requestedSchema: { properties } },
+        },
+      },
+    });
+    let result: unknown = question({
+      f: { title: 'T', enum: ['ALLOW_ONCE', 'DENY_ONCE'], enumNames: ['Yes'] },
+    });
+    const google = new GoogleApps(
+      config((async (_url: string, init: RequestInit) => {
+        sent.push({ headers: init.headers as Record<string, string>, body: JSON.parse(String(init.body)) });
+        return new Response(`event: message\ndata: ${JSON.stringify({ jsonrpc: '2.0', id: 1, result })}\n\n`);
+      }) as typeof fetch),
+    );
+    const event = { id: 'e', guests: [] } as never;
+    const asked = await google.cancelEvent('t', event, { locale: 'ar' }).catch((e: unknown) => e);
+    expect(asked).toBeInstanceOf(AppQuestionError);
+    const { question: got } = asked as AppQuestionError;
+    expect(got).toEqual({
+      title: 'T',
+      message: 'M',
+      options: [
+        { id: 'ALLOW_ONCE', label: 'Yes' },
+        { id: 'DENY_ONCE', label: 'DENY_ONCE' },
+      ],
+      key: 'q',
+      field: 'f',
+      state: 'mark',
+      answers: {},
+    });
+    expect(sent[0]?.headers).toMatchObject({
+      'mcp-protocol-version': '2026-07-28',
+      'mcp-method': 'tools/call',
+      'mcp-name': 'delete_event',
+      'accept-language': 'ar',
+    });
+    expect(sent[0]?.body.params).not.toHaveProperty('inputResponses');
+    result = { resultType: 'complete', content: [{ type: 'text', text: '{}' }] };
+    await google.cancelEvent('t', event, { locale: 'ar', answered: { question: got, option: 'ALLOW_ONCE' } });
+    expect(sent[1]?.body).toMatchObject({
+      id: 2,
+      params: {
+        name: 'delete_event',
+        arguments: (sent[0]?.body.params as { arguments: unknown }).arguments,
+        requestState: 'mark',
+        inputResponses: { q: { action: 'accept', content: { f: 'ALLOW_ONCE' } } },
+      },
+    });
+    // A form that we cannot show is never answered.
+    result = question({ a: { enum: ['X'] }, b: { enum: ['Y'] } });
+    await expect(google.cancelEvent('t', event, { locale: 'en' })).rejects.toMatchObject({
+      failure: 'refused',
+      reason: 'CONSENT',
+    });
   });
 });
