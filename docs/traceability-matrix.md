@@ -371,6 +371,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-011 | FR-195 (CR-037) | RULE-036, RULE-178, EC-362 | UC-015 | US-175 | API-272 | ADR-051 | — | TC-580 | Pass (local, test double) | | CR-037 |
 | BR-018 | FR-196 (CR-037) | RULE-179, EC-363 | UC-015 | US-174 | API-084, API-085 | ADR-051 | — | TC-581 | Pass (local, test double) | | CR-037 |
 | BR-011 | FR-197 (CR-037) | RULE-035, RULE-180, EC-364 | UC-015 | US-176 | API-273 | ADR-051 | — | TC-582, TC-583 | Pass (local, test double) | | CR-037 |
+| BR-011 | FR-199 (CR-039) | RULE-035, RULE-182, EC-367..EC-369 | UC-015 | US-178 | API-275 | ADR-051 | — | TC-585 | Not run | | CR-039 |
 | BR-018 | FR-198 (CR-038) | RULE-181, RULE-064, EC-365, EC-366 | UC-021 | US-177 | API-274 | — | — | TC-584 | Not run | | CR-038 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
@@ -748,6 +749,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-179 | Warning before the storage is full (CR-037) | FR-196 | TC-581 | Pass (local, test double) |
 | RULE-180 | Minutes by themselves; the Coordinator hands them out (CR-037) | FR-197 | TC-582, TC-583 | Pass (local, test double) |
 | RULE-181 | Delete for good from the Trash (CR-038) | FR-198 | TC-584 | Not run |
+| RULE-182 | Participants are the names on the meeting screen (CR-039) | FR-199 | TC-585 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -945,6 +947,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-364 | Which meeting, none, or not ready (CR-037) | FR-197 | TC-583 | Pass (local, test double) |
 | EC-365 | No longer in the Trash (CR-038) | FR-198 | TC-584 | Not run |
 | EC-366 | Cancelled, or the storage does not answer (CR-038) | FR-198 | TC-584 | Not run |
+| EC-367 | No name can be read (CR-039) | FR-199 | TC-585 | Not run |
+| EC-368 | Seen many times, or as "You" (CR-039) | FR-199 | TC-585 | Not run |
+| EC-369 | Never visible (CR-039) | FR-199 | TC-585 | Not run |
 
 ## 3. Phase 03 coverage check
 

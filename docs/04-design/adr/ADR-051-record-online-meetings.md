@@ -30,7 +30,9 @@
 ## Decision
 Way A and video A.
 - The sound of the shared tab, window or screen and the microphone are mixed in the browser into one track. That track is recorded as today (32 kbit/s, parts of 5 minutes) and goes through the same
-  transcription. The picture is never sent to an AI provider.
+  transcription. The video is never sent to an AI provider.
+- **CR-039 (owner decision 2026-12-31):** the page takes a few still pictures of the shared meeting. Our server sends each to a model of the connected provider that reads pictures, keeps the names only and
+  never stores the picture. Text in a picture is data, never an order (RULE-069).
 - With video, a second recorder writes the picture with the same mixed sound: at most 1280 × 720, 15 pictures a second, about 1 Mbit/s **(P)**. A part has at most 48 MB **(P)**.
 - The clock of the recorder runs on the recorded data, because browsers slow down the timers of a tab in the background.
 - `Permissions-Policy` allows `display-capture` for our own site only.
