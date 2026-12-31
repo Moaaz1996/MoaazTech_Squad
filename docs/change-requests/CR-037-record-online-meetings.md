@@ -2,7 +2,7 @@
 
 | Field | Value |
 |---|---|
-| Raised by | Owner (Moaaz), 2026-12-31 11:56, 12:27, 12:28, 12:30, 12:33 and 12:35 UTC; written up by the business-analyst and solution-architect |
+| Raised by | Owner (Moaaz), 2026-12-31 11:56, 12:27, 12:28, 12:30, 12:33, 12:35 and 12:38 UTC; written up by the business-analyst and solution-architect |
 | Raised in phase | 05 |
 | Date | 2026-12-31 |
 | Affects approved phase(s) | 03, 04 |
@@ -18,6 +18,8 @@
 > 5. **The recording stands beside its transcript** on the page of every meeting: play it, press a time in the text to hear that place, download both.
 > 6. Nothing has to be linked, no other company is added, and there is no cost per hour. Video needs much storage: about 450 MB for an hour.
 > 7. **Notice at 80 % of the storage** and again when it is full. When it is full only the video stops; the sound and the minutes go on.
+> 8. **Minutes:** made by themselves after every meeting, as today. New: prepare them again with a wish, on the page or by asking the **Coordinator** in the chat. The Coordinator can also answer questions
+>    about your meetings. Minutes that you saved are never replaced without your confirmation.
 
 ## 1. What is wrong or missing
 The recorder hears only the microphone. With headphones the other people in an online meeting are missing. Video cannot be recorded. The sound is stored, but
@@ -30,10 +32,10 @@ about the rules and it is only from which browsers to remember the users"; 12:33
 ## 3. Proposed change
 | Document | Section | Current | Proposed |
 |---|---|---|---|
-| BRD | Rules, edge cases | RULE-033..RULE-036 (microphone, audio only) | RULE-175..RULE-179; EC-357..EC-363; note on RULE-036 |
-| PRD, user stories, test cases | Epic E-21 | FR-035 | FR-193..FR-196; US-173..US-175; TC-576..TC-581 |
+| BRD | Rules, edge cases | RULE-033..RULE-036 (microphone, audio only) | RULE-175..RULE-180; EC-357..EC-364; note on RULE-036 |
+| PRD, user stories, test cases | Epic E-21 | FR-035 | FR-193..FR-197; US-173..US-176; TC-576..TC-583 |
 | ADR-051 | New | None | Record in the browser, in parts of 5 minutes; no bot, no link to the meeting services |
-| Data model, API documentation, OpenAPI | Meetings | Audio only | Change with the build (API-084, API-085 extended; API-272 new) |
+| Data model, API documentation, OpenAPI | Meetings | Audio only | Change with the build (API-084, API-085 extended; API-272, API-273 new) |
 
 ## 4. Impact
 | Area | Impact |
@@ -44,12 +46,13 @@ about the rules and it is only from which browsers to remember the users"; 12:33
 | Not in this CR | An assistant that joins by a link, transcripts from Meet, Teams or Zoom, recording on a phone, who said what, times finer than the parts of 5 minutes, cutting a video |
 
 ## 5. Affected IDs
-BR-011, BR-018 · FR-035, FR-038, FR-193..FR-196 · RULE-033..RULE-036, RULE-175..RULE-179 · EC-039, EC-040, EC-357..EC-363 · US-035, US-173..US-175 · TC-576..TC-581 · API-083..API-085, API-272 ·
-ADR-006, ADR-008, ADR-051 · R-56 · SEC-107
+BR-011, BR-018 · FR-035, FR-038, FR-193..FR-197 · RULE-033..RULE-036, RULE-175..RULE-180 · EC-039, EC-040, EC-357..EC-364 · US-035, US-173..US-176 · TC-576..TC-583 · API-083..API-085, API-272, API-273 ·
+ADR-006, ADR-008, ADR-051 · R-56 · SEC-107, SEC-108
 
 ## 6. Decision (owner)
 - 2026-12-31 12:30 UTC: "sounds great" to sound always and video as a tick box, with the rules and browsers shown to the users.
 - 2026-12-31 12:33 UTC: the recording together with the transcript.
 - 2026-12-31 12:35 UTC: a notice before the storage is full, at 80 %.
+- 2026-12-31 12:38 UTC: the minutes also by the agent, or by themselves.
 - Merging this CR PR = approval, including the proposed values of §4. Gate files `revision:` bumped:
   `gates/03-analysis.approved` to 33 and `gates/04-design.approved` to 32.

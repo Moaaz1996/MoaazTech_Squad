@@ -30,7 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
-| E-21 | Online meetings (CR-037) | US-173..US-175 |
+| E-21 | Online meetings (CR-037) | US-173..US-176 |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4654,4 +4654,30 @@ Scenario: Take both along
 Scenario: After 30 days
   Given the recording was deleted
   Then I still see the transcript and when the recording was deleted
+```
+
+### US-176 — Get the minutes by themselves or from the Coordinator (CR-037, owner decision 2026-12-31)
+**As a** customer **I want** the minutes ready after the meeting, and the Coordinator to prepare them as I ask **so that** I do not write them.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | M | FR-197, RULE-035, RULE-180, EC-364 |
+
+```gherkin
+Scenario: By themselves
+  When a recording is finished
+  Then a draft of the minutes is made without a click
+
+Scenario: Ask the Coordinator
+  When I write "prepare the minutes of today's meeting, short and in Arabic"
+  Then I get a new draft and a link to the meeting
+
+Scenario: Ask about a meeting
+  When I ask "what did we decide about the budget yesterday?"
+  Then the Coordinator answers from the transcript and names the meeting
+
+Scenario: My own changes are safe
+  Given I saved the minutes
+  When new ones are prepared
+  Then mine are replaced only after I confirm
 ```
