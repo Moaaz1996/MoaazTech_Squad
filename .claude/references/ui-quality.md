@@ -18,6 +18,9 @@ Read this before designing, building, reviewing or testing any user interface. S
 - For Arabic or other right-to-left languages, search with `--rtl` and design both directions from the start.
 
 ## Building (phase 05)
+- Tailwind 4 scans the whole repository, so example class names in `.claude` end up in the site's CSS (about 8 KB measured
+  in one product). In the main CSS file, after the `@import` lines, add `@source not '<path to>/.claude';` with the path
+  relative to that file, for example `'../../.claude'` from `src/styles/`.
 - Use design tokens and existing components. No one-off colours, font sizes or spacing.
 - Every screen handles: loading, empty, error, success, no permission, very long text, and small screens.
 - Every control has hover, focus, active and disabled states. Keyboard focus is always visible.
