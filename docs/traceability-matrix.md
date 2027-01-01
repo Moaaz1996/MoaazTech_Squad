@@ -375,9 +375,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-011 | FR-201 (CR-041) | RULE-178, RULE-184, EC-372 | UC-015 | US-180 | API-272 | ADR-051 | — | TC-587 | Pass (local, test double) | | CR-041 |
 | BR-018 | FR-198 (CR-038) | RULE-181, RULE-064, EC-365, EC-366 | UC-021 | US-177 | API-274 | — | — | TC-584 | Pass (local) | | CR-038 |
 | BR-018 | FR-200 (CR-040) | RULE-183, RULE-181, EC-370, EC-371 | UC-021 | US-179 | API-276 | — | — | TC-586 | Pass (local) | | CR-040 |
-| BR-016 | FR-202 (CR-042) | RULE-185, EC-373, EC-374 | — | US-181 | with the build | — | — | TC-588 | Not run | | CR-042 |
-| BR-018 | FR-203 (CR-042) | RULE-186, RULE-181, RULE-183, EC-375 | UC-021 | US-182 | API-037, API-038, API-039, API-274, API-276 | — | — | TC-589 | Not run | | CR-042 |
-| BR-016 | FR-204 (CR-042) | RULE-187, RULE-188, EC-376..EC-378 | UC-021 | US-182 | API-034, API-106 | — | — | TC-590 | Not run | | CR-042 |
+| BR-016 | FR-202 (CR-042) | RULE-185, EC-373, EC-374 | — | US-181 | — (server-rendered page) | — | — | TC-588 | Pass (local) | | CR-042 |
+| BR-018 | FR-203 (CR-042) | RULE-186, RULE-181, RULE-183, EC-375 | UC-021 | US-182 | API-037, API-038, API-039, API-274, API-276 | — | — | TC-589 | Pass (local) | | CR-042 |
+| BR-016 | FR-204 (CR-042) | RULE-187, RULE-188, EC-376..EC-378 | UC-021 | US-182 | API-034, API-094, API-106 | — | — | TC-590 | Pass (local) | | CR-042 |
 | BR-010 | FR-205 (CR-043) | RULE-189, RULE-037, EC-379, EC-380, EC-386 | UC-014 | US-183 | API-068..API-078 | ADR-052 | — | TC-591 | Not run | | CR-043 |
 | BR-010 | FR-206 (CR-043) | RULE-190, RULE-153, EC-381, EC-382, EC-387, EC-388 | UC-014 | US-185 | with the build | ADR-052, ADR-049 | — | TC-592 | Not run | | CR-043 |
 | BR-010 | FR-207 (CR-043) | RULE-191, RULE-032, EC-383, EC-384, EC-389 | UC-014 | US-184 | with the build | ADR-052 | SEC-110 | TC-593 | Not run | | CR-043 |
@@ -761,10 +761,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-182 | Participants are the names on the meeting screen (CR-039) | FR-199 | TC-585 | Not run |
 | RULE-183 | Delete several items, or empty the Trash (CR-040) | FR-200 | TC-586 | Not run |
 | RULE-184 | Times every minute in the transcript (CR-041) | FR-201 | TC-587 | Not run |
-| RULE-185 | Home with facts (CR-042) | FR-202 | TC-588 | Not run |
-| RULE-186 | Actions on the conversation card (CR-042) | FR-203 | TC-589 | Not run |
-| RULE-187 | Agents of a conversation (CR-042) | FR-204 | TC-590 | Not run |
-| RULE-188 | Numbered pages (CR-042) | FR-204 | TC-590 | Not run |
+| RULE-185 | Home with facts (CR-042) | FR-202 | TC-588 | Pass (local) |
+| RULE-186 | Actions on the conversation card (CR-042) | FR-203 | TC-589 | Pass (local) |
+| RULE-187 | Agents of a conversation (CR-042) | FR-204 | TC-590 | Pass (local) |
+| RULE-188 | Numbered pages (CR-042) | FR-204 | TC-590 | Pass (local) |
 | RULE-189 | My day (CR-043) | FR-205 | TC-591 | Not run |
 | RULE-190 | My day and the connected calendar stay the same (CR-043) | FR-206 | TC-592 | Not run |
 | RULE-191 | The Coordinator knows the day (CR-043) | FR-207 | TC-593 | Not run |
@@ -972,12 +972,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-370 | Restored or deleted in another window (CR-040) | FR-200 | TC-586 | Not run |
 | EC-371 | Storage fails, or the page is closed (CR-040) | FR-200 | TC-586 | Not run |
 | EC-372 | Older meeting, or no times from the speech service (CR-041) | FR-201 | TC-587 | Not run |
-| EC-373 | New customer, or no activity (CR-042) | FR-202 | TC-588 | Not run |
-| EC-374 | One part of Home cannot be read (CR-042) | FR-202 | TC-588 | Not run |
-| EC-375 | Changed in another window (CR-042) | FR-203 | TC-589 | Not run |
-| EC-376 | Former agent (CR-042) | FR-204 | TC-590 | Not run |
-| EC-377 | Page that does not exist (CR-042) | FR-204 | TC-590 | Not run |
-| EC-378 | Order changes while turning pages (CR-042) | FR-204 | TC-590 | Not run |
+| EC-373 | New customer, or no activity (CR-042) | FR-202 | TC-588 | Pass (local) |
+| EC-374 | One part of Home cannot be read (CR-042) | FR-202 | TC-588 | Pass (local) |
+| EC-375 | Changed in another window (CR-042) | FR-203 | TC-589 | Pass (local) |
+| EC-376 | Former agent (CR-042) | FR-204 | TC-590 | Pass (local) |
+| EC-377 | Page that does not exist (CR-042) | FR-204 | TC-590 | Pass (local) |
+| EC-378 | Order changes while turning pages (CR-042) | FR-204 | TC-590 | Pass (local) |
 | EC-379 | No clear time, or a past time (CR-043) | FR-205 | TC-591 | Not run |
 | EC-380 | Very many entries in a month (CR-043) | FR-205 | TC-591 | Not run |
 | EC-381 | The calendar does not answer (CR-043) | FR-206 | TC-592 | Not run |

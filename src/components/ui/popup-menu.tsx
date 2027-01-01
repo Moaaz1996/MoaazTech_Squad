@@ -30,34 +30,8 @@ export const usePopupClose = (): Close => useContext(PopupClose);
 
 export const MenuSeparator = () => <div role="separator" className="my-1 h-px bg-line" />;
 
-/**
- * The menu of the signed-in person at the bottom of the side menu (CR-011 FR-101, design-system.md §7.3): a button with the
- * avatar and the name opens it. Arrow keys move between the items (Left / Right inside a choice), Home / End jump, Esc and
- * a click outside close it and focus goes back to the button. Its items have the role menuitem or menuitemradio.
- */
-export function PopupMenu({
-  label,
-  name,
-  nameDir,
-  secondLine,
-  buttonNote,
-  collapsed,
-  nameTestId = 'profile-button-name',
-  children,
-}: {
-  label: string;
-  name: string;
-  nameDir: 'auto' | 'ltr';
-  /** Under the name inside the menu, for example the e-mail address. */
-  secondLine?: string | null;
-  /** Under the name on the button. */
-  buttonNote: string;
-  /** The side menu is folded: only the avatar shows, with a tooltip. */
-  collapsed: boolean;
-  nameTestId?: string;
-  /** The items; they close the menu with `usePopupClose()`. */
-  children: ReactNode;
-}) {
+/** Opening, closing, focus and keys of a menu button; its items have the role menuitem or menuitemradio. */
+export function useMenu() {
   const menuId = useId();
   const wrapper = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -138,6 +112,38 @@ export function PopupMenu({
     }
   }
 
+  return { menuId, wrapper, button, menu, open, setOpen, close, onMenuKeyDown };
+}
+
+/**
+ * The menu of the signed-in person at the bottom of the side menu (CR-011 FR-101, design-system.md §7.3): a button with the
+ * avatar and the name opens it. Arrow keys move between the items (Left / Right inside a choice), Home / End jump, Esc and
+ * a click outside close it and focus goes back to the button. Its items have the role menuitem or menuitemradio.
+ */
+export function PopupMenu({
+  label,
+  name,
+  nameDir,
+  secondLine,
+  buttonNote,
+  collapsed,
+  nameTestId = 'profile-button-name',
+  children,
+}: {
+  label: string;
+  name: string;
+  nameDir: 'auto' | 'ltr';
+  /** Under the name inside the menu, for example the e-mail address. */
+  secondLine?: string | null;
+  /** Under the name on the button. */
+  buttonNote: string;
+  /** The side menu is folded: only the avatar shows, with a tooltip. */
+  collapsed: boolean;
+  nameTestId?: string;
+  /** The items; they close the menu with `usePopupClose()`. */
+  children: ReactNode;
+}) {
+  const { menuId, wrapper, button, menu, open, setOpen, close, onMenuKeyDown } = useMenu();
   return (
     <div ref={wrapper} className="relative">
       {open ? (

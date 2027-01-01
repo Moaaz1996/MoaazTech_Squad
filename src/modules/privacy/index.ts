@@ -5,6 +5,7 @@ export {
   TRASH_TYPES,
   bulkDeleteSchema,
   bulkRestoreSchema,
+  listTrashQuerySchema,
   transferAckRequestSchema,
 } from './schemas';
 export {

@@ -2754,15 +2754,17 @@ paths:
       operationId: listThreads
       summary: List or search threads
       x-id: API-034
-      x-stories: [US-011, US-012, US-069]
-      x-requirements: [FR-005, FR-006, FR-108]
-      x-rules: [RULE-008, RULE-080]
+      x-stories: [US-011, US-012, US-069, US-182]
+      x-requirements: [FR-005, FR-006, FR-108, FR-204]
+      x-rules: [RULE-008, RULE-080, RULE-187, RULE-188]
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: >-
         `q` searches titles and message content (full-text, Arabic + English). CR-012 (RULE-080, D-9): without `q`, the first page of `active` or
         `archived` starts with every pinned thread of that status (at most 10), most recently pinned first, then the other threads by last activity;
         `nextCursor` continues the unpinned part only. With `q`, results keep their order; pinned threads carry `pinned: true` and `pinnedAt`.
+        CR-042 (RULE-188): with `page` the answer is that numbered page and has `paging`; without `q` the pinned threads are on page 1 only and do
+        not count for the length of a page, but they count in `total`.
       parameters:
       - name: q
         in: query
@@ -2776,6 +2778,7 @@ paths:
           enum: [active, archived, trashed]
           default: active
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -2791,6 +2794,7 @@ paths:
                     items: {$ref: '#/components/schemas/Thread'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -6640,18 +6644,19 @@ paths:
       operationId: listNotifications
       summary: Notification centre (with delivery status per channel)
       x-id: API-094
-      x-stories: [US-039, US-045, US-040]
+      x-stories: [US-039, US-045, US-040, US-182]
       x-requirements: [FR-041, FR-047, FR-042]
       x-rules: [RULE-038, RULE-044, RULE-046, RULE-072]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: Notifications and their delivery attempts are deleted 90 days after creation (RULE-072, CR-003).
+      description: Notifications and their delivery attempts are deleted 90 days after creation (RULE-072, CR-003). CR-042 (RULE-188) - `page` gives a numbered page with `paging`.
       parameters:
       - name: unread
         in: query
         required: false
         schema: {type: boolean}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -6667,6 +6672,12 @@ paths:
                     items: {$ref: '#/components/schemas/Notification'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -8143,15 +8154,24 @@ paths:
       operationId: listTrash
       summary: List items in Trash with purge dates
       x-id: API-106
-      x-stories: [US-012, US-068]
+      x-stories: [US-012, US-068, US-182]
       x-requirements: [FR-006, FR-107]
       x-rules: [RULE-064, RULE-008]
       x-rate-limit: 120/min per session
       x-idempotent: false
       description: >-
         Every trashed item type, newest first, with its purge date (RULE-064). CR-005 (DEV-32, DEV-43): threads are listed here and restored with API-039.
+        CR-042 (RULE-188): `page` gives a numbered page with `paging`.
       parameters:
+      - name: type
+        in: query
+        required: false
+        description: CR-042 (RULE-186). Only items of this type.
+        schema:
+          type: string
+          enum: [thread, kb_item, document, note, task, meeting]
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -8167,6 +8187,12 @@ paths:
                     items: {$ref: '#/components/schemas/TrashItem'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -15447,6 +15473,13 @@ components:
       required: false
       description: Opaque cursor from `nextCursor`
       schema: {type: string}
+    Page:
+      name: page
+      in: query
+      required: false
+      description: >-
+        CR-042 (RULE-188, EC-377). Number of the page, from 1; not together with `cursor` (400). A page after the last one gives the last one.
+      schema: {type: integer, minimum: 1, maximum: 1000000}
     Limit:
       name: limit
       in: query
@@ -16344,10 +16377,29 @@ components:
         lastAddressees:
           type: array
           items: {$ref: '#/components/schemas/AgentRef'}
+        agents:
+          type: array
+          description: CR-042 (RULE-187, EC-376). In lists (API-034), every agent that answered in the thread; `agentId` null stands for deleted agents.
+          items:
+            type: object
+            required: [agentId, name]
+            properties:
+              agentId:
+                type: [string, 'null']
+                format: uuid
+              name: {type: string}
         purgeAt:
           type: [string, 'null']
           format: date-time
         createdAt: {type: string, format: date-time}
+    Paging:
+      type: object
+      description: CR-042 (RULE-188). Only when the request has `page`.
+      required: [page, pages, total]
+      properties:
+        page: {type: integer, minimum: 1}
+        pages: {type: integer, minimum: 1}
+        total: {type: integer, minimum: 0}
     CreateThreadRequest:
       type: object
       properties:

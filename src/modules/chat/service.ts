@@ -3,7 +3,7 @@ import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
 import type { Notify } from '@/modules/notifications';
 import type { Locale } from '@/lib/i18n/config';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, pagingOf, refuseBoth, type Paging } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import type { ModelGateway } from '@/modules/ai';
 import type { KnowledgeCard, KnowledgeQuestion } from '@/modules/kb';
@@ -28,6 +28,11 @@ export interface AgentRef {
 }
 
 /** API Thread. */
+export interface ThreadAgent {
+  agentId: string | null;
+  name: string;
+}
+
 export interface Thread {
   id: string;
   title: string;
@@ -37,6 +42,8 @@ export interface Thread {
   pinnedAt: string | null;
   lastMessageAt: string | null;
   lastAddressees: AgentRef[];
+  /** RULE-187, in lists: every agent that answered or that the last message was sent to; `agentId` null: a deleted agent. */
+  agents?: ThreadAgent[];
   purgeAt: string | null;
   createdAt: string;
 }
@@ -245,9 +252,16 @@ export class ChatService {
 
   async listThreads(
     accountId: string,
-    query: { q?: string; status: 'active' | 'archived' | 'trashed'; cursor?: string; limit: number },
+    query: {
+      q?: string;
+      status: 'active' | 'archived' | 'trashed';
+      cursor?: string;
+      page?: number;
+      limit: number;
+    },
     locale: Locale,
-  ): Promise<Page<Thread>> {
+  ): Promise<Page<Thread> & { paging?: Paging }> {
+    refuseBoth(query);
     const { db, clock } = this.deps;
     const now = clock.now();
     await this.purgeExpired(accountId);
@@ -256,8 +270,18 @@ export class ChatService {
     // CR-012 (RULE-080, D-9): without a search, the first page of Active or Archived starts with every pinned
     // thread of that status (at most 10), most recently pinned first; the cursor continues the unpinned part.
     const pinnedFirst = q === null && query.status !== 'trashed';
+    const search = { accountId, status: query.status, q, now };
+    // RULE-188: the pinned ones stand on the first page and do not count for its length.
+    let paging: Paging | undefined;
+    if (query.page !== undefined) {
+      const [total, others] = await Promise.all([
+        repo.countThreads(db, search),
+        pinnedFirst ? repo.countThreads(db, { ...search, pinned: 'exclude' }) : undefined,
+      ]);
+      paging = pagingOf(query.page, query.limit, total, others);
+    }
     const pinned =
-      pinnedFirst && after === null
+      pinnedFirst && after === null && (paging?.page ?? 1) === 1
         ? await repo.listThreads(db, {
             accountId,
             status: query.status,
@@ -275,16 +299,36 @@ export class ChatService {
       now,
       after,
       limit: query.limit + 1,
+      offset: paging ? (paging.page - 1) * query.limit : 0,
       pinned: pinnedFirst ? 'exclude' : 'any',
     });
-    const agents = await this.agentMap(accountId);
-    const items = [...pinned, ...rows.slice(0, query.limit)].map((r) => this.threadToApi(r, agents, locale));
+    const shown = [...pinned, ...rows.slice(0, query.limit)];
+    const [agents, answered] = await Promise.all([
+      this.agentMap(accountId),
+      repo.answeredBy(
+        db,
+        accountId,
+        shown.map((r) => r.id),
+      ),
+    ]);
+    const items = shown.map((r) => {
+      const ids = answered.flatMap((a) => (a.thread_id === r.id ? [a.agent_id] : []));
+      return {
+        ...this.threadToApi(r, agents, locale),
+        agents: [...new Set([...ids, ...r.last_addressees])].flatMap((id): ThreadAgent[] => {
+          const agent = id === null ? undefined : agents.get(id);
+          if (agent) return [agentRef(agent, locale)];
+          return id === null ? [{ agentId: null, name: '' }] : [];
+        }),
+      };
+    });
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
     return {
       items,
       nextCursor: last
         ? encodeCursor({ at: new Date(last.last_message_at ?? last.created_at).toISOString(), id: last.id })
         : null,
+      ...(paging && { paging }),
     };
   }
 

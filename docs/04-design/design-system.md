@@ -365,3 +365,14 @@ colours, spacing, fonts and radius stay. Light themes start from the values of �
 
 Greeting by the time of day, "What shall we work on?", New conversation, the ring of up to eight agents, the next step while the AI connection or the
 agents are missing, and the last three conversations. More than five agents on a phone: letters without names (the name stays for screen readers).
+
+## 13. Home, lists and numbered pages (CR-042, FR-202..FR-204)
+
+| Part | Rule |
+|---|---|
+| Numbers on Home | A card with icon, name, number (counts up once, not with reduced movement) and one line that compares with the week before. No comparison when that week was empty |
+| Chart | Bars in the accent colour, one for each day, 4 px round at the top; the number appears on pointing and is read as text; one sentence above says the total and the highest day |
+| Busiest agents | Avatar, name, number and a bar in the agent's colour. The number says it, the bar only repeats it |
+| Actions of a row (`RowActions`) | Icons of 40 px with a tooltip; each name contains the title of the row. On a phone one button "⋯" of 44 px opens the same actions as a menu |
+| Agent labels (`AgentLabels`) | Chip with the agent's colour and name, at most 4, then "+n" with the other names |
+| Pages (`Pagination`) | Previous, numbers, Next; first and last page always, "…" for a gap; the current one has `aria-current="page"`. Hidden when there is only one page |
