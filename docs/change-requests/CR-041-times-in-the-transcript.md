@@ -1,4 +1,4 @@
-# Change Request CR-041 — Times every 30 seconds in the transcript
+# Change Request CR-041 — Times every minute in the transcript
 
 | Field | Value |
 |---|---|
@@ -11,7 +11,7 @@
 
 > **Summary for the owner**
 >
-> 1. The transcript shows a time for **every 30 seconds**: 0:00:00, 0:00:30, 0:01:00 and so on. Before, there was one time for every 5 minutes, so a short meeting had only 0:00:00.
+> 1. The transcript shows a time for **every minute**: 0:00:00, 0:01:00, 0:02:00 and so on. Before, there was one time for every 5 minutes, so a short meeting had only 0:00:00.
 > 2. Pressing a time plays the recording from exactly there. While it plays, the line that is heard is marked.
 > 3. Where nobody spoke, or nothing was understood, the page says so with the time, so a gap is easy to find and to listen to.
 > 4. It works for new recordings. Older ones keep one time for every 5 minutes, because their times were not saved.
@@ -33,7 +33,7 @@ Owner, 2027-01-01 12:20 UTC, after a real meeting on staging: "why transcript di
 ## 4. Impact
 | Area | Impact |
 |---|---|
-| New proposed values **(P)** | A sentence belongs to the 30 seconds in which it begins; stretches without speech of 30 seconds or more are one line with the time |
+| New proposed values **(P)** | A sentence belongs to the minute in which it begins; a minute or more without speech is one line with the time |
 | Database | One new column without a change to existing data; applied to staging before the merge of the build, with the owner's yes |
 | Privacy | No new data: the times come with the answer of the speech service that we already use |
 | Minutes | Not changed (RULE-180: made once) |
@@ -43,4 +43,5 @@ BR-011 · FR-195, FR-201 · RULE-178, RULE-180, RULE-184 · EC-372 · US-175, US
 
 ## 6. Decision (owner)
 - 2027-01-01 12:20 UTC (chat): the words of §2.
+- 2027-01-01 12:24 UTC (chat): "lets keep it each one min" (instead of 30 seconds).
 - Merging this CR PR = approval, including the proposed values of §4. It is in the same PR as CR-040; the gate files name both.

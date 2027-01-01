@@ -4754,7 +4754,7 @@ Scenario: One item cannot be deleted
 ```
 
 ### US-180 — Find a place in the transcript (CR-041, owner decision 2027-01-01)
-**As a** customer **I want** a time for every 30 seconds of the transcript **so that** I can follow the meeting and find a place quickly.
+**As a** customer **I want** a time for every minute of the transcript **so that** I can follow the meeting and find a place quickly.
 
 | Priority | Estimate | Linked |
 |---|---|---|
@@ -4762,15 +4762,15 @@ Scenario: One item cannot be deleted
 
 ```gherkin
 Scenario: Times in the transcript
-  Given a meeting of 2 minutes with speech
+  Given a meeting of 3 minutes with speech
   When I open it
-  Then the transcript has the times 0:00:00, 0:00:30, 0:01:00 and 0:01:30
+  Then the transcript has the times 0:00:00, 0:01:00 and 0:02:00
 
 Scenario: Listen from a time
   When I press 0:01:00
   Then the recording plays from there and the line that is heard is marked
 
 Scenario: Nobody spoke
-  Given nobody spoke between 0:00:30 and 0:01:30
+  Given nobody spoke between 0:01:00 and 0:03:00
   Then one line with this time says that no speech was understood
 ```
