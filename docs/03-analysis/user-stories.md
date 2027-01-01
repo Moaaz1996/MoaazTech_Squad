@@ -30,7 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
-| E-21 | Online meetings (CR-037) | US-173..US-176, US-178 (CR-039); US-177 Trash (CR-038) |
+| E-21 | Online meetings (CR-037) | US-173..US-176, US-178 (CR-039); US-177, US-179 Trash (CR-038, CR-040) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4725,4 +4725,30 @@ Scenario: Restored in another window
   Given I restored the item in another window
   When I confirm "Delete for good"
   Then nothing is deleted and I am told that it is no longer in the Trash
+```
+
+### US-179 — Delete several items of the Trash, or empty it (CR-040, owner decision 2027-01-01)
+**As a** customer **I want** to delete the ticked items or the whole Trash at once **so that** I do not delete one item after the other.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | S | FR-200, FR-107, FR-198, RULE-183, RULE-181, EC-370, EC-371, UC-021 |
+
+```gherkin
+Scenario: Delete the ticked items
+  Given I ticked 3 items of the Trash
+  When I press "Delete selected" and confirm
+  Then these 3 items and their files are deleted and the others stay
+
+Scenario: Empty the Trash
+  Given 63 items are in the Trash
+  When I press "Empty Trash"
+  Then the question says that 63 items are deleted and that it cannot be undone
+  When I confirm
+  Then the Trash is empty
+
+Scenario: One item cannot be deleted
+  Given the file storage does not answer for one item
+  When I delete several items
+  Then this item stays in the Trash and is named, and the others are deleted
 ```
