@@ -409,6 +409,31 @@ test('US-068 FR-107 TC-264 TC-265 tick five items and restore them in one call; 
   for (const id of [...notes, gone, keep]) await api(page, `/notes/${id}`, { method: 'DELETE' });
 });
 
+test('US-177 TC-584 delete one item for good: Cancel keeps it, the question names it, a restored one is told (EC-365)', async () => {
+  const [first, second] = [await newNote('For good 1'), await newNote('For good 2')];
+  for (const id of [first, second]) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  await page.goto('/en/trash');
+  const list = page.getByTestId('trash-list');
+  const button = (title: string) => page.getByRole('button', { name: `Delete for good: ${title}` });
+  const dialog = page.getByTestId('confirm-dialog');
+  await button('For good 1').click();
+  await expect(dialog).toContainText('For good 1 and its files are deleted at once. This cannot be undone.');
+  await dialog.getByRole('button', { name: en.ui.cancel }).click();
+  await expect(list).toContainText('For good 1');
+  await button('For good 1').click();
+  await expectNoSeriousA11yViolations(page);
+  await dialog.getByRole('button', { name: en.trash.deleteForGood }).click();
+  await expect(page.getByText('Deleted for good: For good 1')).toBeVisible();
+  await expect(list).not.toContainText('For good 1');
+  expect((await api(page, `/trash/note/${first}/restore`, { method: 'POST' })).status).toBe(404);
+  await api(page, `/trash/note/${second}/restore`, { method: 'POST' }); // in another window
+  await button('For good 2').click();
+  await dialog.getByRole('button', { name: en.trash.deleteForGood }).click();
+  await expect(page.getByText(en.trash.deleteGone.replace('{title}', 'For good 2'))).toBeVisible();
+  await expect(list).not.toContainText('For good 2');
+  await api(page, `/notes/${second}`, { method: 'DELETE' });
+});
+
 test('US-068 NFR-009 TC-266 select all on this page; the header box is mixed; Arabic and phone width pass axe', async ({
   browser,
 }) => {

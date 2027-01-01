@@ -14,6 +14,8 @@ export interface OnlineCapture {
   sound: MediaStream;
   /** The picture with the same sound; only recorded when the person ticked it. */
   picture: MediaStream;
+  /** The shared picture, for the names on it (RULE-182). */
+  screen: MediaStreamTrack | null;
   onEnd(listener: () => void): void;
   close(): void;
 }
@@ -98,6 +100,7 @@ export async function captureOnline(withVideo: boolean): Promise<OnlineCapture> 
   return {
     sound: mixed.stream,
     picture: new MediaStream([...shared.getVideoTracks(), ...mixed.stream.getAudioTracks()]),
+    screen: shared.getVideoTracks()[0] ?? null,
     onEnd: (listener) => shared.getTracks().forEach((track) => track.addEventListener('ended', listener)),
     close: () => {
       stopAll(shared);
@@ -105,4 +108,50 @@ export async function captureOnline(withVideo: boolean): Promise<OnlineCapture> 
       void context.close().catch(() => undefined);
     },
   };
+}
+
+/** RULE-182: after 10 seconds, after 1 minute, then every 5 minutes. */
+export function nextPictureAt(ms: number): number {
+  if (ms < 10_000) return 10_000;
+  if (ms < 60_000) return 60_000;
+  return 60_000 + (Math.floor((ms - 60_000) / 300_000) + 1) * 300_000;
+}
+
+/** A small grey copy, to see whether anything on the screen changed. */
+const SMALL = { width: 96, height: 54 };
+export const sameView = (a: Uint8ClampedArray, b: Uint8ClampedArray) =>
+  a.length === b.length && a.every((value, i) => Math.abs(value - (b[i] ?? 0)) <= 8);
+
+export interface Still {
+  jpeg: Blob;
+  small: Uint8ClampedArray;
+}
+
+/**
+ * One picture of the shared meeting, at most 1920 wide. `ImageCapture` also works while this page is in the background, where a <video>
+ * would stand still. Null: no picture came in time; the next one is tried later.
+ */
+export async function takeStill(track: MediaStreamTrack): Promise<Still | null> {
+  if (track.readyState !== 'live' || typeof ImageCapture === 'undefined') return null;
+  try {
+    const frame = await Promise.race([
+      new ImageCapture(track).grabFrame(),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 5_000)),
+    ]);
+    if (!frame) return null;
+    const draw = (width: number, height: number) => {
+      const canvas = new OffscreenCanvas(width, height);
+      const ink = canvas.getContext('2d');
+      ink?.drawImage(frame, 0, 0, width, height);
+      return { canvas, ink };
+    };
+    const scale = Math.min(1, 1_920 / frame.width);
+    const { canvas } = draw(Math.round(frame.width * scale), Math.round(frame.height * scale));
+    const small = draw(SMALL.width, SMALL.height).ink?.getImageData(0, 0, SMALL.width, SMALL.height).data;
+    const jpeg = await canvas.convertToBlob({ type: 'image/jpeg', quality: 0.8 });
+    frame.close();
+    return small ? { jpeg, small } : null;
+  } catch {
+    return null;
+  }
 }

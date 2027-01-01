@@ -55,6 +55,8 @@ export interface TrashDeps {
   restore: Partial<
     Record<RestorableType, (accountId: string, id: string, options: RestoreOptions) => Promise<void>>
   >;
+  /** API-274 (RULE-181): each module deletes one of its own items of the Trash, as after 30 days; not in the Trash: 404. */
+  deleteNow: Record<TrashType, (accountId: string, id: string) => Promise<void>>;
   /** API-039: a conversation comes back with its chat attachments (RULE-075). */
   restoreThread?: (accountId: string, id: string) => Promise<void>;
 }
@@ -141,6 +143,11 @@ export class TrashService {
     const restore = this.deps.restore[type];
     if (!restore) throw new AppError('NOT_FOUND');
     await restore(accountId, id, options);
+  }
+
+  /** API-274 (CR-038, RULE-181): "Delete for good" for one item. */
+  async deleteForGood(accountId: string, type: TrashType, id: string): Promise<void> {
+    await this.deps.deleteNow[type](accountId, id);
   }
 
   /**

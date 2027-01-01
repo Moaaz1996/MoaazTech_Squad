@@ -439,6 +439,33 @@ test('US-173/US-174/US-175 an online meeting with video: sharing ends, it is sav
   await expectNoSeriousA11yViolations(page);
 });
 
+test('US-178 names from the screen: a picture goes to the server after 10 seconds, and the names are shown', async () => {
+  const pictures: { type: string; head: number[]; bytes: number }[] = [];
+  await page.route('**/api/v1/meetings/*/people', async (route) => {
+    const body = route.request().postDataBuffer() ?? Buffer.alloc(0);
+    pictures.push({
+      type: route.request().headers()['content-type'] ?? '',
+      head: [...body.subarray(0, 3)],
+      bytes: body.byteLength,
+    });
+    await route.fulfill({ json: { people: ['Omar Said', 'Lina'], problem: null, more: true } });
+  });
+  await page.goto('/en/meetings');
+  await page.getByTestId('place-online').check();
+  await expect(page.getByTestId('online-rules')).toContainText(en.meetings.rule_people);
+  await page.getByTestId('consent').first().check();
+  await shareDialog('sound');
+  await page.getByTestId('record').click();
+  await expect(page.getByTestId('people-found')).toContainText('Omar Said, Lina', { timeout: 20_000 });
+  expect(pictures).toEqual([{ type: 'image/jpeg', head: [0xff, 0xd8, 0xff], bytes: expect.any(Number) }]);
+  expect(pictures[0]?.bytes).toBeGreaterThan(500);
+  await page.getByTestId('stop-recording').click();
+  await expect(page.getByTestId('meeting-status')).toContainText(en.meetings.status_ready, {
+    timeout: 30_000,
+  });
+  await page.unroute('**/api/v1/meetings/*/people');
+});
+
 test('US-050 Coordinator and meetings in Arabic (RTL), axe clean', async () => {
   await page.goto('/ar/coordinator/reminders');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

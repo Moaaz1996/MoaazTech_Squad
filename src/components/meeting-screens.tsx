@@ -304,6 +304,12 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
     });
   }
 
+  // RULE-182: say why there are no names, and that names of the screen can be wrong or missing.
+  const peopleHint = meeting.peopleProblem
+    ? (`people_${meeting.peopleProblem}` as const)
+    : meeting.people?.length
+      ? 'people_check'
+      : null;
   const edit = (patch: Partial<MomView>) => setMom((m) => (m ? { ...m, ...patch } : m));
   return (
     <>
@@ -409,6 +415,11 @@ export function MeetingDetail({ initial, timeZone }: { initial: MeetingView; tim
                   onBlur={(e) => edit({ [field]: fromLines(e.target.value) })}
                   className={input}
                 />
+                {field === 'participants' && mom.status === 'draft' && peopleHint ? (
+                  <p className="mt-1 text-sm text-mute" data-testid="people-hint">
+                    {t(peopleHint)}
+                  </p>
+                ) : null}
               </div>
             ))}
             <fieldset>

@@ -255,6 +255,28 @@ export async function purgeExpiredThreads(
 }
 
 /**
+ * RULE-181: one conversation of the Trash at once, with its attachments (RULE-075). Their files are deleted before the transaction ends, so
+ * an error of the storage keeps everything. False: it is not in the Trash.
+ */
+export async function deleteTrashedThread(
+  db: Db,
+  accountId: string,
+  id: string,
+  deleteFiles: (attachments: AttachmentKeys[]) => Promise<void>,
+): Promise<boolean> {
+  return db.transaction(async (tx) => {
+    const found = await tx.query(
+      `select id from public.thread where account_id = $1 and id = $2 and trashed_at is not null for update`,
+      [accountId, id],
+    );
+    if (found.length === 0) return false;
+    await deleteFiles(await deleteAttachments(tx, accountId, [id]));
+    await tx.query(`delete from public.thread where account_id = $1 and id = $2`, [accountId, id]);
+    return true;
+  });
+}
+
+/**
  * RULE-018: threads idle longer than the retention period (not pinned, not in the Trash) are deleted with their
  * chat attachments (RULE-075, TC-219). Returns how many threads and the attachments' storage keys.
  */

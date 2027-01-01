@@ -98,6 +98,7 @@ const BODIES: Record<string, unknown> = {
   'POST /kb/proposals/[proposalId]/decision': { decision: 'reject' },
   'PATCH /meetings/[meetingId]': { title: 'Hijacked' },
   'POST /meetings/[meetingId]/chunks/upload-url': { seq: 0, sizeBytes: 1000, durationSeconds: 10 },
+  'POST /meetings/[meetingId]/people': new Uint8Array([0xff, 0xd8, 0xff, 0xe0]), // a JPEG
   'POST /meetings/[meetingId]/finish': { reason: 'stopped' },
   'PUT /meetings/[meetingId]/mom': {
     status: 'saved',
@@ -174,15 +175,17 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     await app.db.query('delete from ops.rate_limit_bucket'); // the sweep makes more calls than the per-minute limit
     const mod = (await import(path.join(API_DIR, route, 'route.ts'))) as Record<string, unknown>;
     const handler = mod[method] as Parameters<typeof call>[0];
-    const res = await call(
-      handler,
-      apiRequest(method, url, {
-        cookie,
-        body: method === 'GET' || method === 'DELETE' ? undefined : (body ?? {}),
-        headers: { 'idempotency-key': randomUUID(), 'x-account-id': attacker.accountId },
-      }),
-      pathParams(route, url),
-    );
+    const request = apiRequest(method, url, {
+      cookie,
+      body: method === 'GET' || method === 'DELETE' ? undefined : (body ?? {}),
+      headers: { 'idempotency-key': randomUUID(), 'x-account-id': attacker.accountId },
+    });
+    if (body instanceof Uint8Array) request.headers.set('content-type', 'image/jpeg');
+    const sentRequest =
+      body instanceof Uint8Array
+        ? new Request(request.url, { method, headers: request.headers, body: new Uint8Array(body) })
+        : request;
+    const res = await call(handler, sentRequest, pathParams(route, url));
     const text = await res.text();
     // An id the caller sent itself may be echoed back (e.g. "not_found" per item); any other id of A is a leak.
     const sent = JSON.stringify(body ?? {});

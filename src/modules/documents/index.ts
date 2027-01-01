@@ -26,7 +26,7 @@ export {
   type Extraction,
   type RejectionReason,
 } from './extract';
-export { canReadImages, IMAGE_TEXT_PROMPT, NO_TEXT_MARKER } from './vision';
+export { IMAGE_TEXT_PROMPT, NO_TEXT_MARKER } from './vision';
 export {
   documentIdSchema,
   knowledgeAccessSchema,

@@ -32,6 +32,7 @@ function service(overrides: Partial<TrashDeps> = {}) {
         throw new AppError('CONFLICT');
       },
     },
+    deleteNow: {} as TrashDeps['deleteNow'],
     restoreThread: async (_a, id) => {
       calls.push(`thread:${id}`);
     },

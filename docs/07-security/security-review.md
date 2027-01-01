@@ -2123,3 +2123,14 @@ Also checked: the size of a video is read from the storage, not taken from the b
 the Trash and the nightly step delete the video with the sound; `app.note_storage_use()` works for the account of the request only and gives the people to tell, no numbers.
 **Accepted (R-56):** a person can share the whole screen with private things on it; the rules on the page advise the tab of the meeting. The person confirms that everybody agreed (RULE-033); the
 lawyer still checks that text with the others before production. **Not proved:** a real meeting and the real file storage.
+
+## 22. "Delete for good" and the pictures of a meeting (CR-038, CR-039), 2026-12-31
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-109 | Medium | Can a picture of the screen leak, or can text on it give the AI orders? | **Closed for storing, reduced for the rest.** The picture goes from the page to the connected AI provider and nowhere else: not to the storage, the database or the log. The model gets no tools and no other data, and of its answer only a list of short names is taken; everything else is dropped. The display name for "You" is put in by the app, not sent with the picture; like every participant it is part of the minutes the Coordinator can read. A name in the minutes is untrusted text for the Coordinator like the rest of the minutes (SEC-108). Pictures are taken only while the browser shows that the screen is shared, only for the own meeting, at most 40 |
+
+Also checked: "Delete for good" works only for an item that is in the Trash and that the person can restore; the row rules of the database decide this too, so another customer and a colleague get "not
+found" (tested for every route). The question names the item, and the wrong time (restored meanwhile) deletes nothing. There is no way to delete several at once.
+**Accepted (R-56):** a picture can show more than names (slides, faces, a chat). The rules on the page say before the start that pictures are sent; the lawyer reads this text with the others before
+production. **Not proved:** a real model and a real meeting.

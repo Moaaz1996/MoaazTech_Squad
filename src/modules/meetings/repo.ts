@@ -3,6 +3,7 @@ import { jsonParam, type Db } from '@/lib/db/types';
 /** SQL for meetings, their audio chunks and the MoM (every statement is scoped to the account). */
 export type MeetingStatus = 'recording' | 'uploading' | 'transcribing' | 'summarising' | 'ready' | 'failed';
 export type ChunkStatus = 'uploaded' | 'transcribing' | 'transcribed' | 'failed';
+export type PeopleProblem = 'no_model' | 'none_read';
 export type FinishReason = 'stopped' | 'limit_reached' | 'upload_complete' | 'interrupted';
 
 export interface MeetingRow {
@@ -30,11 +31,15 @@ export interface MeetingRow {
   finish_reason: FinishReason | null;
   failure_code: string | null;
   created_at: Date;
+  /** CR-039: names read from the screen of an online meeting, and why there are none. */
+  people: string[];
+  people_problem: PeopleProblem | null;
 }
 
 const MEETING_COLUMNS = `id, account_id, title, source, status, consent_confirmed_at, language_hint, duration_seconds,
   keep_audio, transcribed_at, audio_delete_after, transcript_key, summary, trashed_at, purge_at, started_at, ended_at,
-  last_chunk_at, upload_key, upload_mime, upload_size_bytes, finish_reason, failure_code, created_at`;
+  last_chunk_at, upload_key, upload_mime, upload_size_bytes, finish_reason, failure_code, created_at,
+  people, people_problem`;
 
 export interface ChunkRow {
   id: string;
@@ -400,4 +405,68 @@ export async function purgeExpired(db: Db, accountId: string, now: Date): Promis
     [accountId, now],
   );
   return { keys: rows.flatMap((r) => (r.key ? [r.key] : [])) };
+}
+
+/** RULE-181: holds a meeting of the Trash until the end of the transaction and gives its files; null: it is not in the Trash. */
+export async function lockTrashed(tx: Db, accountId: string, id: string): Promise<string[] | null> {
+  const [row] = await tx.query<{ transcript_key: string | null; upload_key: string | null }>(
+    `select transcript_key, upload_key from public.meeting
+     where account_id = $1 and id = $2 and trashed_at is not null for update`,
+    [accountId, id],
+  );
+  if (!row) return null;
+  const parts = await tx.query<{ key: string | null }>(
+    `select unnest(array[storage_key, video_key]) as key from public.meeting_chunk
+     where account_id = $1 and meeting_id = $2`,
+    [accountId, id],
+  );
+  return [row.transcript_key, row.upload_key, ...parts.map((p) => p.key)].filter((key) => key !== null);
+}
+
+export async function deleteTrashed(tx: Db, accountId: string, id: string): Promise<void> {
+  await tx.query(`delete from public.meeting where account_id = $1 and id = $2 and trashed_at is not null`, [
+    accountId,
+    id,
+  ]);
+}
+
+/** RULE-182: at most 40 pictures for a meeting, counted before the call to the AI. False: the meeting is over or has them all. */
+export async function claimPicture(db: Db, accountId: string, id: string, max: number): Promise<boolean> {
+  const rows = await db.query(
+    `update public.meeting set people_pictures = people_pictures + 1
+     where account_id = $1 and id = $2 and source = 'recorded' and status = 'recording' and trashed_at is null
+       and people_pictures < $3 returning id`,
+    [accountId, id, max],
+  );
+  return rows.length > 0;
+}
+
+/** Two pictures can be read at the same time, so the row is held while the lists are joined. */
+export async function changePeople(
+  db: Db,
+  accountId: string,
+  id: string,
+  change: (known: string[]) => string[],
+  problem: PeopleProblem,
+): Promise<string[]> {
+  return db.transaction(async (tx) => {
+    const [row] = await tx.query<{ people: string[] }>(
+      `select people from public.meeting where account_id = $1 and id = $2 for update`,
+      [accountId, id],
+    );
+    const people = change(row?.people ?? []);
+    await tx.query(
+      `update public.meeting set people = $3, people_problem = $4 where account_id = $1 and id = $2`,
+      [accountId, id, people, people.length > 0 ? null : problem],
+    );
+    return people;
+  });
+}
+
+/** The name the person chose in the settings (RULE-081). */
+export async function ownName(db: Db): Promise<string | null> {
+  const [row] = await db.query<{ display_name: string | null }>(
+    `select display_name from public.app_user where id = app.current_user_id()`,
+  );
+  return row?.display_name?.trim() || null;
 }

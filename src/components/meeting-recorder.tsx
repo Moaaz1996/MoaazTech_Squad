@@ -6,6 +6,7 @@ import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react'
 import type { Locale } from '@/lib/i18n/config';
 import { useRouter } from '@/lib/i18n/navigation';
 
+import { accountHeader } from './account-header';
 import { api } from './api-client';
 import { nonCredentialInputProps } from './form-fields';
 import {
@@ -13,6 +14,9 @@ import {
   canRecordOnline,
   CaptureError,
   captureOnline,
+  nextPictureAt,
+  sameView,
+  takeStill,
   VIDEO_BITS_PER_SECOND,
   VIDEO_BYTES_PER_MINUTE,
   videoMimeType,
@@ -46,6 +50,7 @@ const RULES = [
   'rule_browser',
   'rule_sound',
   'rule_screen',
+  'rule_people',
   'rule_open',
   'rule_limits',
 ] as const;
@@ -87,6 +92,7 @@ export function Recorder({ storage }: { storage: StorageView }) {
   const [notice, setNotice] = useState<string | null>(null);
   const [place, setPlace] = useState<Place>('room');
   const [video, setVideo] = useState(false);
+  const [people, setPeople] = useState<string[]>([]);
   /** Null on the server and in the first paint: not known yet. */
   const supported = useSyncExternalStore<boolean | null>(never, canRecordOnline, () => null);
   const run = useRef<{
@@ -94,6 +100,11 @@ export function Recorder({ storage }: { storage: StorageView }) {
     stream: MediaStream;
     /** The picture with the same sound, while video is recorded. */
     picture: MediaStream | null;
+    /** RULE-182: the shared picture while names are read from it. */
+    screen: MediaStreamTrack | null;
+    pictureAt: number;
+    lastView: Uint8ClampedArray | null;
+    reading: Promise<void> | null;
     close: () => void;
     recorders: MediaRecorder[];
     /** When the time was last counted. */
@@ -208,8 +219,45 @@ export function Recorder({ storage }: { storage: StorageView }) {
     r.totalMs += step;
     r.segmentMs += step;
     setElapsed(r.totalMs);
+    if (r.screen && !r.reading && r.totalMs >= r.pictureAt) {
+      r.pictureAt = nextPictureAt(r.totalMs);
+      r.reading = readPeople(r.meetingId, r.screen).finally(() => {
+        r.reading = null;
+      });
+    }
     if (r.totalMs >= LIMIT_MS) stop('limit_reached');
     else if (r.segmentMs >= CHUNK_MS) endSegment();
+  }
+
+  /** API-275: a picture of the meeting, from which only the names are kept. Whatever goes wrong here, the recording goes on (EC-367). */
+  async function readPeople(meetingId: string, screen: MediaStreamTrack) {
+    const still = await takeStill(screen);
+    const r = run.current;
+    if (!still || !r || (r.lastView && sameView(r.lastView, still.small))) return;
+    try {
+      const res = await fetch(`/api/v1/meetings/${meetingId}/people`, {
+        method: 'POST',
+        headers: {
+          'X-Requested-With': 'msq',
+          'Accept-Language': locale,
+          'Content-Type': 'image/jpeg',
+          ...accountHeader(),
+        },
+        body: still.jpeg,
+        credentials: 'same-origin',
+      });
+      if (!res.ok) {
+        if (res.status === 409) r.screen = null;
+        return;
+      }
+      const seen = (await res.json()) as { people: string[]; problem: string | null; more: boolean };
+      r.lastView = still.small;
+      setPeople(seen.people);
+      if (!seen.more) r.screen = null;
+      if (seen.problem === 'no_model') setNotice((current) => current ?? t('people_no_model'));
+    } catch {
+      // The next picture is tried later.
+    }
   }
 
   function endSegment() {
@@ -222,7 +270,9 @@ export function Recorder({ storage }: { storage: StorageView }) {
     setState('finishing');
     if (r.timer) clearInterval(r.timer);
     r.close();
-    await Promise.all(r.uploads);
+    // A picture that is being read gets a few seconds more, so that its names reach the minutes.
+    const patience = new Promise((resolve) => setTimeout(resolve, 8_000));
+    await Promise.all([...r.uploads, r.reading ? Promise.race([r.reading, patience]) : null]);
     const res = await api<MeetingView>(locale, `/meetings/${r.meetingId}/finish`, {
       method: 'POST',
       body: { reason: r.stopping ?? 'stopped' },
@@ -252,6 +302,7 @@ export function Recorder({ storage }: { storage: StorageView }) {
       return {
         sound: stream,
         picture: null,
+        screen: null,
         onEnd: (listener: () => void) =>
           stream.getTracks().forEach((track) => track.addEventListener('ended', listener)),
         close: () => stream.getTracks().forEach((track) => track.stop()),
@@ -291,6 +342,10 @@ export function Recorder({ storage }: { storage: StorageView }) {
       meetingId: res.data.meeting.id,
       stream: source.sound,
       picture: source.picture,
+      screen: source.screen,
+      pictureAt: nextPictureAt(0),
+      lastView: null,
+      reading: null,
       close: source.close,
       recorders: [],
       last: Date.now(),
@@ -304,6 +359,7 @@ export function Recorder({ storage }: { storage: StorageView }) {
       mimeType,
     };
     setElapsed(0);
+    setPeople([]);
     setState('recording');
     startSegment();
     run.current.timer = setInterval(tick, 250);
@@ -473,6 +529,11 @@ export function Recorder({ storage }: { storage: StorageView }) {
       {elapsed >= WARNING_MS && active ? (
         <p role="alert" className="mt-2 text-sm font-semibold text-warn">
           {t('limitWarning')}
+        </p>
+      ) : null}
+      {active && people.length > 0 ? (
+        <p className="mt-2 text-sm text-mute" data-testid="people-found">
+          {t('peopleFound')} <bdi>{people.join(locale === 'ar' ? '، ' : ', ')}</bdi>
         </p>
       ) : null}
       {notice ? (

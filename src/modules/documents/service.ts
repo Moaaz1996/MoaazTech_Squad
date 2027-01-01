@@ -2,6 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
+import { deleteNow } from '@/lib/storage/delete-now';
 import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 import type { JobQueue } from '@/lib/jobs';
 import {
@@ -16,7 +17,7 @@ import { logger } from '@/lib/logger';
 import { decodeCursor, encodeCursor } from '@/lib/pagination';
 import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
-import type { ModelGateway } from '@/modules/ai';
+import { canReadImages, type ModelGateway } from '@/modules/ai';
 import type { TransferNoticeService } from '@/modules/privacy';
 
 import {
@@ -33,7 +34,7 @@ import {
 } from './extract';
 import * as repo from './repo';
 import type { KnowledgeAccessInput, ListDocumentsQuery, UploadUrlInput } from './schemas';
-import { IMAGE_TEXT_PROMPT, NO_TEXT_MARKER, canReadImages } from './vision';
+import { IMAGE_TEXT_PROMPT, NO_TEXT_MARKER } from './vision';
 
 /** API KnowledgeAccess (CR-009, RULE-076). `agentIds` is empty only for a file whose agents were deleted (D-9). */
 export interface KnowledgeAccess {
@@ -918,6 +919,19 @@ export class DocumentService {
         if (key) await this.deps.store?.delete(key).catch(() => undefined);
       }
     }
+  }
+
+  /** API-274 (RULE-181): one knowledge file of the Trash at once; what agents learned from it stays (RULE-064). */
+  async deleteTrashed(accountId: string, id: string): Promise<void> {
+    const { db, store } = this.deps;
+    const row = await repo.find(db, accountId, id);
+    if (!row?.can_delete) throw new AppError('NOT_FOUND');
+    await db.transaction(async (tx) => {
+      const file = await repo.lockTrashed(tx, accountId, id);
+      if (!file) throw new AppError('NOT_FOUND');
+      await deleteNow(store, [file.storage_key, ...(file.text_key ? [file.text_key] : [])]);
+      await repo.deleteTrashed(tx, accountId, id);
+    });
   }
 
   /** Files whose rows are gone. One that cannot be deleted now is deleted by the nightly step (EC-348). */

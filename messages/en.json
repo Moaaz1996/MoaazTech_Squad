@@ -1394,7 +1394,12 @@
     "noSpeechPart": "Nobody spoke in this part.",
     "notTranscribed": "This part could not be transcribed.",
     "tryAgain": "Try again",
-    "delete": "Move to Trash"
+    "delete": "Move to Trash",
+    "rule_people": "A few pictures of the meeting go to your AI provider, only to read the names of the people. They are not stored. Keep the list of people in the meeting open for a moment, because only visible names can be found.",
+    "peopleFound": "People found so far:",
+    "people_no_model": "The names of the people cannot be read, because your AI has no model that reads pictures. You can type them in the minutes.",
+    "people_none_read": "No names could be read from the screen. You can type them here.",
+    "people_check": "Read from the screen of the meeting. Please check the names; who was never visible is missing."
   },
   "reportText": {
     "titleScheduled": "Daily report — {date}",
@@ -2011,7 +2016,14 @@
     "reason_gone": "its 30 days are over, so it was deleted for good",
     "reason_name_exists": "name already used: restore it on its own to replace",
     "reason_conflict": "a chat attachment comes back only with its conversation",
-    "selectLimit": "You can restore up to {max} items at a time."
+    "selectLimit": "You can restore up to {max} items at a time.",
+    "deleteForGood": "Delete for good",
+    "deleteItem": "Delete for good: {title}",
+    "deleteTitle": "Delete for good?",
+    "deleteQuestion": "<item></item> and its files are deleted at once. This cannot be undone.",
+    "deleted": "Deleted for good: {title}",
+    "deleteGone": "{title} is no longer in the Trash. Nothing was deleted.",
+    "deleteFailed": "It could not be deleted now and is still in the Trash. Please try again."
   },
   "activity": {
     "title": "Security activity",

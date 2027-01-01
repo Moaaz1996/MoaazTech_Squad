@@ -47,8 +47,11 @@ describe('CR-012 D-2 the display name stays in the app', () => {
       .map((s) => s.file)
       .sort();
     // CR-020 C2b: the members page shows it to the owner and the admins (API-148), one of the app's own screens.
+    // CR-039 (RULE-182): "You" on the meeting screen becomes the own name in the draft of the minutes. The name is not in the prompt that
+    // reads the picture; it can reach the provider later as part of the minutes, when the person asks the Coordinator for them.
     expect(readers).toEqual([
       'src/modules/auth/repo.ts',
+      'src/modules/meetings/repo.ts',
       'src/modules/members/repo.ts',
       'src/modules/privacy/account-data.ts',
     ]);

@@ -725,6 +725,11 @@ export class CoordinatorService {
     return repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
   }
 
+  /** API-274 (RULE-181). */
+  async deleteTrashed(accountId: string, table: 'note' | 'task', id: string): Promise<void> {
+    if (!(await repo.deleteTrashed(this.deps.db, accountId, table, id))) throw new AppError('NOT_FOUND');
+  }
+
   // -----------------------------------------------------------------------------------------------
   // Daily report (RULE-022, TC-112)
   // -----------------------------------------------------------------------------------------------
