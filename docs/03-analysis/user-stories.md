@@ -30,7 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
-| E-21 | Online meetings (CR-037) | US-173..US-176, US-178 (CR-039), US-180 (CR-041); US-177, US-179 Trash (CR-038, CR-040) |
+| E-21 | Online meetings (CR-037) | US-173..US-176, US-178 (CR-039), US-180 (CR-041); US-177, US-179 Trash (CR-038, CR-040); US-181, US-182 Home and conversations (CR-042) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4773,4 +4773,62 @@ Scenario: Listen from a time
 Scenario: Nobody spoke
   Given nobody spoke between 0:01:00 and 0:03:00
   Then one line with this time says that no speech was understood
+```
+
+### US-181 — See my day and my numbers on Home (CR-042, owner decision 2027-01-01)
+**As a** customer **I want** useful facts on Home **so that** I see at once what to do and what my agents did.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-202, FR-191, RULE-185, RULE-187, EC-373, EC-374 |
+
+```gherkin
+Scenario: My day and my week
+  Given I have 2 tasks today, 1 late task and 12 answers of agents in the last 7 days
+  When I open Home
+  Then I see the 2 tasks, the late task under "Waiting for you" and the number 12 with the comparison
+
+Scenario: New customer
+  Given I have no conversation yet
+  When I open Home
+  Then I see the next step and no invented number
+
+Scenario: In a team
+  Given my colleague had 30 answers this week
+  When I open Home
+  Then my numbers do not contain them
+```
+
+### US-182 — Tidy up my conversations from the list (CR-042, owner decision 2027-01-01)
+**As a** customer **I want** to archive, delete and find conversations in the list **so that** I do not open each one.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-203, FR-204, RULE-186, RULE-187, RULE-188, RULE-183, EC-375, EC-376, EC-377, EC-378, UC-021 |
+
+```gherkin
+Scenario: Archive and bring back
+  When I press the archive icon of a conversation
+  Then it is in Archived and I can press Undo
+  When I press the icon "Back to Active" in Archived
+  Then it is in Active again
+
+Scenario: Delete at once
+  Given a conversation is in the Trash
+  When I press the delete icon and confirm
+  Then the conversation and its attachments are deleted
+
+Scenario: Empty the Trash of conversations
+  Given 3 conversations and 2 notes are in the Trash
+  When I press "Empty Trash" in Conversations and confirm
+  Then the 3 conversations are deleted and the 2 notes are still in the Trash
+
+Scenario: Labels
+  Given two agents answered in a conversation
+  Then its card has two labels with their names
+
+Scenario: Pages
+  Given I have 63 conversations
+  When I press page 3
+  Then I see the entries 41 to 60 and the address keeps the page
 ```

@@ -41,6 +41,7 @@
 | 0.34 | 2026-12-31 | business-analyst (CR-039) | Owner (2026-12-31, chat and card) | **FR-199** participants from the names on the meeting screen |
 | 0.35 | 2027-01-01 | business-analyst (CR-040) | Owner (2027-01-01, chat) | **FR-200** delete several items of the Trash, and empty it |
 | 0.36 | 2027-01-01 | business-analyst (CR-041) | Owner (2027-01-01, chat) | **FR-201** times every minute in the transcript |
+| 0.37 | 2027-01-01 | business-analyst (CR-042) | Owner (2027-01-01, chat) | **FR-202** Home with facts; **FR-203** actions on the conversation card; **FR-204** agent labels and numbered pages |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -310,6 +311,9 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-197 | (CR-037, owner decision of 2026-12-31) The system shall prepare the **minutes** by itself once after each meeting, and let the person ask the **Coordinator** in the chat for them and about what was said in the person's meetings | BR-011 | Must | RULE-035, RULE-180, EC-364 | After Wave C |
 | FR-199 | (CR-039, owner decision of 2026-12-31) The system shall read the **names of the people who joined** an online meeting from a few pictures of the shared meeting, keep only the names, and put them into the draft of the minutes | BR-011 | Must | RULE-035, RULE-182, EC-367..EC-369 | After Wave C |
 | FR-201 | (CR-041, owner decision of 2027-01-01) The system shall show a **time for every minute** of the transcript, play the recording from a pressed time, and mark the line that is heard | BR-011 | Must | RULE-178, RULE-184, EC-372 | After Wave C |
+| FR-202 | (CR-042, owner wish of 2027-01-01) The system shall show on **Home** the day, what waits for the person, the numbers of the last 7 days, a chart of 14 days, the busiest agents and the use of the plan, from the person's own data | BR-016 | Should | RULE-185, EC-373, EC-374 | After Wave C |
+| FR-203 | (CR-042, owner wish of 2027-01-01) The system shall let the person archive, bring back, move to the Trash, restore and delete a conversation **from its card**, and empty the Trash of conversations | BR-018 | Should | RULE-186, RULE-079, RULE-181, RULE-183, EC-375 | After Wave C |
+| FR-204 | (CR-042, owner wish of 2027-01-01) The system shall show a label for **each agent** of a conversation on its card, and **numbered pages** in the lists of conversations, Trash and notifications | BR-016 | Should | RULE-187, RULE-188, EC-376, EC-377, EC-378 | After Wave C |
 
 ### 5.4 App links (CR-025, Release: App links; CR-035: built now, before online payment)
 Technology-neutral; the design is a separate change request before the build.
