@@ -15,6 +15,8 @@ export interface ThreadView {
   pinnedAt?: string | null;
   lastMessageAt: string | null;
   lastAddressees?: AgentRefView[];
+  /** RULE-187, in lists: every agent of the conversation; `agentId` null: a deleted agent. */
+  agents?: { agentId: string | null; name: string }[];
   purgeAt: string | null;
   createdAt: string;
 }

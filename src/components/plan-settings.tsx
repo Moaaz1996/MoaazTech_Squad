@@ -69,8 +69,16 @@ export interface PlanLimit {
 
 const GIGABYTE = 1024 ** 3;
 
-/** Each limit of the plan with what is used. The numbers say it, the bar only repeats it. */
-export function PlanLimits({ items, extraSearches }: { items: PlanLimit[]; extraSearches: number }) {
+/** The cards of the limits. The numbers say it, the bar only repeats it. */
+export function LimitCards({
+  items,
+  extraSearches,
+  columns = 'sm:grid-cols-2',
+}: {
+  items: PlanLimit[];
+  extraSearches: number;
+  columns?: string;
+}) {
   const t = useTranslations('yourPlan');
   const format = useFormatter();
   const amount = ({ key }: PlanLimit, value: number) =>
@@ -78,31 +86,39 @@ export function PlanLimits({ items, extraSearches }: { items: PlanLimit[]; extra
       ? format.number(value / GIGABYTE, { style: 'unit', unit: 'gigabyte', maximumFractionDigits: 2 })
       : format.number(value);
   return (
+    <ul className={`mt-3 grid gap-3 ${columns}`}>
+      {items.map((item) => {
+        const percent =
+          item.limit > 0 ? Math.min(100, (item.used / item.limit) * 100) : item.used > 0 ? 100 : 0;
+        return (
+          <Card as="li" key={item.key} data-testid={`plan-limit-${item.key}`}>
+            <h3 className="text-sm text-mute">{t(`limit_${item.key}`)}</h3>
+            <p className="mt-1 font-display text-lg font-semibold tabular-nums">
+              {t('of', { used: amount(item, item.used), limit: amount(item, item.limit) })}
+            </p>
+            <div aria-hidden="true" className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
+              <div
+                className={`h-full rounded-full ${percent >= 100 ? 'bg-err' : percent >= 80 ? 'bg-warn' : 'bg-brand-gradient-strong'}`}
+                style={{ width: `${percent}%` }}
+              />
+            </div>
+            {item.key === 'searches' && extraSearches > 0 ? (
+              <p className="mt-2 text-sm">{t('extraSearches', { count: extraSearches })}</p>
+            ) : null}
+          </Card>
+        );
+      })}
+    </ul>
+  );
+}
+
+/** Each limit of the plan with what is used. */
+export function PlanLimits({ items, extraSearches }: { items: PlanLimit[]; extraSearches: number }) {
+  const t = useTranslations('yourPlan');
+  return (
     <section aria-labelledby="plan-limits" className="mt-8" data-testid="plan-limits">
       <SectionTitle id="plan-limits">{t('limits')}</SectionTitle>
-      <ul className="mt-3 grid gap-3 sm:grid-cols-2">
-        {items.map((item) => {
-          const percent =
-            item.limit > 0 ? Math.min(100, (item.used / item.limit) * 100) : item.used > 0 ? 100 : 0;
-          return (
-            <Card as="li" key={item.key} data-testid={`plan-limit-${item.key}`}>
-              <h3 className="text-sm text-mute">{t(`limit_${item.key}`)}</h3>
-              <p className="mt-1 font-display text-lg font-semibold tabular-nums">
-                {t('of', { used: amount(item, item.used), limit: amount(item, item.limit) })}
-              </p>
-              <div aria-hidden="true" className="mt-3 h-2 overflow-hidden rounded-full bg-surface-2">
-                <div
-                  className={`h-full rounded-full ${percent >= 100 ? 'bg-err' : percent >= 80 ? 'bg-warn' : 'bg-brand-gradient-strong'}`}
-                  style={{ width: `${percent}%` }}
-                />
-              </div>
-              {item.key === 'searches' && extraSearches > 0 ? (
-                <p className="mt-2 text-sm">{t('extraSearches', { count: extraSearches })}</p>
-              ) : null}
-            </Card>
-          );
-        })}
-      </ul>
+      <LimitCards items={items} extraSearches={extraSearches} />
       <p className="mt-3 text-sm text-mute">{t('limitsHelp')}</p>
     </section>
   );

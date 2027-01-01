@@ -1,5 +1,5 @@
 import type { Db } from '@/lib/db/types';
-import { one } from '@/lib/db/types';
+import { one, toNumber } from '@/lib/db/types';
 
 export type ThreadStatus = 'active' | 'archived';
 export type MessageStatus = 'queued' | 'streaming' | 'complete' | 'incomplete' | 'stopped' | 'failed';
@@ -126,45 +126,83 @@ export interface ThreadListArgs {
    * (the rest of the list after the pinned section); `any` (search, Trash) keeps the order by last activity.
    */
   pinned?: 'only' | 'exclude' | 'any';
+  /** RULE-188: how many to skip, for a numbered page. */
+  offset?: number;
 }
 
-/**
- * Newest activity first (pinned ones by pin time with `pinned: 'only'`); `q` matches titles and message content
- * (FTS in simple/English/Arabic + substring).
- */
-export async function listThreads(db: Db, args: ThreadListArgs): Promise<ThreadRow[]> {
-  const statusFilter =
-    args.status === 'trashed'
-      ? `t.trashed_at is not null and t.purge_at > $2`
-      : `t.trashed_at is null and t.status = $3 and $2::timestamptz is not null`;
-  return db.query<ThreadRow>(
-    `with q as (
+/** What `listThreads` and `countThreads` look for; parameters $1 to $5. */
+const threadSearch = (args: Pick<ThreadListArgs, 'status'>) => `with q as (
        select $4::text as raw,
               case when $4::text is null then null
                    else websearch_to_tsquery('simple', $4) || websearch_to_tsquery('english', $4)
-                        || websearch_to_tsquery('arabic', $4) end as tsq)
-     select ${THREAD_COLUMNS} from public.thread t, q
-     where t.account_id = $1 and ${statusFilter}
+                        || websearch_to_tsquery('arabic', $4) end as tsq),
+     found as (
+     select t.* from public.thread t, q
+     where t.account_id = $1 and ${
+       args.status === 'trashed'
+         ? `t.trashed_at is not null and t.purge_at > $2 and $3::text is not null`
+         : `t.trashed_at is null and t.status = $3 and $2::timestamptz is not null`
+     }
        and (q.raw is null
             or t.title_tsv @@ q.tsq
             or t.title ilike '%' || q.raw || '%'
             or exists (select 1 from public.message m
                        where m.thread_id = t.id and m.account_id = t.account_id
                          and (m.tsv @@ q.tsq or m.content ilike '%' || q.raw || '%')))
-       and ($5::timestamptz is null or (coalesce(t.last_message_at, t.created_at), t.id) < ($5::timestamptz, $6::uuid))
-       and ($8::text = 'any' or t.pinned = ($8::text = 'only'))
+       and ($5::text = 'any' or t.pinned = ($5::text = 'only')))`;
+
+const threadSearchValues = (args: Pick<ThreadListArgs, 'accountId' | 'now' | 'status' | 'q' | 'pinned'>) => [
+  args.accountId,
+  args.now,
+  args.status === 'trashed' ? 'active' : args.status,
+  args.q,
+  args.pinned ?? 'any',
+];
+
+/**
+ * Newest activity first (pinned ones by pin time with `pinned: 'only'`); `q` matches titles and message content
+ * (FTS in simple/English/Arabic + substring).
+ */
+export async function listThreads(db: Db, args: ThreadListArgs): Promise<ThreadRow[]> {
+  return db.query<ThreadRow>(
+    `${threadSearch(args)}
+     select ${THREAD_COLUMNS} from found t
+     where $6::timestamptz is null or (coalesce(t.last_message_at, t.created_at), t.id) < ($6::timestamptz, $7::uuid)
      order by ${args.pinned === 'only' ? 't.pinned_at desc, ' : ''}coalesce(t.last_message_at, t.created_at) desc, t.id desc
-     limit $7`,
+     limit $8 offset $9`,
     [
-      args.accountId,
-      args.now,
-      args.status === 'trashed' ? 'active' : args.status,
-      args.q,
+      ...threadSearchValues(args),
       args.after?.at ?? null,
       args.after?.id ?? null,
       args.limit,
-      args.pinned ?? 'any',
+      args.offset ?? 0,
     ],
+  );
+}
+
+export async function countThreads(
+  db: Db,
+  args: Pick<ThreadListArgs, 'accountId' | 'now' | 'status' | 'q' | 'pinned'>,
+): Promise<number> {
+  const rows = await db.query<{ n: unknown }>(
+    `${threadSearch(args)} select count(*) as n from found`,
+    threadSearchValues(args),
+  );
+  return toNumber(rows[0]?.n);
+}
+
+/** RULE-187: the agents that answered in each conversation, in the order of their first answer; `null` is an agent that was deleted. */
+export async function answeredBy(
+  db: Db,
+  accountId: string,
+  threadIds: string[],
+): Promise<{ thread_id: string; agent_id: string | null }[]> {
+  if (threadIds.length === 0) return [];
+  return db.query(
+    `select thread_id, agent_id from public.message
+     where account_id = $1 and thread_id = any($2::uuid[]) and author_type = 'agent'
+     group by thread_id, agent_id order by min(created_at), agent_id`,
+    [accountId, threadIds],
   );
 }
 

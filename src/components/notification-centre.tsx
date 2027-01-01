@@ -16,6 +16,8 @@ import { useNotificationState } from './notification-state';
 import { EmptyState } from './ui/empty-state';
 import { CHECK, LINK } from './ui/field';
 import { Icon } from './ui/icons';
+import { Pagination, type PagingView } from './ui/pagination';
+import { useAddress } from './ui/use-address';
 import { useAppPath } from './use-app-path';
 
 export interface NotificationView {
@@ -31,7 +33,7 @@ export interface NotificationView {
 
 interface PageView {
   items: NotificationView[];
-  nextCursor: string | null;
+  paging?: PagingView;
 }
 
 const FAILED = new Set(['failed', 'fallback_used']);
@@ -45,13 +47,10 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
   const t = useTranslations('notifications');
   const locale = useLocale() as Locale;
   const [items, setItems] = useState(initial.items);
-  const [cursor, setCursor] = useState(initial.nextCursor);
+  const [paging, setPaging] = useState(initial.paging ?? null);
+  const [, go] = useAddress();
   const [unreadOnly, setUnreadOnly] = useState(false);
   const { revision, setUnread, refresh } = useNotificationState();
-  const unreadOnlyNow = useRef(unreadOnly);
-  useEffect(() => {
-    unreadOnlyNow.current = unreadOnly;
-  }, [unreadOnly]);
   const seenRevision = useRef(revision);
   // RULE-057 / US-052: Gregorian calendar, Western digits, the owner's time zone.
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), {
@@ -61,54 +60,36 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
   });
   const [error, setError] = useState<string | null>(null);
 
-  const load = useCallback(
-    async (unread: boolean, after: string | null) => {
-      const query = new URLSearchParams({ limit: '20' });
+  /** RULE-188: one numbered page; `quiet`: a refresh in the background shows no error. */
+  const show = useCallback(
+    async (unread: boolean, page: number, quiet = false) => {
+      const query = new URLSearchParams({ page: String(page) });
       if (unread) query.set('unread', 'true');
-      if (after) query.set('cursor', after);
       const res = await api<PageView>(locale, `/notifications?${query.toString()}`);
-      if (!res.ok) {
-        setError(res.problem.title);
-        return null;
-      }
-      return res.data;
+      if (!res.ok) return quiet ? undefined : setError(res.problem.title);
+      setItems(res.data.items);
+      setPaging(res.data.paging ?? null);
+      const shown = res.data.paging?.page ?? 1;
+      go({ page: shown > 1 ? String(shown) : null });
     },
-    [locale],
+    [go, locale],
   );
+  const page = paging?.page ?? 1;
+  const view = useRef({ unreadOnly, page });
+  useEffect(() => {
+    view.current = { unreadOnly, page };
+  }, [unreadOnly, page]);
 
-  // FR-113, NFR-023: a new notification (live event or refresh) adds itself to the list and updates what changed.
+  // FR-113, NFR-023: after a new notification (live event or refresh) the open page shows how the list is now.
   useEffect(() => {
     if (revision === seenRevision.current) return;
     seenRevision.current = revision;
-    void (async () => {
-      const query = new URLSearchParams({ limit: '20' });
-      if (unreadOnlyNow.current) query.set('unread', 'true');
-      const res = await api<PageView>(locale, `/notifications?${query.toString()}`);
-      if (!res.ok) return; // background refresh: no error is shown
-      const latest = new Map(res.data.items.map((n) => [n.id, n]));
-      setItems((prev) => {
-        const known = new Set(prev.map((n) => n.id));
-        const fresh = res.data.items.filter((n) => !known.has(n.id));
-        return [...fresh, ...prev.map((n) => latest.get(n.id) ?? n)];
-      });
-    })();
-  }, [revision, locale]);
+    void show(view.current.unreadOnly, view.current.page, true);
+  }, [revision, show]);
 
   async function toggleUnread(next: boolean) {
     setUnreadOnly(next);
-    const page = await load(next, null);
-    if (page) {
-      setItems(page.items);
-      setCursor(page.nextCursor);
-    }
-  }
-
-  async function more() {
-    const page = await load(unreadOnly, cursor);
-    if (page) {
-      setItems((prev) => [...prev, ...page.items]);
-      setCursor(page.nextCursor);
-    }
+    await show(next, 1);
   }
 
   async function read(id: string) {
@@ -218,15 +199,14 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
           })}
         </ul>
       )}
-      {cursor ? (
-        <button
-          type="button"
-          onClick={() => void more()}
-          className={`mt-4 ${buttonClasses('secondary', 'sm')}`}
-        >
-          {t('more')}
-        </button>
-      ) : null}
+      <Pagination
+        paging={paging}
+        label={t('pagesLabel')}
+        onPage={(to) => {
+          void show(unreadOnly, to);
+          document.getElementById('centre-title')?.scrollIntoView({ block: 'nearest' });
+        }}
+      />
     </section>
   );
 }

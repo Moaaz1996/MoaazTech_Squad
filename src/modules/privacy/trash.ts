@@ -1,6 +1,6 @@
-import type { Db } from '@/lib/db/types';
+import { toNumber, type Db } from '@/lib/db/types';
 import { AppError, isAppError } from '@/lib/errors';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, pagingOf, refuseBoth, type Paging } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 
 /**
@@ -71,6 +71,26 @@ export interface TrashDeps {
 const KNOWLEDGE_MANAGERS = `and (owner_user_id = (select app.current_user_id())
              or (select app.current_member_role()) in ('owner', 'admin'))`;
 
+/** Everything in the Trash of account $1 that the person may see. */
+const IN_TRASH = `
+  select 'thread' as type, id, title, trashed_at, purge_at from public.thread
+    where account_id = $1 and trashed_at is not null
+  union all
+  select 'kb_item', id, coalesce(title, left(body, 80)), trashed_at, purge_at from public.kb_item
+    where account_id = $1 and trashed_at is not null ${KNOWLEDGE_MANAGERS}
+  union all
+  select 'document', id, filename, trashed_at, purge_at from public.document
+    where account_id = $1 and trashed_at is not null and purpose = 'knowledge' ${KNOWLEDGE_MANAGERS}
+  union all
+  select 'note', id, left(body, 80), trashed_at, purge_at from public.note
+    where account_id = $1 and trashed_at is not null
+  union all
+  select 'task', id, title, trashed_at, purge_at from public.task
+    where account_id = $1 and trashed_at is not null
+  union all
+  select 'meeting', id, coalesce(title, ''), trashed_at, purge_at from public.meeting
+    where account_id = $1 and trashed_at is not null`;
+
 export class TrashService {
   constructor(private readonly deps: TrashDeps) {}
 
@@ -81,8 +101,9 @@ export class TrashService {
 
   async list(
     accountId: string,
-    query: { cursor?: string; limit: number },
-  ): Promise<{ items: TrashItem[]; nextCursor: string | null }> {
+    query: { type?: TrashType; cursor?: string; page?: number; limit: number },
+  ): Promise<{ items: TrashItem[]; nextCursor: string | null; paging?: Paging }> {
+    refuseBoth(query);
     const { db, clock } = this.deps;
     for (const purge of this.deps.purge) await purge(accountId);
     let after: { at: string; id: string } | null = null;
@@ -95,6 +116,16 @@ export class TrashService {
       }
       after = { at, id };
     }
+    const now = clock.now();
+    const type = query.type ?? null;
+    let paging: Paging | undefined;
+    if (query.page !== undefined) {
+      const [row] = await db.query<{ n: unknown }>(
+        `select count(*) as n from (${IN_TRASH}) t where purge_at > $2 and ($3::text is null or type = $3)`,
+        [accountId, now, type],
+      );
+      paging = pagingOf(query.page, query.limit, toNumber(row?.n));
+    }
     const rows = await db.query<{
       type: TrashType;
       id: string;
@@ -102,28 +133,19 @@ export class TrashService {
       trashed_at: Date;
       purge_at: Date;
     }>(
-      `select * from (
-         select 'thread' as type, id, title, trashed_at, purge_at from public.thread
-           where account_id = $1 and trashed_at is not null
-         union all
-         select 'kb_item', id, coalesce(title, left(body, 80)), trashed_at, purge_at from public.kb_item
-           where account_id = $1 and trashed_at is not null ${KNOWLEDGE_MANAGERS}
-         union all
-         select 'document', id, filename, trashed_at, purge_at from public.document
-           where account_id = $1 and trashed_at is not null and purpose = 'knowledge' ${KNOWLEDGE_MANAGERS}
-         union all
-         select 'note', id, left(body, 80), trashed_at, purge_at from public.note
-           where account_id = $1 and trashed_at is not null
-         union all
-         select 'task', id, title, trashed_at, purge_at from public.task
-           where account_id = $1 and trashed_at is not null
-         union all
-         select 'meeting', id, coalesce(title, ''), trashed_at, purge_at from public.meeting
-           where account_id = $1 and trashed_at is not null
-       ) t
-       where purge_at > $2 and ($3::timestamptz is null or (trashed_at, id) < ($3::timestamptz, $4::uuid))
-       order by trashed_at desc, id desc limit $5`,
-      [accountId, clock.now(), after?.at ?? null, after?.id ?? null, query.limit + 1],
+      `select * from (${IN_TRASH}) t
+       where purge_at > $2 and ($3::text is null or type = $3)
+         and ($4::timestamptz is null or (trashed_at, id) < ($4::timestamptz, $5::uuid))
+       order by trashed_at desc, id desc limit $6 offset $7`,
+      [
+        accountId,
+        now,
+        type,
+        after?.at ?? null,
+        after?.id ?? null,
+        query.limit + 1,
+        paging ? (paging.page - 1) * query.limit : 0,
+      ],
     );
     const items = rows.slice(0, query.limit).map((r) => ({
       type: r.type,
@@ -136,6 +158,7 @@ export class TrashService {
     return {
       items,
       nextCursor: last ? encodeCursor({ at: new Date(last.trashed_at).toISOString(), id: last.id }) : null,
+      ...(paging && { paging }),
     };
   }
 
