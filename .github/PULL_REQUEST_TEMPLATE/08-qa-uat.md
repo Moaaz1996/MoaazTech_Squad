@@ -21,6 +21,7 @@
 ### Deliverables
 - [ ] `test-plan.md`
 - [ ] `test-report.md`
+- [ ] `accessibility-report.md` and `performance-report.md` (web UI products)
 - [ ] E2E tests in `tests/e2e/`
 - [ ] `uat-signoff.md` (filled by owner)
 

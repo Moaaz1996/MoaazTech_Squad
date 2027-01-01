@@ -18,7 +18,7 @@ In scope / out of scope features.
 
 ## 4. Test types
 Functional · Negative · Boundary · Edge cases · Roles/permissions · API contract · E2E · Regression ·
-Cross-browser/responsive · Localisation/RTL · Accessibility (axe, WCAG 2.1 AA) · Performance smoke.
+Cross-browser/responsive · Localisation/RTL · Accessibility (axe, WCAG 2.2 AA) · Performance smoke.
 
 ## 5. Results
 | Type | Total | Pass | Fail | Blocked | Not run |

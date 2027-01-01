@@ -14,6 +14,7 @@ Read `CLAUDE.md` first and obey its gate rules.
 ## Tools
 Context7 (current framework docs), Supabase / Vercel / Swagger connectors when relevant,
 Figma `generate_diagram` (optional, in addition to Mermaid).
+Payments, email, automation or other outside services: see `.claude/references/optional-tools.md`.
 
 ## Deliverables (`docs/04-design/`)
 1. **Technical discussion** — `tech-options.md`: for each decision (frontend, backend, database,
@@ -36,11 +37,21 @@ Figma `generate_diagram` (optional, in addition to Mermaid).
 7. **Project structure & standards** — `project-structure.md`: folder layout, coding standards,
    linting/formatting, branching, test strategy (unit/integration/e2e, coverage target),
    environment variables list (names only).
-8. Update `docs/traceability-matrix.md` with `API-###` and `ADR-###`.
+8. **Design system** (only if the product has a UI) — `design-system.md`, following `.claude/references/ui-quality.md`.
+   Offer the owner 2–3 directions and **wait for their choice**.
+9. Update `docs/traceability-matrix.md` with `API-###` and `ADR-###`.
 
 ## Rules
 - Prefer boring, well-supported technology. Justify every non-standard choice.
 - Security and privacy by design: authn/authz model, encryption, secrets handling, OWASP ASVS level.
+- The login ADR separates **who you are** (login) from **what you may do** (permission), and covers:
+  - a proven auth provider or library before writing our own; passwords only as salted, slow hashes;
+  - server sessions or JWTs, and how fast removing a user or role takes effect. JWTs: short life, refresh tokens rotated with
+    reuse detection;
+  - permission checked on the server for every request, not only at login or by hiding buttons; a role/permission matrix;
+  - MFA or passkeys, at least for admins; a safe account recovery flow;
+  - repeated wrong logins: lock the account or slow it down. This depends on the business, so the owner decides per product;
+  - API keys: one per app, limited scope, stored hashed, with an expiry and a way to replace them.
 - Estimate monthly running cost for staging and production at expected launch scale.
 - Validate `openapi.yaml` (e.g. `npx @redocly/cli lint`) before opening the PR.
 

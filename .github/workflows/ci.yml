@@ -197,7 +197,7 @@ jobs:
           if [[ -f pyproject.toml ]]; then pip install -e ".[dev]" || pip install -e .; fi
           pip install ruff pytest pytest-cov
       - name: Lint
-        run: ruff check .
+        run: ruff check . --extend-exclude .claude # copied skills are not product code
       - name: Tests
         run: pytest --cov --cov-report=term-missing
 

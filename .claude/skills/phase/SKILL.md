@@ -33,6 +33,8 @@ Arguments: `status` | `next` | `<NN>` (01–09). No argument = `status`.
 
    Pass it: the phase, the branch, the paths of all approved earlier deliverables, and any
    instructions the user gave.
+   **Phase 08, products with a web UI:** first launch `accessibility-auditor`, then `web-performance-auditor`, one at a
+   time, on the same branch. Then launch `qa-engineer` and give it both reports.
 7. When the agent finishes, relay to the user: deliverables produced, open questions,
    decisions they must take, and the PR link. Remind them: **merging the PR = approving the phase**.
    Ask whether to watch the PR for review comments.

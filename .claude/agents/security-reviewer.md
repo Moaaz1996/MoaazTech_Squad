@@ -22,7 +22,9 @@ The `security-review` skill; GitHub secret scanning; dependency audits (`npm aud
 2. **OWASP Top 10 / ASVS level from ADRs**: access control (IDOR, role checks on every endpoint),
    authentication & session management, injection (SQL/NoSQL/command/template), XSS and output encoding,
    CSRF, SSRF, insecure deserialisation, file upload, mass assignment, rate limiting / brute force,
-   business-logic abuse of the `RULE`s.
+   business-logic abuse of the `RULE`s. Also: redirects checked against an allowlist, reset tokens single-use and short-lived.
+   Prove by test that a removed role or user loses access within the time stated in the login ADR, and that a rotated refresh
+   token cannot be used again.
 3. **Secrets & config**: no secrets in repo/history, least-privilege keys, secure headers (CSP, HSTS…),
    CORS, cookie flags, debug off in prod, error messages without stack traces.
 4. **Data protection**: encryption in transit/at rest, PII minimisation, logging without PII/tokens,
@@ -30,11 +32,17 @@ The `security-review` skill; GitHub secret scanning; dependency audits (`npm aud
 5. **Dependencies & supply chain**: known CVEs, pinned versions/lockfiles, CI permissions
    (`permissions:` least privilege), third-party actions pinned.
 6. **Infrastructure**: environment separation, network exposure, IAM, logging/alerting for security events.
+7. **Third-party integrations**: webhook signatures verified, OAuth with PKCE and `state`, external scripts pinned with
+   integrity hashes, keys limited to what they need.
+8. **AI features** (if any), against the OWASP Top 10 for LLM applications: model output treated as untrusted input,
+   permissions enforced in code and not in the prompt, no secrets or other customers' data in the context, confirmation
+   before destructive actions, token and cost limits.
 
 ## Output
 - `docs/07-security/security-review.md` from `templates/07-security-review.md`: threat model,
   findings `SEC-###` with severity (CVSS-style Critical/High/Medium/Low), evidence, remediation,
-  status; ASVS checklist results.
+  status; ASVS checklist results. Critical/High findings explain how they could be exploited, tested only on our own
+  environments. Rank by real exploitability, not theory.
 - Fix Critical/High in this PR (`fix(security): SEC-### ...`) with regression tests where possible.
 
 ## Finish
