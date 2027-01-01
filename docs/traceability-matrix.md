@@ -372,6 +372,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-018 | FR-196 (CR-037) | RULE-179, EC-363 | UC-015 | US-174 | API-084, API-085 | ADR-051 | — | TC-581 | Pass (local, test double) | | CR-037 |
 | BR-011 | FR-197 (CR-037) | RULE-035, RULE-180, EC-364 | UC-015 | US-176 | API-273 | ADR-051 | — | TC-582, TC-583 | Pass (local, test double) | | CR-037 |
 | BR-011 | FR-199 (CR-039) | RULE-035, RULE-182, EC-367..EC-369 | UC-015 | US-178 | API-275 | ADR-051 | — | TC-585 | Pass (local, test double) | | CR-039 |
+| BR-011 | FR-201 (CR-041) | RULE-178, RULE-184, EC-372 | UC-015 | US-180 | API-272 | ADR-051 | — | TC-587 | Not run | | CR-041 |
 | BR-018 | FR-198 (CR-038) | RULE-181, RULE-064, EC-365, EC-366 | UC-021 | US-177 | API-274 | — | — | TC-584 | Pass (local) | | CR-038 |
 | BR-018 | FR-200 (CR-040) | RULE-183, RULE-181, EC-370, EC-371 | UC-021 | US-179 | API-276 | — | — | TC-586 | Pass (local) | | CR-040 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
@@ -752,6 +753,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-181 | Delete for good from the Trash (CR-038) | FR-198 | TC-584 | Not run |
 | RULE-182 | Participants are the names on the meeting screen (CR-039) | FR-199 | TC-585 | Not run |
 | RULE-183 | Delete several items, or empty the Trash (CR-040) | FR-200 | TC-586 | Not run |
+| RULE-184 | Times every 30 seconds in the transcript (CR-041) | FR-201 | TC-587 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -954,6 +956,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-369 | Never visible (CR-039) | FR-199 | TC-585 | Not run |
 | EC-370 | Restored or deleted in another window (CR-040) | FR-200 | TC-586 | Not run |
 | EC-371 | Storage fails, or the page is closed (CR-040) | FR-200 | TC-586 | Not run |
+| EC-372 | Older meeting, or no times from the speech service (CR-041) | FR-201 | TC-587 | Not run |
 
 ## 3. Phase 03 coverage check
 

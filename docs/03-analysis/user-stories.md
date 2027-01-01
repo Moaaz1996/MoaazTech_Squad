@@ -30,7 +30,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-18 | Sales: prices, demo, special plans (CR-033) | US-164, US-165, US-166 |
 | E-19 | Modern design (CR-034) | US-167, US-168, US-169, US-170 |
 | E-20 | Microsoft Teams (CR-036) | US-171, US-172 |
-| E-21 | Online meetings (CR-037) | US-173..US-176, US-178 (CR-039); US-177, US-179 Trash (CR-038, CR-040) |
+| E-21 | Online meetings (CR-037) | US-173..US-176, US-178 (CR-039), US-180 (CR-041); US-177, US-179 Trash (CR-038, CR-040) |
 | E-90 | v2 placeholders | US-090..US-092 (CR-019: US-091 and US-092 superseded by E-15; US-090 moved to Wave D) |
 
 ---
@@ -4751,4 +4751,26 @@ Scenario: One item cannot be deleted
   Given the file storage does not answer for one item
   When I delete several items
   Then this item stays in the Trash and is named, and the others are deleted
+```
+
+### US-180 — Find a place in the transcript (CR-041, owner decision 2027-01-01)
+**As a** customer **I want** a time for every 30 seconds of the transcript **so that** I can follow the meeting and find a place quickly.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Must | S | FR-201, RULE-178, RULE-184, EC-372, UC-015 |
+
+```gherkin
+Scenario: Times in the transcript
+  Given a meeting of 2 minutes with speech
+  When I open it
+  Then the transcript has the times 0:00:00, 0:00:30, 0:01:00 and 0:01:30
+
+Scenario: Listen from a time
+  When I press 0:01:00
+  Then the recording plays from there and the line that is heard is marked
+
+Scenario: Nobody spoke
+  Given nobody spoke between 0:00:30 and 0:01:30
+  Then one line with this time says that no speech was understood
 ```

@@ -40,6 +40,7 @@
 | 0.33 | 2026-12-31 | business-analyst (CR-038) | Owner (2026-12-31, card) | **FR-198** "Delete for good" in the Trash |
 | 0.34 | 2026-12-31 | business-analyst (CR-039) | Owner (2026-12-31, chat and card) | **FR-199** participants from the names on the meeting screen |
 | 0.35 | 2027-01-01 | business-analyst (CR-040) | Owner (2027-01-01, chat) | **FR-200** delete several items of the Trash, and empty it |
+| 0.36 | 2027-01-01 | business-analyst (CR-041) | Owner (2027-01-01, chat) | **FR-201** times every 30 seconds in the transcript |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -308,6 +309,7 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-196 | (CR-037, owner decision of 2026-12-31) The system shall **warn at 80 %** of the storage of the plan and again when it is full, and show on the Meetings page how many minutes of video still fit | BR-018 | Must | RULE-179, EC-363 | After Wave C |
 | FR-197 | (CR-037, owner decision of 2026-12-31) The system shall prepare the **minutes** by itself once after each meeting, and let the person ask the **Coordinator** in the chat for them and about what was said in the person's meetings | BR-011 | Must | RULE-035, RULE-180, EC-364 | After Wave C |
 | FR-199 | (CR-039, owner decision of 2026-12-31) The system shall read the **names of the people who joined** an online meeting from a few pictures of the shared meeting, keep only the names, and put them into the draft of the minutes | BR-011 | Must | RULE-035, RULE-182, EC-367..EC-369 | After Wave C |
+| FR-201 | (CR-041, owner decision of 2027-01-01) The system shall show a **time for every 30 seconds** of the transcript, play the recording from a pressed time, and mark the line that is heard | BR-011 | Must | RULE-178, RULE-184, EC-372 | After Wave C |
 
 ### 5.4 App links (CR-025, Release: App links; CR-035: built now, before online payment)
 Technology-neutral; the design is a separate change request before the build.
