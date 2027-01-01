@@ -468,7 +468,9 @@ test('US-178 names from the screen: a picture goes to the server after 10 second
   await page.route('**/finish', (route) =>
     (ends += 1) === 1
       ? route.fulfill({ status: 503, json: { code: 'SERVICE_UNAVAILABLE' } })
-      : route.fallback(),
+      : ends === 2
+        ? route.fulfill({ status: 409, json: { code: 'CONFLICT' } })
+        : route.fallback(),
   );
   await page.getByTestId('record').dblclick();
   await expect(page.getByTestId('people-found')).toContainText('Omar Said, Lina', { timeout: 20_000 });
@@ -481,7 +483,7 @@ test('US-178 names from the screen: a picture goes to the server after 10 second
   await page.unroute('**/api/v1/meetings/*/people');
   await page.unroute('**/chunks/upload-url');
   await page.unroute('**/finish');
-  expect({ begun, tries, ends }).toEqual({ begun: 1, tries: 2, ends: 2 });
+  expect({ begun, tries, ends }).toEqual({ begun: 1, tries: 2, ends: 3 });
 });
 
 test('DEF-060 opening another page of the app ends the recording and saves it', async () => {

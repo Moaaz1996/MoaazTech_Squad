@@ -311,8 +311,11 @@ export function Recorder({ storage }: { storage: StorageView }) {
         body: { reason: r.stopping ?? 'stopped' },
         headers: { 'Idempotency-Key': key },
       });
-      const problem = answer.ok ? null : refusal(answer.problem);
-      if (problem && !(problem instanceof RefusedError)) throw problem;
+      if (answer.ok) return answer;
+      // CONFLICT: the first try reached the server and is still at work there.
+      const { problem } = answer;
+      if (problem.code === 'CONFLICT' || !(refusal(problem) instanceof RefusedError))
+        throw new Error(problem.code);
       return answer;
     }).catch(() => null);
     run.current = null;
