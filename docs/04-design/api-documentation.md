@@ -900,7 +900,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 | Field | Value |
 |---|---|
-| Stories | US-012, US-068 |
+| Stories | US-012, US-068, US-182 |
 | Requirements | FR-006, FR-107 |
 | Rules | RULE-064, RULE-008 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
@@ -909,6 +909,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 
 **Request:** No body.  
 **Validation & business rules:** Every trashed item type, newest first, with its purge date (RULE-064). CR-005 (DEV-32, DEV-43): threads are listed here and restored with API-039.  
+**CR-042 (RULE-186, RULE-188):** `type` gives only one kind of item. `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one (EC-377).  
 **CR-012 (FR-107):** the Trash page adds tick boxes and "Restore selected" (API-115) for the items of the page (≤ 50).  
 **Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
@@ -1152,7 +1153,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 | Field | Value |
 |---|---|
-| Stories | US-011, US-012, US-069 |
+| Stories | US-011, US-012, US-069, US-182 |
 | Requirements | FR-005, FR-006, FR-108 |
 | Rules | RULE-008, RULE-080 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
@@ -1162,6 +1163,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 **Request:** No body.  
 **Validation & business rules:** `q` searches titles and message content (full-text, Arabic + English).  
 **CR-012 (RULE-080, D-9):** without `q`, the first page of `active` or `archived` starts with every pinned thread of that status (at most 10), most recently pinned first, then the others by last activity; `nextCursor` continues the unpinned part. With `q` the order is unchanged; pinned threads carry `pinned: true` and `pinnedAt`. **To be built.**  
+**CR-042 (RULE-187, RULE-188):** every thread has `agents`, all agents that answered in it (`agentId` null: deleted agents, EC-376). `page` gives a numbered page with `paging`, also for search results; the pinned threads are on page 1 only, in addition to its `limit`, and count in `total`.  
 **Responses:** `200` Page of threads. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -2219,7 +2221,7 @@ the people who joined; only they are kept, the picture is not stored. Answers `2
 
 | Field | Value |
 |---|---|
-| Stories | US-039, US-045, US-040 |
+| Stories | US-039, US-045, US-040, US-182 |
 | Requirements | FR-041, FR-047, FR-042 |
 | Rules | RULE-038, RULE-044, RULE-046, RULE-072 |
 | Auth | Owner session cookie (+ CSRF header on writes) |
@@ -2228,7 +2230,8 @@ the people who joined; only they are kept, the picture is not stored. Answers `2
 
 **Request:** No body.  
 **Validation & business rules:** Notifications and their delivery attempts are deleted 90 days after creation (RULE-072, CR-003).  
-**Responses:** `200` Page of notifications. **Errors:** `401 UNAUTHENTICATED`.  
+**CR-042 (RULE-188):** `page` gives a numbered page with `paging`, as in API-034.  
+**Responses:** `200` Page of notifications. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
 #### API-095 — Mark one notification read — `POST /notifications/{notificationId}/read`
@@ -4601,7 +4604,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-031 | GET | `/agents/{agentId}/instruction-versions` | US-047 |
 | API-032 | POST | `/agents/{agentId}/instruction-versions` | US-047 |
 | API-033 | POST | `/agents/{agentId}/instruction-versions/{versionId}/restore` | US-047 |
-| API-034 | GET | `/threads` | US-011, US-012, US-069 |
+| API-034 | GET | `/threads` | US-011, US-012, US-069, US-182 |
 | API-035 | POST | `/threads` | US-011 |
 | API-036 | GET | `/threads/{threadId}` | US-011 |
 | API-037 | PATCH | `/threads/{threadId}` | US-011, US-024, US-069 |
@@ -4661,7 +4664,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-091 | PATCH | `/meetings/{meetingId}` | US-035 |
 | API-092 | DELETE | `/meetings/{meetingId}` | US-035, US-067 |
 | API-093 | POST | `/speech/transcriptions` | US-018, US-032 |
-| API-094 | GET | `/notifications` | US-039, US-045, US-040 |
+| API-094 | GET | `/notifications` | US-039, US-045, US-040, US-182 |
 | API-095 | POST | `/notifications/{notificationId}/read` | US-039 |
 | API-096 | POST | `/notifications/read-all` | US-039 |
 | API-097 | GET | `/channels` | US-041 |
@@ -4689,7 +4692,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-103 | GET | `/privacy/exports/{exportId}` | US-055 |
 | API-104 | POST | `/privacy/delete-everything` | US-056 |
 | API-105 | GET | `/activity-log` | US-057, US-071 |
-| API-106 | GET | `/trash` | US-012, US-068 |
+| API-106 | GET | `/trash` | US-012, US-068, US-182 |
 | API-107 | POST | `/trash/{itemType}/{itemId}/restore` | US-012, US-022, US-060, US-061, US-067 |
 | API-108 | POST | `/internal/jobs/tick` | US-026, US-029, US-031, US-033 |
 | API-109 | POST | `/internal/jobs/{jobId}/run` | US-026, US-029, US-031, US-033, US-045, US-021 |

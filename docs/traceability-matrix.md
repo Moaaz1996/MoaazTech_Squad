@@ -375,9 +375,9 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-011 | FR-201 (CR-041) | RULE-178, RULE-184, EC-372 | UC-015 | US-180 | API-272 | ADR-051 | — | TC-587 | Pass (local, test double) | | CR-041 |
 | BR-018 | FR-198 (CR-038) | RULE-181, RULE-064, EC-365, EC-366 | UC-021 | US-177 | API-274 | — | — | TC-584 | Pass (local) | | CR-038 |
 | BR-018 | FR-200 (CR-040) | RULE-183, RULE-181, EC-370, EC-371 | UC-021 | US-179 | API-276 | — | — | TC-586 | Pass (local) | | CR-040 |
-| BR-016 | FR-202 (CR-042) | RULE-185, EC-373, EC-374 | — | US-181 | with the build | — | — | TC-588 | Not run | | CR-042 |
-| BR-018 | FR-203 (CR-042) | RULE-186, RULE-181, RULE-183, EC-375 | UC-021 | US-182 | API-037, API-038, API-039, API-274, API-276 | — | — | TC-589 | Not run | | CR-042 |
-| BR-016 | FR-204 (CR-042) | RULE-187, RULE-188, EC-376..EC-378 | UC-021 | US-182 | API-034, API-106 | — | — | TC-590 | Not run | | CR-042 |
+| BR-016 | FR-202 (CR-042) | RULE-185, EC-373, EC-374 | — | US-181 | — (server-rendered page) | — | — | TC-588 | Pass (local) | | CR-042 |
+| BR-018 | FR-203 (CR-042) | RULE-186, RULE-181, RULE-183, EC-375 | UC-021 | US-182 | API-037, API-038, API-039, API-274, API-276 | — | — | TC-589 | Pass (local) | | CR-042 |
+| BR-016 | FR-204 (CR-042) | RULE-187, RULE-188, EC-376..EC-378 | UC-021 | US-182 | API-034, API-094, API-106 | — | — | TC-590 | Pass (local) | | CR-042 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
@@ -757,10 +757,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-182 | Participants are the names on the meeting screen (CR-039) | FR-199 | TC-585 | Not run |
 | RULE-183 | Delete several items, or empty the Trash (CR-040) | FR-200 | TC-586 | Not run |
 | RULE-184 | Times every minute in the transcript (CR-041) | FR-201 | TC-587 | Not run |
-| RULE-185 | Home with facts (CR-042) | FR-202 | TC-588 | Not run |
-| RULE-186 | Actions on the conversation card (CR-042) | FR-203 | TC-589 | Not run |
-| RULE-187 | Agents of a conversation (CR-042) | FR-204 | TC-590 | Not run |
-| RULE-188 | Numbered pages (CR-042) | FR-204 | TC-590 | Not run |
+| RULE-185 | Home with facts (CR-042) | FR-202 | TC-588 | Pass (local) |
+| RULE-186 | Actions on the conversation card (CR-042) | FR-203 | TC-589 | Pass (local) |
+| RULE-187 | Agents of a conversation (CR-042) | FR-204 | TC-590 | Pass (local) |
+| RULE-188 | Numbered pages (CR-042) | FR-204 | TC-590 | Pass (local) |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -964,12 +964,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-370 | Restored or deleted in another window (CR-040) | FR-200 | TC-586 | Not run |
 | EC-371 | Storage fails, or the page is closed (CR-040) | FR-200 | TC-586 | Not run |
 | EC-372 | Older meeting, or no times from the speech service (CR-041) | FR-201 | TC-587 | Not run |
-| EC-373 | New customer, or no activity (CR-042) | FR-202 | TC-588 | Not run |
-| EC-374 | One part of Home cannot be read (CR-042) | FR-202 | TC-588 | Not run |
-| EC-375 | Changed in another window (CR-042) | FR-203 | TC-589 | Not run |
-| EC-376 | Former agent (CR-042) | FR-204 | TC-590 | Not run |
-| EC-377 | Page that does not exist (CR-042) | FR-204 | TC-590 | Not run |
-| EC-378 | Order changes while turning pages (CR-042) | FR-204 | TC-590 | Not run |
+| EC-373 | New customer, or no activity (CR-042) | FR-202 | TC-588 | Pass (local) |
+| EC-374 | One part of Home cannot be read (CR-042) | FR-202 | TC-588 | Pass (local) |
+| EC-375 | Changed in another window (CR-042) | FR-203 | TC-589 | Pass (local) |
+| EC-376 | Former agent (CR-042) | FR-204 | TC-590 | Pass (local) |
+| EC-377 | Page that does not exist (CR-042) | FR-204 | TC-590 | Pass (local) |
+| EC-378 | Order changes while turning pages (CR-042) | FR-204 | TC-590 | Pass (local) |
 
 ## 3. Phase 03 coverage check
 
