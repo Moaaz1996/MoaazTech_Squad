@@ -36,7 +36,7 @@ Owner, 2027-01-01 22:52 UTC, with a picture of the page on staging: "arrange thi
 ## 4. Impact
 | Area | Impact |
 |---|---|
-| New proposed values **(P)** | 10 reports on a page; at most 31 reports in one PDF and 50 in one delete; PDF as the only format; delete through the Trash as for conversations; waiting suggestions stay |
+| New proposed values **(P)** | 10 reports on a page at first (the person can choose more, CR-045); at most 31 reports in one PDF and 50 in one delete; PDF as the only format; delete through the Trash as for conversations; waiting suggestions stay |
 | Database | One small addition; it changes no existing report. Applied to staging only with the owner's yes |
 | Libraries | None new: the PDF writer of "Export my data" is used, which shows Arabic correctly |
 | Tracking | The page Tracking does not change |
