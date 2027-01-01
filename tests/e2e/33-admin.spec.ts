@@ -319,6 +319,16 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
   await page.goto('/en/my-day');
   await expect(page.getByText('Budget review')).toBeVisible();
 
+  // DEF-061: an event that was added on the phone while the page is open is there when the person comes back to it.
+  await calendar([event, { ...event, id: 'ev-2', title: 'Added on the phone' }]);
+  await page.clock.install();
+  await page.goto('/en/my-day');
+  await expect(dayEntry(page, 'Added on the phone')).toHaveCount(1);
+  await calendar([event]);
+  await page.clock.fastForward(31_000);
+  await page.evaluate(() => window.dispatchEvent(new Event('focus')));
+  await expect(dayEntry(page, 'Added on the phone')).toHaveCount(0);
+
   // US-185, TC-592 (RULE-190): only with the tick an entry is also in Google; a new title and a deletion reach it too.
   const inGoogle = async () => (await calendar()).text();
   await addEntry(page, 'Only in the app tomorrow at 10:00');

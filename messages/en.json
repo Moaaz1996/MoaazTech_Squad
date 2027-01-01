@@ -4366,6 +4366,7 @@
     "part_week": "This week",
     "part_later": "Later",
     "part_undated": "Without a date",
+    "laterEvents": "Your calendar is shown here for the next 5 weeks. Month shows what comes after that.",
     "showAll": "Show all",
     "tooMany": "There is more than fits on this page. Choose a shorter period to see everything.",
     "listEmpty": "Nothing here yet. Write what you want to do in the box above.",

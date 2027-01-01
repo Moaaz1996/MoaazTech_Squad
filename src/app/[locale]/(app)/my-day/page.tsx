@@ -4,7 +4,7 @@ import { container } from '@/app/_server/container';
 import { coordinatorUser } from '@/app/_server/session';
 import { MyDay, type DayAddress } from '@/components/my-day';
 import { PageHeader } from '@/components/ui/card';
-import { DAY_VIEWS, isDate, periodOf } from '@/lib/my-day';
+import { addDays, DAY_VIEWS, EVENT_DAYS, isDate, periodOf } from '@/lib/my-day';
 import { isoDate, localParts } from '@/lib/time/local';
 
 /** CR-043 (US-183; RULE-189): My day. A link with only a date opens that day (EC-386). */
@@ -34,6 +34,7 @@ export default async function MyDayPage({
     ...periodOf(address.view, list ? today : address.date, settings.timeZone),
     done: address.done,
     list,
+    ...(list ? { eventsTo: addDays(today, EVENT_DAYS) } : {}),
     all: address.all,
   });
   const gone = /^(task|reminder):([0-9a-f-]{36})$/.exec(String(query.restore ?? ''));
