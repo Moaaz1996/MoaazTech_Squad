@@ -29,7 +29,7 @@ jobs:
           git fetch --quiet origin "$BASE_REF"
           base="origin/$BASE_REF"
           changed_gates="$(git diff --name-only --diff-filter=AMR "$base"...HEAD -- gates/ | grep -v '\.gitkeep$' || true)"
-          deleted_gates="$(git diff --name-only --diff-filter=D "$base"...HEAD -- gates/ || true)"
+          deleted_gates="$(git diff --name-only --no-renames --diff-filter=D "$base"...HEAD -- gates/ || true)"
           echo "Branch: $HEAD_REF"
           echo "Gate files changed: ${changed_gates:-none}"
 
