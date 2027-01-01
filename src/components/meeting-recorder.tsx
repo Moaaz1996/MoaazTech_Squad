@@ -305,13 +305,16 @@ export function Recorder({ storage }: { storage: StorageView }) {
     const patience = new Promise((resolve) => setTimeout(resolve, 8_000));
     await Promise.all([...r.uploads, r.reading ? Promise.race([r.reading, patience]) : null]);
     const key = crypto.randomUUID();
-    const res = await persistently(() =>
-      api<MeetingView>(locale, `/meetings/${r.meetingId}/finish`, {
+    const res = await persistently(async () => {
+      const answer = await api<MeetingView>(locale, `/meetings/${r.meetingId}/finish`, {
         method: 'POST',
         body: { reason: r.stopping ?? 'stopped' },
         headers: { 'Idempotency-Key': key },
-      }),
-    ).catch(() => null);
+      });
+      const problem = answer.ok ? null : refusal(answer.problem);
+      if (problem && !(problem instanceof RefusedError)) throw problem;
+      return answer;
+    }).catch(() => null);
     run.current = null;
     if (!here.current) return;
     if (res?.ok) router.push(`/meetings/${r.meetingId}`);

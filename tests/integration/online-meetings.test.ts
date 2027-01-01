@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { unzipSync } from 'fflate';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POST as completeChunk } from '@/app/api/v1/meetings/[meetingId]/chunks/[seq]/complete/route';
 import { POST as chunkUrl } from '@/app/api/v1/meetings/[meetingId]/chunks/upload-url/route';
@@ -217,6 +217,9 @@ describe('US-174 video of an online meeting (RULE-176)', () => {
     expect((await night()).failed).toEqual([]);
     expect(files()).toHaveLength(3);
     await rows(`update public.meeting set keep_audio = false`);
+    const broken = vi.spyOn(app.store, 'list').mockRejectedValueOnce(new Error('STORAGE_LIST_FAILED_500'));
+    expect((await night()).failed).toEqual(['meeting_audio']); // and the next night tries it again
+    broken.mockRestore();
     expect((await night()).failed).toEqual([]);
     expect(files()).toHaveLength(0);
     expect((await inAccount(() => app.container.storage.use())).usedBytes).toBe(0);

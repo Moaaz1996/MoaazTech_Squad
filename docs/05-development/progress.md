@@ -3654,7 +3654,8 @@ meeting, and no new security finding.
 way. An answer that says no (for example: the storage is full) is not repeated. When the end cannot be sent either, the page says that the server finishes the meeting by itself (EC-040).
 
 **DEF-059 (Medium, fixed).** `deleteNow()` takes the folder of the meeting and deletes what lies in it, also without an entry in the database. The nightly deletion of the Trash uses the same way: files first, the
-meeting last, and after an error again the next night. The deletion of recordings after 30 days clears the folder too.
+meeting last, and after an error again the next night. The deletion of recordings after 30 days clears the folder first, so after an
+error the meeting is still due the next night.
 
 **DEF-060 (Medium, fixed).** Leaving the page stops the recorder and the microphone and saves everything until then. A second click during the start does nothing.
 
