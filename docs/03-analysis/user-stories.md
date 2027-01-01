@@ -16,7 +16,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-04 | Voice & documents | US-018, US-019, US-061 (CR-009) |
 | E-05 | Web lookups | US-020, US-021 |
 | E-06 | Memory & Knowledge Base | US-022..US-025, US-058..US-060, US-062 (CR-009) |
-| E-07 | Daily report | US-026, US-027 |
+| E-07 | Daily report | US-026, US-027, US-186 (CR-044); US-187 Knowledge, US-188 pages in lists (CR-045) |
 | E-08 | Scheduled tracking | US-028..US-031 |
 | E-09 | Coordinator | US-032..US-038, US-183..US-185 (CR-043) |
 | E-10 | Notifications & channels (v1: in-app, email, Telegram) | US-039..US-045 (US-042 and US-044 are v2), US-097 (CR-016) |
@@ -4921,4 +4921,75 @@ Scenario: An event of my calendar
 Scenario: The calendar does not answer
   When I confirm the reminder
   Then it is saved here and the page says that the calendar could not be changed
+```
+
+### US-186 — Keep my daily reports tidy (CR-044, owner decision 2027-01-01)
+**As a** customer **I want** a tidy list of my reports that I can export and delete **so that** I keep only what I need.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-209, FR-210, FR-211, RULE-193, RULE-194, RULE-195, EC-390, EC-391, EC-392, EC-393 |
+
+```gherkin
+Scenario: Settings in their own tab
+  When I open Reports
+  Then I see the tabs Daily report, Tracking and Settings
+  And the time and the channels of the report are only in Settings
+
+Scenario: Export several reports
+  Given I ticked 3 reports
+  When I press "Export"
+  Then I get one PDF file with the 3 reports, the oldest first
+
+Scenario: Delete and undo
+  When I delete a report
+  Then it leaves the list and I can press Undo
+  And without Undo it is in the Trash for 30 days
+
+Scenario: A deleted report does not come back
+  Given I deleted today's report for good
+  When the time of the next report comes
+  Then the next report covers only what happened after the deleted one
+```
+
+### US-187 — Find my way in Knowledge (CR-045, owner decision 2027-01-01)
+**As a** customer **I want** short knowledge cards with the agents on them **so that** I find and tidy my knowledge without long scrolling.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-212, FR-213, RULE-196, RULE-197, RULE-187, EC-394, EC-396 |
+
+```gherkin
+Scenario: Agents on the card
+  Given a file may be used by the Business Analyst and by Legal
+  Then its card has two labels with their names
+
+Scenario: Open an item
+  Given my knowledge items are closed
+  When I press an item
+  Then I see its full text, and the other items stay closed
+
+Scenario: Trash in its own tab
+  Given I deleted a knowledge file
+  When I open the tab Trash in Knowledge
+  Then I can restore it or delete it for good after a question
+```
+
+### US-188 — Choose how many rows I see (CR-045, owner decision 2027-01-01)
+**As a** customer or the platform owner **I want** pages and a choice of rows in every list **so that** I do not scroll a lot.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-214, RULE-198, RULE-188, EC-394, EC-395 |
+
+```gherkin
+Scenario: More rows
+  Given I have 63 meetings and see 20 rows
+  When I choose 50 rows
+  Then I see 50 meetings and 2 pages
+  And the choice is still there when I come back
+
+Scenario: Short list
+  Given I have 5 meetings
+  Then there are no page numbers
 ```
