@@ -5,7 +5,7 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
- * CR-015 (DEF-036, RULE-083): the dictation language choice next to every microphone button: TC-295 (three mic
+ * CR-015 (DEF-036, RULE-083): the dictation language choice next to every microphone button: TC-295 (two mic
  * buttons, two options, first default = app language, never auto), TC-296 (remembered on the device, shared, bad
  * storage), TC-299 (shown and locked while recording), TC-300 (keyboard, labels, `lang`, RTL order, 360 px, axe).
  * Chromium's fake microphone records; the fake speech service (added by 11-coordinator.spec.ts) answers.
@@ -16,8 +16,7 @@ test.describe.configure({ mode: 'serial' });
 
 const SCREENS = [
   { name: 'chat', path: '/chat' },
-  { name: 'Notes', path: '/coordinator/notes' },
-  { name: 'Reminders', path: '/coordinator/reminders' },
+  { name: 'My day', path: '/my-day' },
 ] as const;
 
 type Locale = 'en' | 'ar';
@@ -92,18 +91,18 @@ test('US-018 TC-295 independent of the app language: Arabic app, English dictati
   await record(page); // first use: the app language
   await choose(page, 'en');
   await record(page);
-  await expect(page.getByTestId('note-body')).toHaveValue(/budget/); // English transcript from the fake service
+  await expect(page.getByTestId('day-box')).toHaveValue(/budget/); // English transcript from the fake service
   expect(sent).toEqual(['ar', 'en']);
   expect(sent).not.toContain('auto');
 });
 
-test('US-018 TC-295 the chat and Reminders mics send the chosen language too', async () => {
+test('US-018 TC-295 the chat and My day mics send the chosen language too', async () => {
   const sent = watchClips(page);
   await open(page, 'en', SCREENS[0]);
   await choose(page, 'ar'); // English app, Arabic dictation
   await record(page);
   await expect(page.getByTestId('composer')).toHaveValue(/الميزانية/);
-  await open(page, 'en', SCREENS[2]);
+  await open(page, 'en', SCREENS[1]);
   await expect(page.getByTestId('dictation-ar')).toBeChecked(); // shared choice
   await record(page);
   expect(sent).toEqual(['ar', 'ar']);
@@ -116,7 +115,7 @@ test('US-018 TC-296 the choice is remembered on this device and shared by all mi
   await expect(page.getByTestId('dictation-ar')).toBeChecked();
   await page.reload();
   await expect(page.getByTestId('dictation-ar')).toBeChecked();
-  await open(page, 'ar', SCREENS[2]);
+  await open(page, 'ar', SCREENS[1]);
   await choose(page, 'en');
   await open(page, 'en', SCREENS[1]);
   await expect(page.getByTestId('dictation-en')).toBeChecked();

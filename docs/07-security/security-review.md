@@ -2137,3 +2137,14 @@ production. **Not proved:** a real model and a real meeting.
 
 **Review of 2027-01-01** (all code since CR-037): no new finding of the kind SEC. Two privacy defects were found and fixed: DEF-059 (files that stayed after a deletion) and DEF-060 (a recording that went on
 without its page), see the code review report.
+
+## 23. My day, cards of the Coordinator, calendar both ways (CR-043), 2027-01-01
+
+| ID | Severity if it happened | Question | Result |
+|---|---|---|---|
+| SEC-110 | Medium | Can a text from outside (event, task, file, message) save, change or delete an entry? Can somebody else press the button? | **Closed.** The model can only read and prepare; no tool saves. A card is stored with the person's own rights and changes one entry only after that person's Confirm. A press in Telegram or Teams counts only for the account that is linked, in the place it is linked to, and once (tested with a stranger, a second press and a press in two places). An entry that changed after the card was made is not overwritten (EC-384). The reading tool gives only the person's own entries, and events only of calendars that the person opened for the Coordinator (RULE-151) |
+
+Also checked: `calendar_link` has the row rules of the person alone, also in a team, and holds no content. What comes back from a calendar changes only the linked entry, and only its time and title; it is stored as text and never
+run. The cards and the new routes answer "not found" for another customer and for a colleague (tested for every route). In the portal the new addresses are on the closed list of the workspace; the calendar ones are not.
+**Accepted:** the Coordinator sends the titles and details of the entries it reads to the connected AI provider, as it does with the calendar and the minutes; the data notice says so.
+**Not proved:** the real Outlook and Google.

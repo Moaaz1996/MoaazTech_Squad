@@ -377,6 +377,7 @@ function ConnectForm({
         {mail ? <li>{t('notice_mail')}</li> : null}
         <li>{t('notice_ai')}</li>
         {calendar ? <li>{t('notice_change')}</li> : null}
+        {calendar ? <li>{t('notice_day')}</li> : null}
         {mail ? <li>{t('notice_mail_send')}</li> : null}
         {calendar ? <li>{t('notice_wider', { provider: t(provider) })}</li> : null}
         <li>{t('notice_stop')}</li>

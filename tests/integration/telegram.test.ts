@@ -4,10 +4,10 @@ import { DELETE as unlinkRoute } from '@/app/api/v1/channels/[linkId]/route';
 import { GET as listChannels } from '@/app/api/v1/channels/route';
 import { POST as linkCodes } from '@/app/api/v1/channels/telegram/link-codes/route';
 import { POST as webhook } from '@/app/api/v1/channels/telegram/webhook/route';
-import { GET as listNotes } from '@/app/api/v1/notes/route';
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
 import { PUT as putPreferences } from '@/app/api/v1/settings/notification-preferences/route';
 import { GET as getMessages } from '@/app/api/v1/threads/[threadId]/messages/route';
+import { GET as listTasks } from '@/app/api/v1/tasks/route';
 import { CONFIDENTIALITY_DECLINE, DISCLAIMERS } from '@/modules/agents';
 
 import { FakeTelegramTransport } from '../support/fake-telegram';
@@ -137,6 +137,7 @@ describe('Telegram channel (slice 8)', () => {
       'public.link_code',
       'public.unlinked_contact',
       'public.note',
+      'public.task',
     ]) {
       await app.db.query(`delete from ${table}`);
     }
@@ -313,7 +314,7 @@ describe('Telegram channel (slice 8)', () => {
     expect(texts()).toEqual(['This is a private assistant.\nهذا مساعد خاص.']);
     expect(app.models.calls).toHaveLength(0);
     const [counts] = await app.db.query<{ notes: number; inbound: number; jobs: number }>(
-      `select (select count(*)::int from public.note) as notes,
+      `select (select count(*)::int from public.task) as notes,
               (select count(*)::int from ops.channel_inbound) as inbound,
               (select count(*)::int from ops.job where kind like 'telegram.%') as jobs`,
     );
@@ -329,7 +330,7 @@ describe('Telegram channel (slice 8)', () => {
     await hook(update);
     await hook(update);
     const notes = await json<{ items: unknown[] }>(
-      await call(listNotes, apiRequest('GET', '/notes', { cookie })),
+      await call(listTasks, apiRequest('GET', '/tasks', { cookie })),
     );
     expect(notes.items).toHaveLength(1);
   });
@@ -359,7 +360,7 @@ describe('Telegram channel (slice 8)', () => {
     await say('note: should not be stored');
     expect(texts()).toEqual(['This is a private assistant.\nهذا مساعد خاص.']);
     const notes = await json<{ items: unknown[] }>(
-      await call(listNotes, apiRequest('GET', '/notes', { cookie })),
+      await call(listTasks, apiRequest('GET', '/tasks', { cookie })),
     );
     expect(notes.items).toHaveLength(0);
     const again = await call(
@@ -372,15 +373,19 @@ describe('Telegram channel (slice 8)', () => {
 
   // --- FR-048 quick commands ------------------------------------------------------------------------------------
 
-  it('US-032 TC-103 "note: …" from Telegram is in the web app’s Notes', async () => {
+  it('US-032 TC-103 RULE-192 "note: …" from Telegram is a task without a date', async () => {
     await linkOwner();
     await say('note: call supplier about invoice 552');
-    expect(texts()).toEqual(['Note saved. It is in the web app under Coordinator → Notes.']);
-    const notes = await json<{ items: { body: string; createdVia: string }[] }>(
-      await call(listNotes, apiRequest('GET', '/notes', { cookie })),
+    expect(texts()).toEqual(['Saved as a task without a date. It is in the web app under My day.']);
+    const notes = await json<{ items: { title: string; createdVia: string; dueAt: null }[] }>(
+      await call(listTasks, apiRequest('GET', '/tasks', { cookie })),
     );
     expect(notes.items).toEqual([
-      expect.objectContaining({ body: 'call supplier about invoice 552', createdVia: 'telegram' }),
+      expect.objectContaining({
+        title: 'call supplier about invoice 552',
+        createdVia: 'telegram',
+        dueAt: null,
+      }),
     ]);
   });
 
@@ -860,7 +865,7 @@ describe('Telegram channel (slice 8)', () => {
     await linkOwner();
     await say('ملاحظة: الاتصال بالمورد بشأن الفاتورة');
     expect(tg.sent[0]!.language).toBe('ar');
-    expect(texts()[0]).toContain('تم حفظ الملاحظة');
+    expect(texts()[0]).toContain('حُفظت كمهمة بلا تاريخ');
     await say('اليوم');
     expect(texts()[1]).toContain('لا شيء مستحق اليوم');
     await say('اقبل 1');
@@ -904,14 +909,14 @@ describe('Telegram channel (slice 8)', () => {
       expect(texts()).toEqual([
         'The trial or plan of this account has ended. You can still read and export your data.',
       ]);
-      expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
+      expect(await app.db.query(`select 1 from public.task`)).toHaveLength(0);
       expect(app.models.calls).toHaveLength(0);
     } finally {
       await givePlan(app);
     }
     tg.reset();
     await say('note: buy paper');
-    expect(await app.db.query(`select 1 from public.note`)).toHaveLength(1);
+    expect(await app.db.query(`select 1 from public.task`)).toHaveLength(1);
   });
 
   it('EC-210 RULE-123 a deactivated account: the linked person is told so, a stranger learns nothing', async () => {
@@ -925,7 +930,7 @@ describe('Telegram channel (slice 8)', () => {
       tg.reset();
       await say('hello', 999_004);
       expect(texts().join()).not.toContain('deactivated');
-      expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
+      expect(await app.db.query(`select 1 from public.task`)).toHaveLength(0);
     } finally {
       await state('active');
     }
@@ -953,7 +958,7 @@ describe('Telegram channel (slice 8)', () => {
       await say('today');
       expect(texts()).toHaveLength(4);
       expect(new Set(texts())).toEqual(
-        new Set(['Notes, tasks and reminders need the Coordinator, which is not among your agents.']),
+        new Set(['Tasks and reminders need the Coordinator, which is not among your agents.']),
       );
       tg.reset();
       await say('/help');

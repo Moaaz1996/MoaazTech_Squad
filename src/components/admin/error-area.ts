@@ -14,7 +14,7 @@ const AREAS = {
   account: ['account', 'accounts', 'me', 'settings', 'privacy', 'activity-log', 'usage'],
   ai: ['ai'],
   agents: ['agents', 'skills'],
-  coordinator: ['coordinator', 'agenda', 'tasks', 'notes', 'reminders', 'reminder'],
+  coordinator: ['coordinator', 'my-day', 'agenda', 'day-cards', 'tasks', 'reminders', 'reminder', 'calendar'],
   meetings: ['meetings', 'meeting'],
   reports: ['daily-reports', 'reports', 'report'],
   tracking: ['scheduled-tasks', 'scheduled_task'],

@@ -34,6 +34,7 @@ import {
 } from './chat-types';
 import { FormMessage } from './form-message';
 import { AppCard, useAppCards } from './app-cards';
+import { DayCard, useDayCards } from './day-cards';
 import { KnowledgeQuestions, RatingControls, SourcesList } from './message-extras';
 import { MessageText } from './message-text';
 import type { UploadNoticeInfo } from './upload-notice';
@@ -236,6 +237,10 @@ export function ThreadViewScreen({
   }, [locale, thread.id, refresh]);
 
   const appCards = useAppCards(
+    thread.id,
+    messages.filter((m) => m.authorType === 'agent' && isFinal(m)).length,
+  );
+  const dayCards = useDayCards(
     thread.id,
     messages.filter((m) => m.authorType === 'agent' && isFinal(m)).length,
   );
@@ -640,6 +645,11 @@ export function ThreadViewScreen({
                   : appCards.cards
                       .filter((c) => c.messageId === m.id)
                       .map((c) => <AppCard key={c.id} card={c} onChange={appCards.change} />)}
+                {owner
+                  ? null
+                  : dayCards.cards
+                      .filter((c) => c.messageId === m.id)
+                      .map((c) => <DayCard key={c.id} card={c} onChange={dayCards.change} />)}
                 {!owner && (m.status === 'incomplete' || m.status === 'stopped' || failed) ? (
                   <div className="mt-2 flex flex-wrap items-center gap-2 text-xs">
                     <span className={chipClasses(failed ? 'err' : 'warn')} data-testid="message-status">

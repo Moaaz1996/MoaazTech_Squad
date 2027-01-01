@@ -10,7 +10,7 @@ describe('side menu destinations (CR-011 FR-101)', () => {
     expect(NAV.map((i) => i.href)).toEqual([
       '/',
       '/chat',
-      '/coordinator',
+      '/my-day',
       '/meetings',
       '/reports',
       '/knowledge',

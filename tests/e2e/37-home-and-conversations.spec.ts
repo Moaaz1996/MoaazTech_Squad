@@ -167,7 +167,7 @@ test('US-181 TC-588 RULE-185 Home shows the day, what waits, the numbers of the 
     await expect(page.getByTestId(part)).toBeVisible();
   await expect(page.getByTestId('home-waiting').getByRole('link', { name: /late task/ })).toHaveAttribute(
     'href',
-    '/en/coordinator/tasks',
+    '/en/my-day',
   );
   const [count] = await sql`select count(*)::int as n from public.message
     where author_type = 'agent' and status = 'complete' and created_at > now() - interval '6 days'

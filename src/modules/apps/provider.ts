@@ -30,6 +30,8 @@ export interface AppEvent {
   seriesId: string | null;
   /** The provider's mark; another value means that somebody changed the event (EC-299). */
   version: string;
+  /** When it was changed last, if the provider says so (EC-387). UTC instant. */
+  changedAt?: string | null;
 }
 
 export interface EventDraft {
@@ -40,6 +42,8 @@ export interface EventDraft {
   location: string | null;
   description: string | null;
   guests: string[];
+  /** RULE-190: shown as free and without an alarm of its own; only for a new event. */
+  quiet?: boolean;
 }
 /** Only what changes; `guests` is the whole new list, with the old one to compare. */
 export type EventChange = Partial<EventDraft>;
@@ -187,8 +191,14 @@ export interface AppProvider {
   /** `more`: the calendar has more events in this time than were read (DEF-049). */
   listEvents(token: string, from: Date, to: Date): Promise<{ events: AppEvent[]; more: boolean }>;
   getEvent(token: string, id: string): Promise<AppEvent>;
-  createEvent(token: string, event: EventDraft, onceKey: string, reply: AppReply): Promise<void>;
-  updateEvent(token: string, before: AppEvent, change: EventChange, reply: AppReply): Promise<void>;
+  /** The event as the provider has it now; null when its answer cannot be read, although it was done. */
+  createEvent(token: string, event: EventDraft, onceKey: string, reply: AppReply): Promise<AppEvent | null>;
+  updateEvent(
+    token: string,
+    before: AppEvent,
+    change: EventChange,
+    reply: AppReply,
+  ): Promise<AppEvent | null>;
   cancelEvent(token: string, event: AppEvent, reply: AppReply): Promise<void>;
   /** Google: the address of its own window to choose files. Null: we show the folders ourselves. */
   windowUrl(args: { state: string; redirectUri: string; address: string }): string | null;
@@ -213,3 +223,8 @@ export interface ProviderConfig {
 export const MAX_MAILS = 20;
 /** Events read at once; more are left out and the agent is told. */
 export const MAX_EVENTS = 200;
+
+export function isoOrNull(value: string | null | undefined): string | null {
+  const at = Date.parse(value ?? '');
+  return Number.isNaN(at) ? null : new Date(at).toISOString();
+}

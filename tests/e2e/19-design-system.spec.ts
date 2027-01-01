@@ -156,7 +156,7 @@ test('NFR-009 NFR-022 TC-245 no contrast or name violations in Light and Dark on
     '/en/chat',
     '/en/knowledge',
     '/en/knowledge/suggestions',
-    '/en/coordinator',
+    '/en/my-day',
     '/en/agents',
     '/en/settings',
     '/ar/settings',

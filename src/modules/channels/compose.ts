@@ -1,5 +1,7 @@
 import { messagesFor } from '@/lib/i18n/messages';
+import { formatDateTime } from '@/lib/time/zones';
 import { DISCLAIMERS } from '@/modules/agents';
+import type { CardEntry, DayCard } from '@/modules/coordinator';
 
 import type { ChatChannel } from './types';
 
@@ -138,9 +140,14 @@ export function channelText(args: {
     .join('\n\n');
 }
 
+/** A text of a person inside a message of the bot: no formatting, one line. */
+function plainText(value: string, max: number): string {
+  return clipText(value.replace(/[[\]()*_`~<>\s]+/gu, ' ').trim(), max);
+}
+
 /** FR-175: a place as the bot names it; a team's name is shown as plain text. */
 export function placeName(lang: Lang, place: { account_type: string; name: string | null }): string {
-  const name = (place.name ?? '').replace(/[[\]()*_`~<>\s]+/gu, ' ').trim();
+  const name = plainText(place.name ?? '', 200);
   return place.account_type === 'individual' || !name ? messagesFor(lang).accounts.individual : name;
 }
 
@@ -149,7 +156,26 @@ export function list(lang: Lang, items: (string | number)[]): string {
   return items.map(String).join(text(lang, 'listJoin'));
 }
 
-const CALLBACK = /^(rm|pp|pr|ca|kq|sw):([0-9a-f-]{36}):([a-z0-9]{1,4})$/u;
+/** RULE-191: the entry of a card as the channels show it; for a change also what was there before. */
+export function dayCardText(lang: Lang, card: DayCard): string {
+  const { dayCards: words } = messagesFor(lang);
+  const show = (entry: CardEntry) =>
+    [
+      plainText(entry.title, 300),
+      entry.at ? formatDateTime(new Date(entry.at), lang, card.timeZone) : words.noDate,
+    ].join('\n');
+  if (!card.entry) return '';
+  const details = card.entry.details ? plainText(card.entry.details, 300) : '';
+  return [
+    show(card.entry),
+    details && details !== plainText(card.entry.title, 300) ? details : '',
+    card.before ? `${words.before} ${show(card.before).replace('\n', ', ')}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n');
+}
+
+const CALLBACK = /^(rm|pp|pr|ca|kq|sw|dc):([0-9a-f-]{36}):([a-z0-9]{1,9})$/u;
 
 export type Callback =
   | { kind: 'rm'; id: string; choice: string }
@@ -157,6 +183,8 @@ export type Callback =
   | { kind: 'pr'; id: string; choice: string }
   | { kind: 'ca'; id: string; choice: string }
   | { kind: 'kq'; id: string; choice: string }
+  /** RULE-191: `y`, `x`, or `c` with the first 8 characters of the calendar. */
+  | { kind: 'dc'; id: string; choice: string }
   /** FR-175: `ask` (id = the place now) or `go` (id = the place to go to). */
   | { kind: 'sw'; id: string; choice: string };
 

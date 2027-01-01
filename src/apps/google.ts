@@ -4,6 +4,7 @@ import { apiRequest, DOWNLOAD_TIMEOUT_MS, tokenRequest } from './oauth';
 import {
   AppProviderError,
   AppQuestionError,
+  isoOrNull,
   MAX_EVENTS,
   refusalOf,
   type AppEvent,
@@ -193,6 +194,7 @@ function toEvent(raw: unknown): AppEvent | null {
       e.attendees.some((a) => a.self && a.responseStatus === 'declined'),
     seriesId: e.recurringEventId ?? null,
     version: e.updated ?? '',
+    changedAt: isoOrNull(e.updated),
   };
 }
 
@@ -200,8 +202,9 @@ const local = (value: string) => value.replace(/(\.\d+)?Z$/u, '');
 const escape = (value: string) =>
   value.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;').replace(/\n/gu, '<br>');
 
-function toArguments(change: EventChange): Record<string, unknown> {
+function toArguments(change: EventChange & Pick<EventDraft, 'quiet'>): Record<string, unknown> {
   return {
+    ...(change.quiet ? { availability: 'AVAILABILITY_FREE', useDefaultReminders: false } : {}),
     ...(change.title === undefined ? {} : { summary: change.title }),
     ...(change.start === undefined ? {} : { startTime: local(change.start) }),
     ...(change.end === undefined ? {} : { endTime: local(change.end) }),
@@ -391,8 +394,13 @@ export class GoogleApps implements AppProvider {
     return event;
   }
 
-  async createEvent(token: string, event: EventDraft, _onceKey: string, reply: AppReply): Promise<void> {
-    await this.call(
+  async createEvent(
+    token: string,
+    event: EventDraft,
+    _onceKey: string,
+    reply: AppReply,
+  ): Promise<AppEvent | null> {
+    const made = await this.call(
       token,
       'create_event',
       {
@@ -402,12 +410,18 @@ export class GoogleApps implements AppProvider {
       },
       reply,
     );
+    return toEvent(made);
   }
 
-  async updateEvent(token: string, before: AppEvent, change: EventChange, reply: AppReply): Promise<void> {
+  async updateEvent(
+    token: string,
+    before: AppEvent,
+    change: EventChange,
+    reply: AppReply,
+  ): Promise<AppEvent | null> {
     const old = before.guests.map((g) => g.email.toLowerCase());
     const next = change.guests?.map((g) => g.toLowerCase());
-    await this.call(
+    const made = await this.call(
       token,
       'update_event',
       {
@@ -423,6 +437,7 @@ export class GoogleApps implements AppProvider {
       },
       reply,
     );
+    return toEvent(made);
   }
 
   async cancelEvent(token: string, event: AppEvent, reply: AppReply): Promise<void> {

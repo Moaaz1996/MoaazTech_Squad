@@ -376,3 +376,14 @@ agents are missing, and the last three conversations. More than five agents on a
 | Actions of a row (`RowActions`) | Icons of 40 px with a tooltip; each name contains the title of the row. On a phone one button "⋯" of 44 px opens the same actions as a menu |
 | Agent labels (`AgentLabels`) | Chip with the agent's colour and name, at most 4, then "+n" with the other names |
 | Pages (`Pagination`) | Previous, numbers, Next; first and last page always, "…" for a gap; the current one has `aria-current="page"`. Hidden when there is only one page |
+
+## 14. My day (CR-043, FR-205..FR-207)
+
+| Part | Rule |
+|---|---|
+| Box | One line with microphone and "Add"; what was understood appears below as a small form, never saved without "Save" |
+| Row | Round tick of 40 px, title, details (2 lines), time, kind, source; change and delete as icons whose names contain the title. An event of the calendar has a calendar icon instead of the tick |
+| Parts | Late in the error colour, with the word "Late" beside it; empty parts are not shown |
+| View | A switch List, Day, Week, Month that answers at once; the list follows when it has loaded |
+| Month | Every day is one link, read as the full date with the number of entries. At most 3 entries, then "+n"; on a phone dots and the number. Weeks are one column on a phone |
+| Card of the Coordinator | Same look as the card of an event: what will be saved, "Nothing is saved before you press Confirm", Confirm, Discard; the result stays readable |

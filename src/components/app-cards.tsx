@@ -39,7 +39,8 @@ interface MailView {
 /** API `AppAction` (API-265). */
 export interface AppCardView {
   id: string;
-  messageId: string;
+  /** Null for a change that was started on My day. */
+  messageId: string | null;
   kind: 'event_create' | 'event_update' | 'event_cancel' | 'mail' | 'reply';
   state: 'open' | 'sending' | 'done' | 'failed' | 'unclear' | 'changed' | 'discarded' | 'expired';
   version: number;
@@ -88,11 +89,19 @@ const TONES: Record<AppCardView['state'], ChipTone> = {
 };
 
 /** RULE-153: everything that will happen is on the card, and nothing happens before Confirm. */
-export function AppCard({ card, onChange }: { card: AppCardView; onChange: (next: AppCardView) => void }) {
+export function AppCard({
+  card,
+  onChange,
+  startEditing = false,
+}: {
+  card: AppCardView;
+  onChange: (next: AppCardView) => void;
+  startEditing?: boolean;
+}) {
   const t = useTranslations('appCards');
   const locale = useLocale() as Locale;
   const id = useId();
-  const [editing, setEditing] = useState(false);
+  const [editing, setEditing] = useState(startEditing);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const open = card.state === 'open';

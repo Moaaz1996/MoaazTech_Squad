@@ -62,7 +62,7 @@ const button = (text: string) => buttons().find((b) => b.text === text)!.data;
 const notes = async () =>
   (
     await app.db.query<{ account_id: string; body: string }>(
-      `select account_id, body from public.note order by created_at, body`,
+      `select account_id, title as body from public.task order by created_at, title`,
     )
   ).map((n) => `${n.account_id === own ? 'own' : 'team'}: ${n.body}`);
 const active = () =>
@@ -96,7 +96,7 @@ beforeAll(async () => {
 }, 120_000);
 afterAll(async () => app.close());
 beforeEach(async () => {
-  for (const table of ['ops.rate_limit_bucket', 'public.note', 'public.channel_link', 'public.link_code']) {
+  for (const table of ['ops.rate_limit_bucket', 'public.task', 'public.channel_link', 'public.link_code']) {
     await app.db.query(`delete from ${table}`);
   }
   await app.db.query(`delete from public.unlinked_contact`);

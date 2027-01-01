@@ -5,9 +5,8 @@ import type { PGlite } from '@electric-sql/pglite';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 
 import { DELETE as deleteTask } from '@/app/api/v1/tasks/[taskId]/route';
+import { GET as listTasks, POST as createTask } from '@/app/api/v1/tasks/route';
 import { GET as getMe } from '@/app/api/v1/me/route';
-import { PATCH as patchNote } from '@/app/api/v1/notes/[noteId]/route';
-import { GET as listNotes, POST as createNote } from '@/app/api/v1/notes/route';
 import { GET as getThread } from '@/app/api/v1/threads/[threadId]/route';
 import { setContainerForTests } from '@/app/_server/container';
 import { runInRequestScope, withAccountContext } from '@/lib/db/context';
@@ -34,11 +33,11 @@ import { accountTables, seedEveryArea } from './support/slice9';
 
 const root = path.resolve(import.meta.dirname, '../..');
 
-/** API-080 needs an idempotency key on every create. */
-const noteRequest = (cookie: string, body: string, headers: Record<string, string> = {}) =>
-  apiRequest('POST', '/notes', {
+/** API-075 needs an idempotency key on every create. */
+const taskRequest = (cookie: string, title: string, headers: Record<string, string> = {}) =>
+  apiRequest('POST', '/tasks', {
     cookie,
-    body: { body },
+    body: { title },
     headers: { 'idempotency-key': crypto.randomUUID(), ...headers },
   });
 
@@ -458,24 +457,18 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     expect(own.rows[0]!.n).toBeGreaterThan(0);
   });
 
-  it('US-119 TC-444 thread, note and task routes answer 404 for account B ids and B rows stay unchanged (full sweep: tenancy-c1-routes)', async () => {
+  it('US-119 TC-444 thread and task routes answer 404 for account B ids and B rows stay unchanged (full sweep: tenancy-c1-routes)', async () => {
     setContainerForTests(app.container);
     cookie = await signInOwner(app);
     const thread = await call(getThread, apiRequest('GET', `/threads/${ids.thread}`, { cookie }), {
       threadId: ids.thread!,
     });
     expect(thread.status).toBe(404);
-    const note = await call(
-      patchNote,
-      apiRequest('PATCH', `/notes/${ids.note}`, { cookie, body: { body: 'hijack' } }),
-      { noteId: ids.note! },
-    );
-    expect(note.status).toBe(404);
     const task = await call(deleteTask, apiRequest('DELETE', `/tasks/${ids.task}`, { cookie }), {
       taskId: ids.task!,
     });
     expect(task.status).toBe(404);
-    const list = await call(listNotes, apiRequest('GET', '/notes', { cookie }));
+    const list = await call(listTasks, apiRequest('GET', '/tasks', { cookie }));
     expect(JSON.stringify(await list.json())).not.toContain('B note');
     const rows = await app.db.query<{ body: string }>(`select body from public.note where id = $1`, [
       ids.note,
@@ -499,12 +492,12 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
   it('US-119 EC-184 a tab that still shows another account is refused with 409 ACCOUNT_SWITCHED', async () => {
     setContainerForTests(app.container);
     cookie = await signInOwner(app);
-    const switched = await call(createNote, noteRequest(cookie, 'x', { 'x-account-id': other.accountId }));
+    const switched = await call(createTask, taskRequest(cookie, 'x', { 'x-account-id': other.accountId }));
     expect(switched.status).toBe(409);
     expect(((await switched.json()) as { code: string }).code).toBe('ACCOUNT_SWITCHED');
     const same = await call(
-      createNote,
-      noteRequest(cookie, 'from the right tab', { 'x-account-id': app.owner.accountId }),
+      createTask,
+      taskRequest(cookie, 'from the right tab', { 'x-account-id': app.owner.accountId }),
     );
     expect(same.status).toBe(201);
   });
@@ -514,10 +507,10 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     cookie = await signInOwner(app);
     await app.db.query(`update public.account set state = 'read_only' where id = $1`, [app.owner.accountId]);
     try {
-      const write = await call(createNote, noteRequest(cookie, 'blocked'));
+      const write = await call(createTask, taskRequest(cookie, 'blocked'));
       expect(write.status).toBe(403);
       expect(((await write.json()) as { code: string }).code).toBe('ACCOUNT_READ_ONLY');
-      expect((await call(listNotes, apiRequest('GET', '/notes', { cookie }))).status).toBe(200);
+      expect((await call(listTasks, apiRequest('GET', '/tasks', { cookie }))).status).toBe(200);
       expect((await call(getMe, apiRequest('GET', '/me', { cookie }))).status).toBe(200);
       // The database refuses the same write even if a route forgot the guard (restrictive policy).
       await expect(
@@ -530,7 +523,7 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     } finally {
       await app.db.query(`update public.account set state = 'active' where id = $1`, [app.owner.accountId]);
     }
-    expect((await call(createNote, noteRequest(cookie, 'ok'))).status).toBe(201);
+    expect((await call(createTask, taskRequest(cookie, 'ok'))).status).toBe(201);
   });
 
   it('US-119 EC-185 RULE-109 when the account can no longer be opened the next request is 403 MEMBERSHIP_ENDED', async () => {
@@ -540,7 +533,7 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
       app.owner.accountId,
     ]);
     try {
-      const res = await call(listNotes, apiRequest('GET', '/notes', { cookie }));
+      const res = await call(listTasks, apiRequest('GET', '/tasks', { cookie }));
       expect(res.status).toBe(403);
       expect(((await res.json()) as { code: string }).code).toBe('MEMBERSHIP_ENDED');
     } finally {
@@ -575,10 +568,10 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
       `__Secure-msq_session=${token}`,
       `__host-msq_session=${token}`,
     ]) {
-      const res = await call(listNotes, apiRequest('GET', '/notes', { cookie: tossed }));
+      const res = await call(listTasks, apiRequest('GET', '/tasks', { cookie: tossed }));
       expect(res.status, tossed).toBe(401);
     }
-    expect((await call(listNotes, apiRequest('GET', '/notes', { cookie }))).status).toBe(200);
+    expect((await call(listTasks, apiRequest('GET', '/tasks', { cookie }))).status).toBe(200);
   });
 
   it('US-119 W-C1c ADR-038 §1 customer routes answer 404 on the admin host and on any unknown host', async () => {
@@ -586,7 +579,7 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     cookie = await signInOwner(app);
     const saved = { app: process.env.APP_HOST, admin: process.env.ADMIN_HOST };
     const onHost = (host: string) =>
-      new Request(`https://${host}/api/v1/notes`, {
+      new Request(`https://${host}/api/v1/tasks`, {
         headers: {
           cookie,
           'accept-language': 'en',
@@ -597,15 +590,15 @@ describe('US-119 TC-444 two accounts: every table, every route (NFR-032, RULE-11
     try {
       process.env.APP_HOST = 'msq.test';
       process.env.ADMIN_HOST = 'admin.msq.test';
-      expect((await call(listNotes, onHost('msq.test'))).status).toBe(200);
+      expect((await call(listTasks, onHost('msq.test'))).status).toBe(200);
       for (const host of ['msq-git-branch.vercel.app', '203.0.113.9', 'evil.test']) {
-        const res = await call(listNotes, onHost(host));
+        const res = await call(listTasks, onHost(host));
         expect(res.status, host).toBe(404);
         expect(((await res.json()) as { code: string }).code).toBe('NOT_FOUND');
       }
-      // The customer session cookie sent to the admin host opens nothing there either. CR-028: notes are served there for the
+      // The customer session cookie sent to the admin host opens nothing there either. CR-028: tasks are served there for the
       // workspace of the platform owner, but only the staff session counts.
-      expect((await call(listNotes, onHost('admin.msq.test'))).status).toBe(401);
+      expect((await call(listTasks, onHost('admin.msq.test'))).status).toBe(401);
       expect((await call(getMe, onHost('admin.msq.test'))).status).toBe(404);
     } finally {
       if (saved.app === undefined) delete process.env.APP_HOST;

@@ -4,7 +4,13 @@ import postgres from 'postgres';
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E } from './support/config';
-import { confirmWithApp, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import {
+  addEntry,
+  dayEntry,
+  confirmWithApp,
+  expectNoSeriousA11yViolations,
+  signedInContext,
+} from './support/helpers';
 
 /**
  * Slice 9 against the fake stack: the usage dashboard with the cost meter, budget and price table (US-006,
@@ -64,29 +70,23 @@ test('US-049 the usage page in Arabic is right-to-left', async () => {
   await expectNoSeriousA11yViolations(page);
 });
 
-test('DEV-59 a task with an owner is shown on the task list and the Today page', async () => {
-  await page.goto('/en/coordinator/tasks');
-  await page.getByTestId('task-title').fill('Prepare the budget slides');
-  await page.getByTestId('task-assignee').fill('Sara');
-  await page.getByTestId('task-add').click();
-  const item = page
-    .getByTestId('task-list')
-    .getByRole('listitem')
-    .filter({ hasText: 'Prepare the budget slides' });
-  await expect(item.getByTestId('task-assignee-label')).toHaveText('Owner: Sara');
-  await item.getByTestId('task-assignee-edit').fill('Omar');
-  await item.getByTestId('task-assignee-edit').press('Enter');
-  await expect(item.getByTestId('task-assignee-label')).toHaveText('Owner: Omar');
+test('DEV-59 a task with an owner is shown on My day, and the owner can be changed', async () => {
+  await page.goto('/en/my-day');
+  await addEntry(page, 'Prepare the budget slides');
+  const item = dayEntry(page, 'Prepare the budget slides');
+  const dialog = page.getByTestId('day-dialog');
+  for (const name of ['Sara', 'Omar']) {
+    await item.getByRole('button', { name: 'Change: Prepare the budget slides' }).click();
+    await dialog.getByLabel(en.myDay.assignee).fill(name);
+    await dialog.getByRole('button', { name: en.myDay.save, exact: true }).click();
+    await expect(item).toContainText(`Owner: ${name}`);
+  }
 });
 
 test('RULE-064 the Trash lists every item type and restores a task', async () => {
-  await page.goto('/en/coordinator/tasks');
-  const item = page
-    .getByTestId('task-list')
-    .getByRole('listitem')
-    .filter({ hasText: 'Prepare the budget slides' });
-  await item.getByRole('button', { name: en.coordinator.delete }).click();
-  await expect(item).toHaveCount(0);
+  await page.goto('/en/my-day');
+  await page.getByRole('button', { name: 'Delete: Prepare the budget slides' }).click();
+  await expect(dayEntry(page, 'Prepare the budget slides')).toHaveCount(0);
   await page.goto('/en/trash');
   await expect(page.getByRole('heading', { level: 1, name: en.trash.title })).toBeVisible();
   const entry = page
@@ -97,8 +97,8 @@ test('RULE-064 the Trash lists every item type and restores a task', async () =>
   await expectNoSeriousA11yViolations(page);
   await entry.getByRole('button', { name: en.trash.restore }).click();
   await expect(page.getByRole('status').filter({ hasText: 'Prepare the budget slides' })).toBeVisible();
-  await page.goto('/en/coordinator/tasks');
-  await expect(page.getByTestId('task-list')).toContainText('Prepare the budget slides');
+  await page.goto('/en/my-day');
+  await expect(dayEntry(page, 'Prepare the budget slides')).toHaveCount(1);
 });
 
 test('US-055 TC-169 TC-203 TC-204 an export needs password and code, then is downloaded as a ZIP; no key inside', async () => {

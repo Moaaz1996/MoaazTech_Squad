@@ -109,6 +109,9 @@ function expectedAfter(category: DeleteCategory, before: Record<string, number>)
       after['secure.secret'] = before['secure.secret']! - 2;
       after['public.app_action'] = 0; // a card goes with its connection (CR-035)
       break;
+    case 'notes_tasks':
+      after['public.calendar_link'] = 0; // the link goes with its task (CR-043); the event stays in the calendar
+      break;
     case 'preferences':
       after['public.owner_settings'] = 1;
       after['public.notification_preference'] = 4;

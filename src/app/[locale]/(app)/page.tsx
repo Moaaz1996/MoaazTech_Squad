@@ -85,7 +85,7 @@ export default async function HomePage({ params }: { params: Promise<{ locale: s
       ) : null}
       <div className="mt-10 grid grid-cols-1 gap-4 lg:grid-cols-2">
         {coordinator ? (
-          <HomePart id="home-today" title={t('today')} link={{ href: '/coordinator', label: t('todayOpen') }}>
+          <HomePart id="home-today" title={t('today')} link={{ href: '/my-day', label: t('todayOpen') }}>
             <Suspense fallback={<Loading />}>
               <Today {...shared} />
             </Suspense>
@@ -187,7 +187,7 @@ async function Waiting({ user, coordinator }: PartProps) {
               {
                 icon: 'alert' as const,
                 text: t('lateTasks', { count: waiting.lateTasks }),
-                href: '/coordinator/tasks',
+                href: '/my-day',
                 late: true,
               },
             ]

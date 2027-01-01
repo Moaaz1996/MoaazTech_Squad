@@ -35,7 +35,7 @@ test.afterAll(async () => {
 async function addNote(): Promise<string> {
   return page.evaluate(async () => {
     const account = document.querySelector('meta[name="msq-account-id"]')!.getAttribute('content')!;
-    const res = await fetch('/api/v1/notes', {
+    const res = await fetch('/api/v1/tasks', {
       method: 'POST',
       headers: {
         'content-type': 'application/json',
@@ -43,7 +43,7 @@ async function addNote(): Promise<string> {
         'x-account-id': account,
         'idempotency-key': crypto.randomUUID(),
       },
-      body: JSON.stringify({ body: 'Call the bank' }),
+      body: JSON.stringify({ title: 'Call the bank' }),
     });
     return `${res.status} ${((await res.json()) as { code?: string }).code ?? ''}`.trim();
   });

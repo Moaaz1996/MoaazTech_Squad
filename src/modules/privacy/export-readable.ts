@@ -122,7 +122,7 @@ export const TEXT = {
       'Advance notices (minutes)',
       'Created',
     ],
-    taskCols: ['Task', 'Assignee', 'Due', 'Priority', 'Status', 'Created'],
+    taskCols: ['Task', 'Details', 'Assignee', 'Due', 'Priority', 'Status', 'Created'],
     usageCols: ['When', 'Month', 'Agent', 'Kind', 'Model', 'Tokens in', 'Tokens out', 'Cost (USD)'],
   },
   ar: {
@@ -157,7 +157,7 @@ export const TEXT = {
       'التنبيهات المسبقة (دقائق)',
       'أُنشئ',
     ],
-    taskCols: ['المهمة', 'المسؤول', 'الموعد', 'الأولوية', 'الحالة', 'أُنشئت'],
+    taskCols: ['المهمة', 'التفاصيل', 'المسؤول', 'الموعد', 'الأولوية', 'الحالة', 'أُنشئت'],
     usageCols: [
       'الوقت',
       'الشهر',

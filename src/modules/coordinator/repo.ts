@@ -1,6 +1,15 @@
 import type { Db } from '@/lib/db/types';
 
-/** SQL for reminders, tasks and notes (parameterised; every statement is scoped to the account). */
+/** RULE-191: only the Coordinator gets the tools for My day. */
+export async function isCoordinator(db: Db, accountId: string, agentId: string): Promise<boolean> {
+  const rows = await db.query(
+    'select 1 from public.agent where account_id = $1 and id = $2 and is_coordinator',
+    [accountId, agentId],
+  );
+  return rows.length > 0;
+}
+
+/** SQL for reminders, tasks and the notes of the Trash (parameterised; every statement is scoped to the account). */
 export type ReminderStatus = 'scheduled' | 'delivered' | 'done' | 'cancelled';
 export type Channel = 'in_app' | 'email' | 'telegram' | 'teams';
 
@@ -16,12 +25,13 @@ export interface ReminderRow {
   snoozed_until: Date | null;
   resent: boolean;
   created_via: 'web' | 'telegram' | 'teams' | 'chat';
+  source_message_id: string | null;
   last_fired_at: Date | null;
   created_at: Date;
 }
 
 const REMINDER_COLUMNS = `id, account_id, text, due_at, time_zone, advance_notices, channels, status, snoozed_until,
-  resent, created_via, last_fired_at, created_at`;
+  resent, created_via, source_message_id, last_fired_at, created_at`;
 
 export async function insertReminder(
   db: Db,
@@ -191,40 +201,66 @@ export async function remindersBetween(
 // ---------------------------------------------------------------------------------------------------
 export type TaskPriority = 'high' | 'medium' | 'low';
 export type TaskStatus = 'todo' | 'in_progress' | 'done';
+export type TaskOrigin = 'web' | 'voice' | 'chat' | 'telegram' | 'teams' | 'meeting';
 
 export interface TaskRow {
   id: string;
   title: string;
+  /** RULE-192: the full text of a note, or what the person added. */
+  details: string | null;
   assignee: string | null;
   due_at: Date | null;
   priority: TaskPriority;
   status: TaskStatus;
+  created_via: TaskOrigin;
   source_meeting_id: string | null;
+  source_message_id: string | null;
+  done_at: Date | null;
   trashed_at: Date | null;
   purge_at: Date | null;
   created_at: Date;
 }
 
-const TASK_COLUMNS = `id, title, assignee, due_at, priority, status, source_meeting_id, trashed_at, purge_at, created_at`;
+const TASK_COLUMNS = `id, title, details, assignee, due_at, priority, status, created_via, source_meeting_id, source_message_id, done_at,
+  trashed_at, purge_at, created_at`;
 
 export async function insertTask(
   db: Db,
   t: {
+    /** RULE-192: a note that comes back from the Trash keeps its id. */
+    id?: string;
     accountId: string;
     title: string;
+    details: string | null;
     assignee: string | null;
     dueAt: Date | null;
     priority: TaskPriority;
     status: TaskStatus;
+    createdVia: TaskOrigin;
     sourceMeetingId: string | null;
+    sourceMessageId: string | null;
     now: Date;
   },
 ): Promise<TaskRow> {
   const [row] = await db.query<TaskRow>(
-    `insert into public.task (account_id, title, due_at, priority, status, source_meeting_id, assignee, created_at,
-       updated_at)
-     values ($1, $2, $3, $4, $5, $6, $7, $8, $8) returning ${TASK_COLUMNS}`,
-    [t.accountId, t.title, t.dueAt, t.priority, t.status, t.sourceMeetingId, t.assignee, t.now],
+    `insert into public.task (id, account_id, title, due_at, priority, status, source_meeting_id, assignee, created_at,
+       updated_at, details, created_via, source_message_id, done_at)
+     values (coalesce($12::uuid, gen_random_uuid()), $1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, $11,
+             case when $5 = 'done' then $8::timestamptz end) returning ${TASK_COLUMNS}`,
+    [
+      t.accountId,
+      t.title,
+      t.dueAt,
+      t.priority,
+      t.status,
+      t.sourceMeetingId,
+      t.assignee,
+      t.now,
+      t.details,
+      t.createdVia,
+      t.sourceMessageId,
+      t.id ?? null,
+    ],
   );
   return row as TaskRow;
 }
@@ -258,6 +294,7 @@ export async function updateTask(
   id: string,
   set: {
     title?: string;
+    details?: string | null;
     assignee?: string | null;
     dueAt?: Date | null;
     priority?: TaskPriority;
@@ -272,6 +309,8 @@ export async function updateTask(
        priority = coalesce($6, priority),
        status = coalesce($7, status),
        assignee = case when $9::boolean then $10::text else assignee end,
+       details = case when $11::boolean then $12::text else details end,
+       done_at = case when coalesce($7, status) <> 'done' then null else coalesce(done_at, $8) end,
        updated_at = $8
      where account_id = $1 and id = $2 and trashed_at is null
      returning ${TASK_COLUMNS}`,
@@ -286,6 +325,8 @@ export async function updateTask(
       now,
       set.assignee !== undefined,
       set.assignee ?? null,
+      set.details !== undefined,
+      set.details ?? null,
     ],
   );
   return row;
@@ -309,8 +350,85 @@ export async function agendaTasks(db: Db, accountId: string, start: Date, end: D
   );
 }
 
+// My day (API-078; RULE-189)
 // ---------------------------------------------------------------------------------------------------
-// Notes (FR-032)
+
+/** Where an entry came from, when that still exists: the conversation of its message, or its meeting. */
+export interface Origin {
+  thread_id: string | null;
+  meeting_id: string | null;
+}
+const threadOf = (alias: string) =>
+  `(select m.thread_id from public.message m join public.thread h on h.id = m.thread_id
+     where m.id = ${alias}.source_message_id and m.account_id = ${alias}.account_id and h.trashed_at is null) as thread_id`;
+const TASK_ORIGIN = `${threadOf('task')},
+  (select g.id from public.meeting g where g.id = task.source_meeting_id and g.trashed_at is null) as meeting_id`;
+
+/**
+ * Entries of a person for a part of My day. `late`: the time has passed and it is not done; `between`: in [start, end); `after`: from
+ * `start` on; `undated`: without a date (tasks only).
+ */
+export type DayPart =
+  | { part: 'late'; now: Date }
+  | { part: 'between'; start: Date; end: Date }
+  | { part: 'after'; start: Date }
+  | { part: 'undated' };
+
+export async function dayTasks(
+  db: Db,
+  accountId: string,
+  which: DayPart,
+  done: boolean,
+  limit: number,
+): Promise<(TaskRow & Origin)[]> {
+  const [where, params] = (() => {
+    switch (which.part) {
+      case 'late':
+        return [`due_at < $4 and status <> 'done'`, [which.now]] as const;
+      case 'between':
+        return [`due_at >= $4 and due_at < $5`, [which.start, which.end]] as const;
+      case 'after':
+        return [`due_at >= $4`, [which.start]] as const;
+      case 'undated':
+        return [`due_at is null`, []] as const;
+    }
+  })();
+  return db.query<TaskRow & Origin>(
+    `select ${TASK_COLUMNS}, ${TASK_ORIGIN} from public.task
+     where account_id = $1 and trashed_at is null and ($2::boolean or status <> 'done') and ${where}
+     order by due_at nulls last, created_at desc, id limit $3`,
+    [accountId, done, limit, ...params],
+  );
+}
+
+export async function dayReminders(
+  db: Db,
+  accountId: string,
+  which: Exclude<DayPart, { part: 'undated' }>,
+  done: boolean,
+  limit: number,
+): Promise<(ReminderRow & Origin)[]> {
+  const at = `coalesce(snoozed_until, due_at)`;
+  const [where, params] = (() => {
+    switch (which.part) {
+      case 'late':
+        return [`${at} < $4 and status <> 'done'`, [which.now]] as const;
+      case 'between':
+        return [`${at} >= $4 and ${at} < $5`, [which.start, which.end]] as const;
+      case 'after':
+        return [`${at} >= $4`, [which.start]] as const;
+    }
+  })();
+  return db.query<ReminderRow & Origin>(
+    `select ${REMINDER_COLUMNS}, ${threadOf('reminder')}, null::uuid as meeting_id from public.reminder
+     where account_id = $1 and status <> 'cancelled' and ($2::boolean or status <> 'done') and ${where}
+     order by ${at}, id limit $3`,
+    [accountId, done, limit, ...params],
+  );
+}
+
+// ---------------------------------------------------------------------------------------------------
+// Notes of the Trash (RULE-192): a restored one becomes a task; no note is made any more
 // ---------------------------------------------------------------------------------------------------
 export interface NoteRow {
   id: string;
@@ -319,69 +437,14 @@ export interface NoteRow {
   trashed_at: Date | null;
   purge_at: Date | null;
   created_at: Date;
-  updated_at: Date;
-}
-
-const NOTE_COLUMNS = `id, body, created_via, trashed_at, purge_at, created_at, updated_at`;
-
-export async function insertNote(
-  db: Db,
-  n: { accountId: string; body: string; createdVia: NoteRow['created_via']; now: Date },
-): Promise<NoteRow> {
-  const [row] = await db.query<NoteRow>(
-    `insert into public.note (account_id, body, created_via, created_at, updated_at)
-     values ($1, $2, $3, $4, $4) returning ${NOTE_COLUMNS}`,
-    [n.accountId, n.body, n.createdVia, n.now],
-  );
-  return row as NoteRow;
 }
 
 export async function findNote(db: Db, accountId: string, id: string): Promise<NoteRow | undefined> {
   const [row] = await db.query<NoteRow>(
-    `select ${NOTE_COLUMNS} from public.note where account_id = $1 and id = $2`,
+    `select id, body, created_via, trashed_at, purge_at, created_at from public.note where account_id = $1 and id = $2`,
     [accountId, id],
   );
   return row;
-}
-
-/** Live notes, newest first; `q` matches words (Arabic, English, simple) or any part of the text. */
-export async function listNotes(
-  db: Db,
-  q: { accountId: string; query?: string; after: { at: string; id: string } | null; limit: number },
-): Promise<NoteRow[]> {
-  const like = q.query ? `%${q.query.replace(/[\\%_]/g, (c) => `\\${c}`)}%` : null;
-  return db.query<NoteRow>(
-    `select ${NOTE_COLUMNS} from public.note
-     where account_id = $1 and trashed_at is null
-       and ($2::text is null
-            or tsv @@ (plainto_tsquery('simple', $2) || plainto_tsquery('arabic', $2) || plainto_tsquery('english', $2))
-            or body ilike $3)
-       and ($4::timestamptz is null or (created_at, id) < ($4::timestamptz, $5::uuid))
-     order by created_at desc, id desc limit $6`,
-    [q.accountId, q.query ?? null, like, q.after?.at ?? null, q.after?.id ?? null, q.limit],
-  );
-}
-
-export async function updateNote(
-  db: Db,
-  accountId: string,
-  id: string,
-  body: string,
-  now: Date,
-): Promise<NoteRow | undefined> {
-  const [row] = await db.query<NoteRow>(
-    `update public.note set body = $3, updated_at = $4 where account_id = $1 and id = $2 and trashed_at is null
-     returning ${NOTE_COLUMNS}`,
-    [accountId, id, body, now],
-  );
-  return row;
-}
-
-export async function setNoteTrashed(db: Db, accountId: string, id: string, at: Date | null): Promise<void> {
-  await db.query(
-    `update public.note set trashed_at = $3, updated_at = now() where account_id = $1 and id = $2`,
-    [accountId, id, at],
-  );
 }
 
 /** RULE-064: notes and tasks 30 days in the Trash are deleted for good. */
