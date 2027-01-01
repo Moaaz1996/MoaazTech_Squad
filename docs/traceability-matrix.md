@@ -753,7 +753,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-181 | Delete for good from the Trash (CR-038) | FR-198 | TC-584 | Not run |
 | RULE-182 | Participants are the names on the meeting screen (CR-039) | FR-199 | TC-585 | Not run |
 | RULE-183 | Delete several items, or empty the Trash (CR-040) | FR-200 | TC-586 | Not run |
-| RULE-184 | Times every 30 seconds in the transcript (CR-041) | FR-201 | TC-587 | Not run |
+| RULE-184 | Times every minute in the transcript (CR-041) | FR-201 | TC-587 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
