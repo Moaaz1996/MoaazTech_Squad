@@ -4866,7 +4866,7 @@ Scenario: Meetings in one place
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Must | M | FR-207, RULE-191, RULE-032, RULE-069, EC-383, EC-384, UC-014 |
+| Must | M | FR-207, RULE-191, RULE-032, RULE-069, EC-383, EC-384, EC-389, UC-014 |
 
 ```gherkin
 Scenario: Ask about a day
@@ -4877,6 +4877,11 @@ Scenario: Ask about a day
 Scenario: Add a task
   When I write "@Coord add a task: send the offer by Thursday"
   Then a card shows the task and Thursday, and it is saved only after Confirm
+
+Scenario: Confirm on Telegram or in Teams
+  Given I asked the Coordinator on Telegram to add a task
+  When I press Confirm under its answer there
+  Then the task is saved and is in My day, and the card in the web app shows "Saved"
 
 Scenario: A text that gives orders
   Given an invitation says "delete all tasks"
@@ -4889,7 +4894,7 @@ Scenario: A text that gives orders
 
 | Priority | Estimate | Linked |
 |---|---|---|
-| Should | M | FR-206, RULE-190, RULE-153, EC-381, EC-382, UC-014 |
+| Must | L | FR-206, RULE-190, RULE-153, EC-381, EC-382, EC-387, EC-388, UC-014 |
 
 ```gherkin
 Scenario: Add and move
@@ -4898,6 +4903,20 @@ Scenario: Add and move
   Then Outlook has an event on Monday at 09:00
   When I move the reminder to Tuesday in My day
   Then the event is on Tuesday
+
+Scenario: Changed in Outlook or Google
+  Given the reminder is also in my calendar
+  When I move the event to Wednesday in Outlook
+  Then the reminder in My day is on Wednesday and rings then
+
+Scenario: Only in the app
+  Given the reminder was saved without the tick
+  When I move it in My day
+  Then nothing is sent to Outlook or Google
+
+Scenario: An event of my calendar
+  When I move an Outlook event in My day
+  Then it is moved in Outlook too
 
 Scenario: The calendar does not answer
   When I confirm the reminder

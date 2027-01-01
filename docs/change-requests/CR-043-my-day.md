@@ -14,8 +14,8 @@
 > 1. One page **"My day"** replaces Coordinator with its five tabs. Meetings is only in the menu.
 > 2. **One box** to write or speak; it becomes a reminder or a task, and you confirm.
 > 3. A **list** (late, today, tomorrow, this week, later, without a date) and a **calendar** (day, week, month) show tasks, reminders and calendar events together.
-> 4. A reminder that you gave an agent is found on its date, with a link. With Outlook or Google connected it can also be in **that calendar**.
-> 5. The **Coordinator** can read your day in the chat and prepare tasks and reminders; you press Confirm.
+> 4. A reminder that you gave an agent is found on its date, with a link. With the tick it is also in **Outlook or Google**, and changes go **both ways**. Without the tick it stays in the app only.
+> 5. The **Coordinator** can read your day in the chat and prepare tasks and reminders; you press Confirm **where you asked**: app, Telegram or Teams.
 > 6. **No notes page.** A note becomes a task without a date. Knowledge is not touched.
 
 ## 1. What is wrong or missing
@@ -31,7 +31,7 @@ to check it later"; "notes what is the value for me nothing i see". 13:48 UTC: "
 ## 3. Proposed change
 | Document | Section | Current | Proposed |
 |---|---|---|---|
-| BRD | RULE-032, RULE-037, RULE-151, RULE-153, RULE-172 | See §1 | RULE-189..RULE-192, EC-379..EC-386 |
+| BRD | RULE-032, RULE-037, RULE-151, RULE-153, RULE-172 | See §1 | RULE-189..RULE-192, EC-379..EC-389 |
 | PRD, user stories, test cases | Coordinator | FR-032, FR-034, FR-048, US-032 | FR-205..FR-208, US-183..US-185, TC-591..TC-594 |
 | ADR | – | – | ADR-052 |
 | API documentation, OpenAPI, data model | Agenda, tasks, notes | One day; notes | A period, details and origin of a task, the link to a calendar event. Written with the build |
@@ -39,9 +39,9 @@ to check it later"; "notes what is the value for me nothing i see". 13:48 UTC: "
 ## 4. Impact
 | Area | Impact |
 |---|---|
-| New proposed values **(P)** | A card with Confirm also for tasks; the tick "Also add to my calendar" is on for reminders and off for tasks; the event lasts 15 minutes, is shown as free and has no alarm of its own; snoozing does not move the event; changes made in Outlook or Google are not read back |
+| New proposed values **(P)** | The tick "Also add to my calendar" is off at first; the event lasts 15 minutes, is shown as free and has no alarm of its own; snoozing does not move the event; changes are looked up about every 5 minutes (Outlook) and 30 minutes (Google); an event deleted there removes the entry here, with "Restore"; if both changed, the later change counts; mails and events with guests are confirmed in the web app only |
 | Database | One change on staging (ADR-052), applied only with the owner's yes. Existing notes are copied, not deleted |
-| Telegram, Teams | The commands stay; "note: …" makes a task without a date |
+| Telegram, Teams | Buttons Confirm and Discard for what the Coordinator prepared. The commands stay; "note: …" makes a task without a date |
 | Daily report, export, Trash | Tasks carry their details into the export. Notes in the Trash stay there for their 30 days |
 | Workspace in the admin portal | The same page, without connected calendars as today |
 | Security and privacy | Same protection as the cards of connected apps; only the own entries; the calendar gets the text of the reminder only after the tick |
@@ -49,11 +49,13 @@ to check it later"; "notes what is the value for me nothing i see". 13:48 UTC: "
 | Costs | None; a few more tokens on the customer's own key when the Coordinator reads the day |
 
 ## 5. Affected IDs
-BR-010 · FR-032, FR-033, FR-034, FR-048, FR-205..FR-208 · RULE-030, RULE-032, RULE-037, RULE-069, RULE-151, RULE-153, RULE-172, RULE-189..RULE-192 · EC-379..EC-386 · US-032..US-034,
+BR-010 · FR-032, FR-033, FR-034, FR-048, FR-205..FR-208 · RULE-030, RULE-032, RULE-037, RULE-069, RULE-151, RULE-153, RULE-172, RULE-189..RULE-192 · EC-379..EC-389 · US-032..US-034,
 US-183..US-185 · TC-591..TC-594 · API-068..API-082 · ADR-049, ADR-052 · SEC-110
 
 ## 6. Decision (owner)
 - 2027-01-01 13:41 to 13:48 UTC (chat): the words of §2.
 - 2027-01-01 13:49 UTC (card "Replace Coordinator with "My day" and remove the notes?"): "Yes, notes become tasks without a date".
+- 2027-01-01 17:55 UTC (chat): "the confirm can be through app or telegram or teams or the channel he requested"; "the changes should be vise versa even i changed from outlook or google or even from the
+  app itself"; "i would like to add only in app and option to add in calendar too"; changes from the app go to Outlook or Google "only if i already added it their".
 - Merging this CR PR = approval, including the proposed values of §4. Gate files `revision:` bumped:
   `gates/03-analysis.approved` to 37 and `gates/04-design.approved` to 36.
