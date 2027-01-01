@@ -159,17 +159,17 @@ export function list(lang: Lang, items: (string | number)[]): string {
 /** RULE-191: the entry of a card as the channels show it; for a change also what was there before. */
 export function dayCardText(lang: Lang, card: DayCard): string {
   const { dayCards: words } = messagesFor(lang);
-  const show = (entry: CardEntry) =>
+  const show = (entry: CardEntry, between = '\n') =>
     [
       plainText(entry.title, 300),
       entry.at ? formatDateTime(new Date(entry.at), lang, card.timeZone) : words.noDate,
-    ].join('\n');
+    ].join(between);
   if (!card.entry) return '';
   const details = card.entry.details ? plainText(card.entry.details, 300) : '';
   return [
     show(card.entry),
     details && details !== plainText(card.entry.title, 300) ? details : '',
-    card.before ? `${words.before} ${show(card.before).replace('\n', ', ')}` : '',
+    card.before ? `${words.before} ${show(card.before, ', ')}` : '',
   ]
     .filter(Boolean)
     .join('\n');
