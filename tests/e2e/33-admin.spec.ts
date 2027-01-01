@@ -1200,6 +1200,24 @@ test('US-117 TC-436 TC-438 the platform owner invites a sub-admin and reads it i
   await expect(staff).toHaveURL(/action=account\.state_change/);
   await expect(log).not.toContainText(en.admin.audit.action_staff_invite);
   await expect(log.getByRole('row').nth(1)).toContainText(en.admin.audit.action_account_state_change);
+
+  // US-188 TC-600 (RULE-198): the rows are remembered, and the page is in the address.
+  await staff.getByTestId('audit-filters-clear').click();
+  await expect(staff).not.toHaveURL(/action=/);
+  await staff.getByTestId('rows-per-page').selectOption('10');
+  await expect(log.getByRole('row')).toHaveCount(11);
+  const newest = await log.getByRole('row').nth(1).textContent();
+  const second = staff.getByTestId('pagination').getByRole('button', { name: 'Page 2', exact: true });
+  await second.click();
+  await expect(staff).toHaveURL(/page=2/);
+  await expect(second).toHaveAttribute('aria-current', 'page');
+  await expect(log.getByRole('row').nth(1)).not.toHaveText(newest ?? '');
+  await expectNoSeriousA11yViolations(staff);
+  await staff.reload();
+  await expect(staff.getByTestId('rows-per-page')).toHaveValue('10');
+  await expect(second).toHaveAttribute('aria-current', 'page');
+  await staff.getByTestId('rows-per-page').selectOption('20');
+  await expect(staff).not.toHaveURL(/page=/);
 });
 
 test('US-135 TC-496 the platform owner changes the portal password', async () => {

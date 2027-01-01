@@ -4,6 +4,8 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import type { Paging } from '@/lib/page-numbers';
+import type { Rows } from '@/lib/rows';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 
 import { api } from '../api-client';
@@ -13,7 +15,9 @@ import { Button } from '../ui/button';
 import { CARD, SectionTitle } from '../ui/card';
 import { Dialog } from '../ui/dialog';
 import { HINT } from '../ui/field';
+import { Pagination } from '../ui/pagination';
 import { Table } from '../ui/table';
+import { useRows } from '../ui/use-rows';
 import { ReasonField, reasonOf } from './reason-dialog';
 import { StaffReauthForm } from './staff-reauth-form';
 import { useSingleRun } from './use-single-run';
@@ -27,8 +31,9 @@ interface Entry {
 }
 interface Page {
   items: Entry[];
-  nextCursor: string | null;
+  paging: Paging | null;
 }
+const NOTHING: Page = { items: [], paging: null };
 interface Grant {
   grantId: string;
   expiresAt: string;
@@ -39,12 +44,14 @@ interface Grant {
  * code once more; the knowledge stays open for 15 minutes. Every list, item and file is in the audit log before it is shown.
  * Customers' texts are shown as plain text, and files are downloaded, never opened here.
  */
-export function CustomerKnowledge({ accountId }: { accountId: string }) {
+export function CustomerKnowledge({ accountId, rows: initialRows }: { accountId: string; rows: Rows }) {
   const t = useTranslations('admin.knowledge');
+  const ui = useTranslations('ui');
   const locale = useLocale() as Locale;
   const [reason, setReason] = useState<string | null>(null);
   const [grant, setGrant] = useState<Grant | null>(null);
-  const [page, setPage] = useState<Page>({ items: [], nextCursor: null });
+  const [page, setPage] = useState(NOTHING);
+  const [rows, setRows] = useRows('customer-knowledge', initialRows);
   const [item, setItem] = useState<{ title: string; body: string } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, run] = useSingleRun();
@@ -58,6 +65,11 @@ export function CustomerKnowledge({ accountId }: { accountId: string }) {
     return null;
   }
 
+  async function load(of: Grant, number: number, limit: Rows) {
+    const next = await read<Page>('items', of, { page: String(number), limit: String(limit) });
+    if (next) setPage(next);
+  }
+
   async function open(reauthToken: string): Promise<string | undefined> {
     const res = await api<Grant>(locale, '/admin/knowledge-access', {
       method: 'POST',
@@ -66,8 +78,7 @@ export function CustomerKnowledge({ accountId }: { accountId: string }) {
     });
     if (!res.ok) return res.problem.title;
     setGrant(res.data);
-    const first = await read<Page>('items', res.data);
-    if (first) setPage(first);
+    await load(res.data, 1, rows);
     return undefined;
   }
 
@@ -90,20 +101,18 @@ export function CustomerKnowledge({ accountId }: { accountId: string }) {
     });
   }
 
-  function more() {
-    const { nextCursor } = page;
-    if (!grant || !nextCursor) return;
+  function turn(number: number, limit = rows) {
+    if (!grant) return;
     void run(async () => {
       setError(null);
-      const next = await read<Page>('items', grant, { cursor: nextCursor });
-      if (next) setPage({ items: [...page.items, ...next.items], nextCursor: next.nextCursor });
+      await load(grant, number, limit);
     });
   }
 
   function close() {
     setGrant(null);
     setReason(null);
-    setPage({ items: [], nextCursor: null });
+    setPage(NOTHING);
     setError(null);
   }
 
@@ -179,11 +188,17 @@ export function CustomerKnowledge({ accountId }: { accountId: string }) {
           },
         ]}
       />
-      {page.nextCursor ? (
-        <Button variant="secondary" size="sm" className="mt-4" loading={busy} onClick={more}>
-          {t('more')}
-        </Button>
-      ) : null}
+      <Pagination
+        paging={page.paging}
+        label={ui('pagesOf', { list: t('title') })}
+        busy={busy}
+        onPage={turn}
+        rows={rows}
+        onRows={(next, number) => {
+          setRows(next);
+          turn(number, next);
+        }}
+      />
       <Dialog
         open={item !== null}
         onClose={() => setItem(null)}

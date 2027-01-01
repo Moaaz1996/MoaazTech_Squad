@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { pageNumberSchema } from '@/lib/pagination';
+
 /** API-083..092 request schemas (openapi.yaml `meetings` tag). */
 export const MEETING_AUDIO_TYPES = [
   'audio/mpeg',
@@ -38,6 +40,7 @@ export type CreateMeetingInput = z.infer<typeof createMeetingSchema>;
 
 export const listMeetingsQuerySchema = z.strictObject({
   cursor: z.string().max(500).optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, numberedPage, pageNumberSchema, type Paging } from '@/lib/pagination';
 import { localDateRange } from '@/lib/time/local';
 import { DEFAULT_TIME_ZONE } from '@/lib/time/zones';
 
@@ -56,6 +56,7 @@ export type ActivityEvent = (typeof ACTIVITY_EVENTS)[number];
 /** API-105 query (openapi.yaml): `event` may repeat; dates are `YYYY-MM-DD` local dates. */
 export const activityQuerySchema = z.strictObject({
   cursor: z.string().optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
   event: z.array(z.enum(ACTIVITY_EVENTS)).min(1).max(ACTIVITY_EVENTS.length).optional(),
   from: z.iso.date().optional(),
@@ -109,7 +110,12 @@ export class ActivityLogService {
   async list(
     accountId: string,
     query: Partial<Omit<ActivityQuery, 'limit'>> & { limit: number },
-  ): Promise<{ items: ActivityEntry[]; nextCursor: string | null; filters: ActivityFilters }> {
+  ): Promise<{
+    items: ActivityEntry[];
+    nextCursor: string | null;
+    filters: ActivityFilters;
+    paging?: Paging;
+  }> {
     const sent = query.event !== undefined || query.from !== undefined || query.to !== undefined;
     let filters = normalise(query);
     let after: { at: string; id: string } | null = null;
@@ -134,6 +140,18 @@ export class ActivityLogService {
     const zone = filters.from || filters.to ? await this.timeZone(accountId) : DEFAULT_TIME_ZONE;
     const { start, end } = localDateRange(filters.from ?? undefined, filters.to ?? undefined, zone);
     const asc = filters.order === 'asc';
+    const matches = `account_id = $1
+         and ($2::text[] is null or event = any($2::text[]))
+         and ($3::timestamptz is null or created_at >= $3::timestamptz)
+         and ($4::timestamptz is null or created_at < $4::timestamptz)`;
+    const values = [accountId, filters.events, start, end];
+    const { offset, paged } = await numberedPage(query, async () => {
+      const [row] = await this.deps.db.query<{ n: number }>(
+        `select count(*)::int as n from public.activity_log where ${matches}`,
+        values,
+      );
+      return row?.n ?? 0;
+    });
     const rows = await this.deps.db.query<{
       id: string;
       event: string;
@@ -143,13 +161,10 @@ export class ActivityLogService {
       metadata: unknown;
     }>(
       `select id, event, created_at, ip_hash, user_agent, metadata from public.activity_log
-       where account_id = $1
-         and ($2::text[] is null or event = any($2::text[]))
-         and ($3::timestamptz is null or created_at >= $3::timestamptz)
-         and ($4::timestamptz is null or created_at < $4::timestamptz)
+       where ${matches}
          and ($5::timestamptz is null or (created_at, id) ${asc ? '>' : '<'} ($5::timestamptz, $6::uuid))
-       order by created_at ${asc ? 'asc' : 'desc'}, id ${asc ? 'asc' : 'desc'} limit $7`,
-      [accountId, filters.events, start, end, after?.at ?? null, after?.id ?? null, query.limit + 1],
+       order by created_at ${asc ? 'asc' : 'desc'}, id ${asc ? 'asc' : 'desc'} limit $7 offset $8`,
+      [...values, after?.at ?? null, after?.id ?? null, query.limit + 1, offset],
     );
     const items = rows.slice(0, query.limit).map((r) => ({
       id: r.id,
@@ -170,6 +185,7 @@ export class ActivityLogService {
           })
         : null,
       filters,
+      ...paged,
     };
   }
 

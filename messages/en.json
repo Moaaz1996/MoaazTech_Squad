@@ -2036,7 +2036,6 @@
     "when": "When",
     "event": "What happened",
     "device": "Browser or app",
-    "older": "Older entries",
     "event_sign_in": "Signed in",
     "event_sign_in_failed": "Failed sign-in",
     "event_lockout": "Sign-in locked for 15 minutes",
@@ -2060,9 +2059,8 @@
     "from": "From",
     "to": "To",
     "rangeError": "The \"From\" date must be on or before the \"To\" date.",
-    "count": "{count, plural, =0 {No entries} one {# entry} other {# entries}} on this page",
+    "count": "{count, plural, =0 {No entries} one {# entry} other {# entries}}",
     "emptyFiltered": "No activity matches these filters.",
-    "newer": "Newer entries",
     "event_member_invited": "Person invited",
     "event_invitation_cancelled": "Invitation cancelled",
     "event_member_joined": "Member joined",
@@ -2170,7 +2168,8 @@
     "previousPage": "Previous page",
     "nextPage": "Next page",
     "pageNumber": "Page {page}",
-    "rowsPerPage": "Rows per page"
+    "rowsPerPage": "Rows per page",
+    "pagesOf": "Pages: {list}"
   },
   "profile": {
     "title": "Profile",
@@ -2729,7 +2728,7 @@
       "search": "Name or e-mail",
       "searchButton": "Search",
       "filters": "Filters",
-      "count": "{count, plural, =0 {No accounts} one {One account} other {# accounts}} on this page",
+      "count": "{count, plural, =0 {No accounts} one {One account} other {# accounts}}",
       "state": "State",
       "allStates": "Every state",
       "state_read_only": "Read-only or waiting",
@@ -2746,9 +2745,6 @@
       "created": "Created",
       "empty": "There are no accounts yet.",
       "emptyFiltered": "No account matches.",
-      "pages": "Pages",
-      "first": "First page",
-      "next": "Next page",
       "findLogin": "Find a person’s login"
     },
     "account": {
@@ -2795,8 +2791,7 @@
       "appOff": "Off",
       "lastSignIn": "Last sign-in",
       "never": "Never",
-      "empty": "This account has no members.",
-      "next": "More members"
+      "empty": "This account has no members."
     },
     "actions": {
       "title": "State of the account",
@@ -3300,7 +3295,7 @@
       "title": "Audit log",
       "intro": "What you and your sub-admins did in the portal. Nobody can change or delete it. Entries are kept for 2 years.",
       "filters": "Filters",
-      "count": "{count, plural, =0 {No entries} one {One entry} other {# entries}} on this page",
+      "count": "{count, plural, =0 {No entries} one {One entry} other {# entries}}",
       "rangeError": "“From” must be before “to”.",
       "who": "Who",
       "everybody": "Everybody",
@@ -3423,16 +3418,11 @@
       "value_year": "a year",
       "field_contactEmail": "Contact address"
     },
-    "pages": {
-      "label": "Pages",
-      "first": "Newest",
-      "next": "Older"
-    },
     "agentUsage": {
       "title": "Who uses which agent",
       "intro": "Numbers and dates only, for the last 30 days unless you choose other dates. No chat text is shown.",
       "filters": "Filters",
-      "count": "{count, plural, =0 {No rows} one {One row} other {# rows}} on this page",
+      "count": "{count, plural, =0 {No rows} one {One row} other {# rows}}",
       "rangeError": "“From” must be before “to”.",
       "from": "From",
       "to": "To",
@@ -3450,7 +3440,7 @@
       "search": "Search",
       "badReference": "A reference has 8 letters and digits, like 7F3K-92QD.",
       "filters": "Filters",
-      "count": "{count, plural, =0 {No entries} one {One entry} other {# entries}} on this page",
+      "count": "{count, plural, =0 {No entries} one {One entry} other {# entries}}",
       "rangeError": "“From” must be before “to”.",
       "account": "Account",
       "everyAccount": "Every account",
@@ -3573,7 +3563,6 @@
       "download": "Download",
       "readOne": "Read {name}",
       "downloadOne": "Download {name}",
-      "more": "Show more",
       "over": "The access is over or was refused. Close it and start again with a reason.",
       "readOnly": "You can only read. Nothing changes for the customer."
     },
@@ -3638,7 +3627,7 @@
       "allShares": "All accounts",
       "atLeast": "{percent}% or more",
       "filters": "Filters",
-      "count": "{count, plural, =0 {No accounts} one {One account} other {# accounts}} on this page",
+      "count": "{count, plural, =0 {No accounts} one {One account} other {# accounts}}",
       "totalPlatform": "Searches paid by the platform",
       "totalProvider": "Searches paid by customers",
       "totalAtLimit": "Accounts at their limit",

@@ -7,7 +7,7 @@ import { deleteNow } from '@/lib/storage/delete-now';
 import { effectiveMaxBytes, toMb } from '@/lib/storage/limits';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, numberedPage } from '@/lib/pagination';
 import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/storage/object-store';
 import { majorityLanguage } from '@/lib/text-direction';
 import type { Clock } from '@/lib/time/clock';
@@ -355,7 +355,7 @@ export class MeetingService {
   }
 
   /** API-087: newest first; list items carry no transcript or MoM. */
-  async list(accountId: string, q: { cursor?: string; limit: number }) {
+  async list(accountId: string, q: { page?: number; cursor?: string; limit: number }) {
     let after: { at: string; id: string } | null = null;
     if (q.cursor !== undefined) {
       const { at, id } = decodeCursor(q.cursor);
@@ -367,12 +367,14 @@ export class MeetingService {
       after = { at, id };
     }
     await this.purgeExpired(accountId);
-    const rows = await repo.listMeetings(this.deps.db, { accountId, after, limit: q.limit + 1 });
+    const { offset, paged } = await numberedPage(q, () => repo.countMeetings(this.deps.db, accountId));
+    const rows = await repo.listMeetings(this.deps.db, { accountId, after, limit: q.limit + 1, offset });
     const items = rows.slice(0, q.limit);
     const last = rows.length > q.limit ? items[items.length - 1] : undefined;
     return {
       items: items.map(meetingToApi),
       nextCursor: last ? encodeCursor({ at: new Date(last.created_at).toISOString(), id: last.id }) : null,
+      ...paged,
     };
   }
 

@@ -155,6 +155,30 @@ test('US-067 FR-104 TC-257 Undo after Move to Trash for a task and a knowledge i
   await api(page, `/kb/items/${created.body.id}`, { method: 'DELETE' });
 });
 
+test('US-188 TC-600 a list that the browser holds as a whole: pages, rows and the address', async () => {
+  const before = (await api<unknown[]>(page, '/scheduled-tasks')).body.length;
+  const ids: string[] = [];
+  while (before + ids.length < 12) ids.push(await newTrackingTask(`Page ${ids.length + 1}`));
+  await page.goto('/en/scheduled-tasks');
+  const items = page.getByTestId('tracking-item');
+  const rows = page.getByTestId('rows-per-page');
+  await expect(rows).toHaveValue('20');
+  await expect(items).toHaveCount(before + ids.length);
+  await rows.selectOption('10');
+  await expect(items).toHaveCount(10);
+  const second = page.getByTestId('pagination').getByRole('button', { name: 'Page 2', exact: true });
+  await second.click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(items).toHaveCount(before + ids.length - 10);
+  await page.reload();
+  await expect(rows).toHaveValue('10');
+  await expect(second).toHaveAttribute('aria-current', 'page');
+  await expectNoSeriousA11yViolations(page);
+  await rows.selectOption('20');
+  await expect(items).toHaveCount(before + ids.length);
+  for (const id of ids) await api(page, `/scheduled-tasks/${id}`, { method: 'DELETE' });
+});
+
 test('US-067 TC-258 Undo of a permanent delete sends nothing: the tracking task and its schedule are unchanged', async () => {
   const id = await newTrackingTask('Undo tracking TC-258');
   await page.goto('/en/scheduled-tasks');

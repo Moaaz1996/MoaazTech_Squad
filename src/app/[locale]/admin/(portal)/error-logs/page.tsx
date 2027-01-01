@@ -1,12 +1,13 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { staffPage } from '@/app/_server/staff-pages';
-import { CursorPages } from '@/components/admin/cursor-pages';
 import { errorArea } from '@/components/admin/error-area';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { nonCredentialFormProps, nonCredentialInputProps } from '@/components/form-fields';
 import { FormMessage } from '@/components/form-message';
+import { AddressPages } from '@/components/ui/address-pages';
 import { Button } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/card';
 import { INPUT_INLINE, LINK } from '@/components/ui/field';
@@ -41,8 +42,9 @@ export default async function ErrorLogsPage({
     const value = search[key];
     return typeof value === 'string' && value !== '' ? value : undefined;
   };
-  const query: ErrorLogQuery = errorLogQuerySchema.parse({});
-  for (const key of ['reference', 'accountId', 'userId', 'action', 'code', 'cursor'] as const) {
+  const { page: wantedPage, rows } = await listPage('error-logs', search);
+  const query: ErrorLogQuery = errorLogQuerySchema.parse({ page: wantedPage, limit: rows });
+  for (const key of ['reference', 'accountId', 'userId', 'action', 'code'] as const) {
     const parsed = errorLogQuerySchema.safeParse({ [key]: one(key) });
     if (parsed.success) Object.assign(query, { [key]: parsed.data[key] });
   }
@@ -59,8 +61,8 @@ export default async function ErrorLogsPage({
   const { staff } = container();
   const [log, filters] = await Promise.all([
     staff.errorLog(page.call, query).catch(() =>
-      // A stale cursor, or an account that is gone: the log without it.
-      staff.errorLog(page.call, { ...query, cursor: undefined, accountId: undefined }),
+      // An account that is gone: the log without it.
+      staff.errorLog(page.call, { ...query, accountId: undefined }),
     ),
     staff.errorLogFilters(page.user.staffId),
   ]);
@@ -114,9 +116,9 @@ export default async function ErrorLogsPage({
         <FilterBar
           label={t('filters')}
           testId="error-filters"
-          resultText={t('count', { count: log.items.length })}
+          resultText={t('count', { count: log.paging?.total ?? 0 })}
           rangeError={t('rangeError')}
-          resetParams={['cursor']}
+          resetParams={['page']}
           fields={[
             ...(accountId
               ? [
@@ -228,12 +230,7 @@ export default async function ErrorLogsPage({
           },
         ]}
       />
-      <CursorPages
-        pathname="/admin/error-logs"
-        query={wanted}
-        cursor={query.cursor}
-        nextCursor={log.nextCursor}
-      />
+      <AddressPages list="error-logs" name={t('title')} paging={log.paging} rows={rows} />
     </>
   );
 }

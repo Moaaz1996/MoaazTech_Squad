@@ -16,6 +16,7 @@ import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { useRouter } from '@/lib/i18n/navigation';
 import { addDays, step, type CalendarTodo, type DayData, type DayEntry, type DayView } from '@/lib/my-day';
 import { DAY_VIEWS } from '@/lib/my-day';
+import type { Rows } from '@/lib/rows';
 
 import { api } from './api-client';
 import { AppCard, type AppCardView } from './app-cards';
@@ -33,6 +34,7 @@ import { CHECK, HINT, INPUT, LABEL } from './ui/field';
 import { Icon } from './ui/icons';
 import { SegmentedControl } from './ui/segmented-control';
 import { useToast, useUndo } from './ui/toast';
+import { usePages } from './ui/use-pages';
 import { MicButton } from './voice-input';
 
 export interface DayAddress {
@@ -51,10 +53,13 @@ type Open = { entry: DayEntry } | { card: AppCardView; todo: CalendarTodo | null
 export function MyDay({
   data,
   address,
+  rows: partRows,
   restore,
 }: {
   data: DayData;
   address: DayAddress;
+  /** How many entries a page of a part of the list shows. */
+  rows: Rows;
   /** From the notice that an event was deleted in the calendar (EC-382). */
   restore: EntryRef | null;
 }) {
@@ -276,7 +281,12 @@ export function MyDay({
       ) : null}
       <div id="my-day-list" tabIndex={-1} className="mt-4 outline-none">
         {view === 'list' ? (
-          <List data={data} rows={rows} onAll={address.all ? null : () => go({ all: true })} />
+          <List
+            data={data}
+            rows={rows}
+            partRows={partRows}
+            onAll={address.all ? null : () => go({ all: true })}
+          />
         ) : view === 'day' ? (
           data.items.length === 0 ? (
             <EmptyState icon="calendar">{t('dayEmpty')}</EmptyState>
@@ -465,10 +475,12 @@ function Todo({
 function List({
   data,
   rows,
+  partRows,
   onAll,
 }: {
   data: DayData;
   rows: (items: DayEntry[], withDate?: boolean) => ReactNode;
+  partRows: Rows;
   onAll: (() => void) | null;
 }) {
   const t = useTranslations('myDay');
@@ -499,7 +511,9 @@ function List({
               {'more' in part && part.more ? '+' : ''}
             </span>
           </h2>
-          <div className={`${CARD} mt-2 px-3 sm:px-4`}>{rows(part.items, part.withDate)}</div>
+          <PartPages id={part.key} items={part.items} initial={partRows}>
+            {(items) => rows(items, part.withDate)}
+          </PartPages>
           {'more' in part && part.more ? (
             onAll ? (
               <Button size="sm" variant="ghost" className="mt-2" onClick={onAll}>
@@ -515,6 +529,28 @@ function List({
         </section>
       ))}
     </div>
+  );
+}
+
+/** RULE-198: a long part of the list in pages; the number of rows is remembered for all parts together. */
+function PartPages({
+  id,
+  items,
+  initial,
+  children,
+}: {
+  id: 'late' | 'today' | 'tomorrow' | 'week' | 'later' | 'undated';
+  items: DayEntry[];
+  initial: Rows;
+  children: (items: DayEntry[]) => ReactNode;
+}) {
+  const t = useTranslations('myDay');
+  const [shown, pages] = usePages('my-day', t(`part_${id}`), items, initial, `page-${id}`);
+  return (
+    <>
+      <div className={`${CARD} mt-2 px-3 sm:px-4`}>{children(shown)}</div>
+      {pages}
+    </>
   );
 }
 

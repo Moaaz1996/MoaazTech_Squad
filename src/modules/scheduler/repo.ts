@@ -305,15 +305,29 @@ export async function lastRuns(db: Db, accountId: string, taskIds: string[]): Pr
 
 export async function runsPage(
   db: Db,
-  a: { accountId: string; taskId: string; after: { at: string; id: string } | null; limit: number },
+  a: {
+    accountId: string;
+    taskId: string;
+    after: { at: string; id: string } | null;
+    limit: number;
+    offset: number;
+  },
 ): Promise<RunRow[]> {
   return db.query<RunRow>(
     `select ${RUN_COLUMNS} from public.task_run r
      where r.account_id = $1 and r.scheduled_task_id = $2
        and ($3::timestamptz is null or (r.scheduled_for, r.id) < ($3::timestamptz, $4::uuid))
-     order by r.scheduled_for desc, r.id desc limit $5`,
-    [a.accountId, a.taskId, a.after?.at ?? null, a.after?.id ?? null, a.limit],
+     order by r.scheduled_for desc, r.id desc limit $5 offset $6`,
+    [a.accountId, a.taskId, a.after?.at ?? null, a.after?.id ?? null, a.limit, a.offset],
   );
+}
+
+export async function countRuns(db: Db, accountId: string, taskId: string): Promise<number> {
+  const [row] = await db.query<{ n: number }>(
+    `select count(*)::int as n from public.task_run where account_id = $1 and scheduled_task_id = $2`,
+    [accountId, taskId],
+  );
+  return row?.n ?? 0;
 }
 
 /** The scheduled time of the task's last successful run (for "No new items since <date>"). */

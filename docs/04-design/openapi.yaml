@@ -5086,6 +5086,7 @@ paths:
         required: true
         schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -5101,6 +5102,7 @@ paths:
                     items: {$ref: '#/components/schemas/TaskRun'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -6220,6 +6222,7 @@ paths:
       x-idempotent: false
       parameters:
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -6235,6 +6238,7 @@ paths:
                     items: {$ref: '#/components/schemas/Meeting'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -8422,6 +8426,7 @@ paths:
         with other filters → `400 VALIDATION_FAILED`.
       parameters:
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       - name: event
         in: query
@@ -8465,6 +8470,7 @@ paths:
                     items: {$ref: '#/components/schemas/ActivityLogEntry'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -11183,6 +11189,7 @@ paths:
           type: string
           enum: [individual, organization]
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -11307,6 +11314,7 @@ paths:
         required: true
         schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -11382,6 +11390,7 @@ paths:
         required: false
         schema: {type: string, format: date}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -11680,6 +11689,7 @@ paths:
         required: true
         schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -12314,6 +12324,7 @@ paths:
         required: false
         schema: {type: string, format: date-time}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -12395,10 +12406,11 @@ paths:
         required: false
         schema: {type: string, format: date-time}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - name: limit
         in: query
         required: false
-        schema: {type: integer, minimum: 1, maximum: 50, default: 50}
+        schema: {type: integer, minimum: 1, maximum: 100, default: 50}
       responses:
         '200':
           description: Error groups, newest first, 50 per page
@@ -15490,6 +15502,7 @@ paths:
         required: false
         schema: {type: integer, minimum: 0, maximum: 100}
       - $ref: '#/components/parameters/Cursor'
+      - $ref: '#/components/parameters/Page'
       - $ref: '#/components/parameters/Limit'
       responses:
         '200':
@@ -18751,6 +18764,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/DirectoryEntry'}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     StaffAccountDetails:
       type: object
       required: [account, counts, aiConnection]
@@ -18810,6 +18824,7 @@ components:
               lastSignInAt: {type: [string, 'null'], format: date-time}
               authenticatorAppEnabled: {type: boolean}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     AgentUsagePage:
       type: object
       required: [items, nextCursor]
@@ -18828,6 +18843,7 @@ components:
               aiTokens: {type: integer}
               lastUsedAt: {type: [string, 'null'], format: date-time}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     AccountStateChange:
       type: object
       required: [state, reason]
@@ -18879,6 +18895,7 @@ components:
               scope: {type: string, enum: [private, members, account]}
               updatedAt: {type: string, format: date-time}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     StaffKnowledgeItem:
       type: object
       required: [id, title, body]
@@ -18992,6 +19009,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/AuditEntry'}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     ErrorLogGroup:
       type: object
       required: [id, firstAt, lastAt, count, region, action, code, references]
@@ -19022,6 +19040,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/ErrorLogGroup'}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     ErrorAlertSettings:
       type: object
       required: [enabled, threshold, windowMinutes]
@@ -20052,6 +20071,7 @@ components:
           type: array
           items: {$ref: '#/components/schemas/SearchUsageRow'}
         nextCursor: {type: [string, 'null']}
+        paging: {$ref: '#/components/schemas/Paging'}
     AgentWebSearchUpdate:
       type: object
       required: [mode]

@@ -6,6 +6,7 @@ import { useId, useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
+import type { Rows } from '@/lib/rows';
 
 import { api, type ApiResult } from './api-client';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
@@ -20,6 +21,7 @@ import { Dialog, useConfirm } from './ui/dialog';
 import { HINT, INPUT, LABEL, LINK, SELECT, SELECT_INLINE } from './ui/field';
 import { Table } from './ui/table';
 import { useFormMessage } from './ui/toast';
+import { usePages } from './ui/use-pages';
 
 type InvitedRole = 'admin' | 'member';
 /** Member, Invitation and OwnershipTransfer as the API returns them (openapi.yaml). */
@@ -76,6 +78,9 @@ export interface MembersPanelProps {
     seats: { limit: number; used: number };
     transfer: OfferView | null;
     totals: TotalsView;
+    /** How many members, and how many invitations, a page shows. */
+    rows: Rows;
+    invitationRows: Rows;
   } | null;
   places: PlaceView[];
   /** The account waits for its activation: nobody can be invited yet (RULE-132). */
@@ -112,12 +117,18 @@ export function MembersPanel({ me, organization, team, places, readOnly }: Membe
           <MemberTable
             me={me}
             members={team.members}
+            rows={team.rows}
             places={places}
             totals={team.totals}
             canOffer={!team.transfer}
             onDone={refresh}
           />
-          <Invitations invitations={team.invitations} readOnly={readOnly} onDone={refresh} />
+          <Invitations
+            invitations={team.invitations}
+            rows={team.invitationRows}
+            readOnly={readOnly}
+            onDone={refresh}
+          />
         </>
       ) : (
         <MyPlace place={places.find((p) => p.userId === me.userId)} />
@@ -277,6 +288,7 @@ function InviteForm({
 function MemberTable({
   me,
   members,
+  rows,
   places,
   totals,
   canOffer,
@@ -284,6 +296,7 @@ function MemberTable({
 }: {
   me: MembersPanelProps['me'];
   members: MemberView[];
+  rows: Rows;
   places: PlaceView[];
   totals: TotalsView;
   /** Only one offer of the ownership can be open. */
@@ -296,6 +309,7 @@ function MemberTable({
   const format = useFormatter();
   const id = useId();
   const [busy, setBusy] = useState<string | null>(null);
+  const [shown, pages] = usePages('members', t('listTitle'), members, rows);
   const [offerTo, setOfferTo] = useState<MemberView | null>(null);
   const [limiting, setLimiting] = useState<{ member: MemberView; place: PlaceView } | null>(null);
   const [message, setMessage] = useFormMessage<Message>();
@@ -358,7 +372,7 @@ function MemberTable({
           caption={t('listTitle')}
           captionHidden
           testId="member-list"
-          rows={members}
+          rows={shown}
           rowKey={(m) => m.userId}
           rowHeader
           columns={[
@@ -472,6 +486,7 @@ function MemberTable({
           ]}
         />
       </div>
+      {pages}
       {offerTo ? (
         <ReauthForm
           testId="offer-ownership"
@@ -634,10 +649,12 @@ function LimitsDialog({
 
 function Invitations({
   invitations,
+  rows,
   readOnly,
   onDone,
 }: {
   invitations: InvitationItem[];
+  rows: Rows;
   readOnly: boolean;
   onDone: () => void;
 }) {
@@ -647,6 +664,7 @@ function Invitations({
   const format = useFormatter();
   const id = useId();
   const [busy, setBusy] = useState<string | null>(null);
+  const [shown, pages] = usePages('invitations', t('invitationsTitle'), invitations, rows, 'invitations');
   const [message, setMessage] = useFormMessage<Message>();
   const [confirm, confirmElement] = useConfirm();
 
@@ -680,7 +698,7 @@ function Invitations({
           caption={t('invitationsTitle')}
           captionHidden
           testId="invitation-list"
-          rows={invitations}
+          rows={shown}
           rowKey={(i) => i.id}
           rowHeader
           empty={t('invitationsEmpty')}
@@ -735,6 +753,7 @@ function Invitations({
           ]}
         />
       </div>
+      {pages}
       {confirmElement}
     </section>
   );

@@ -1,11 +1,11 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { currentAdmin } from '@/app/_server/session';
 import { intlLocaleOf, isLocale } from '@/lib/i18n/config';
-import { Link } from '@/lib/i18n/navigation';
 import { ACTIVITY_EVENTS, activityQuerySchema, type ActivityFilters } from '@/modules/privacy';
-import { buttonClasses } from '@/components/ui/button';
+import { AddressPages } from '@/components/ui/address-pages';
 import { PageHeader } from '@/components/ui/card';
 import { FilterBar } from '@/components/ui/filter-bar';
 import { Table } from '@/components/ui/table';
@@ -31,8 +31,6 @@ export default async function ActivityPage({
   const t = await getTranslations('activity');
   const search = await searchParams;
   const one = (key: string) => (typeof search[key] === 'string' ? (search[key] as string) : undefined);
-  const raw = one('cursor');
-  const cursor = typeof raw === 'string' && /^[A-Za-z0-9_-]{1,2000}$/.test(raw) ? raw : undefined;
   // Filters the page cannot use (unknown event, not a date) are left out.
   const parsed = (input: Record<string, unknown>) => {
     const result = activityQuerySchema.safeParse(input);
@@ -42,23 +40,17 @@ export default async function ActivityPage({
   const from = parsed({ from: one('from') })?.from;
   const to = parsed({ to: one('to') })?.to;
   const order = parsed({ order: one('order') })?.order;
-  const wanted = { event, from, to, order };
+  const { page: wantedPage, rows } = await listPage('activity', search);
+  const wanted = { event, from, to, order, page: wantedPage, limit: rows };
 
   const c = container();
   const settings = await c.settings.get(user.accountId);
-  let page: Awaited<ReturnType<typeof c.activityLog.list>>;
-  let rangeRefused = false;
-  try {
-    page = await c.activityLog.list(user.accountId, { ...wanted, cursor, limit: 50 });
-  } catch {
-    // A stale cursor starts again from the first page; "from" after "to" shows the error and no date filter.
-    rangeRefused = Boolean(from && to && from > to);
-    page = await c.activityLog.list(user.accountId, {
-      ...wanted,
-      ...(rangeRefused ? { from: undefined, to: undefined } : {}),
-      limit: 50,
-    });
-  }
+  // "From" after "to" shows the error and no date filter.
+  const rangeRefused = Boolean(from && to && from > to);
+  const page = await c.activityLog.list(user.accountId, {
+    ...wanted,
+    ...(rangeRefused ? { from: undefined, to: undefined } : {}),
+  });
   const filters: ActivityFilters = page.filters;
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), {
     dateStyle: 'medium',
@@ -67,12 +59,6 @@ export default async function ActivityPage({
     timeZone: settings.timeZone,
   });
   const ascending = filters.order === 'asc';
-  const nextQuery = new URLSearchParams();
-  for (const e of filters.events ?? []) nextQuery.append('event', e);
-  if (filters.from) nextQuery.set('from', filters.from);
-  if (filters.to) nextQuery.set('to', filters.to);
-  if (ascending) nextQuery.set('order', 'asc');
-  if (page.nextCursor) nextQuery.set('cursor', page.nextCursor);
   const filtered = Boolean(filters.events || filters.from || filters.to);
 
   return (
@@ -82,9 +68,9 @@ export default async function ActivityPage({
         <FilterBar
           label={t('filtersLabel')}
           testId="activity-filters"
-          resultText={t('count', { count: page.items.length })}
+          resultText={t('count', { count: page.paging?.total ?? 0 })}
           rangeError={t('rangeError')}
-          resetParams={['cursor']}
+          resetParams={['page']}
           fields={[
             {
               type: 'select',
@@ -129,7 +115,7 @@ export default async function ActivityPage({
           param: 'order',
           encode: 'order',
           state: { key: 'when', direction: ascending ? 'ascending' : 'descending' },
-          resetParams: ['cursor'],
+          resetParams: ['page'],
         }}
         columns={[
           {
@@ -157,15 +143,7 @@ export default async function ActivityPage({
           },
         ]}
       />
-      {page.nextCursor ? (
-        <Link
-          href={`/settings/activity?${nextQuery.toString()}`}
-          data-testid="activity-next"
-          className={`mt-4 ${buttonClasses('secondary')}`}
-        >
-          {ascending ? t('newer') : t('older')}
-        </Link>
-      ) : null}
+      <AddressPages list="activity" name={t('title')} paging={page.paging} rows={rows} />
     </>
   );
 }

@@ -2,6 +2,7 @@ import { redirect } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { currentUser } from '@/app/_server/session';
 import { MembersPanel } from '@/components/members-panel';
 import { PageHeader } from '@/components/ui/card';
@@ -11,7 +12,13 @@ import { toLocale } from '@/lib/i18n/config';
  * CR-020 C2b (US-107, US-108; FR-123, FR-124): people, invitations and ownership of an organization. An individual account
  * has no members, so the page does not exist there (RULE-106, TC-401); a member sees only how to leave (RULE-107).
  */
-export default async function MembersPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function MembersPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const { locale } = await params;
   setRequestLocale(locale);
   const user = await currentUser();
@@ -32,7 +39,19 @@ export default async function MembersPage({ params }: { params: Promise<{ locale
       c.members.seats(),
       c.members.transfer(user),
     ]);
-    team = { members: members.items, invitations: invitations.items, seats, transfer, totals };
+    const [list, invited] = await Promise.all([
+      listPage('members', searchParams),
+      listPage('invitations', {}),
+    ]);
+    team = {
+      members: members.items,
+      invitations: invitations.items,
+      seats,
+      transfer,
+      totals,
+      rows: list.rows,
+      invitationRows: invited.rows,
+    };
   }
   return (
     <>

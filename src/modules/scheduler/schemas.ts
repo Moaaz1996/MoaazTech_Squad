@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { pageNumberSchema } from '@/lib/pagination';
+
 /** API-063..067 bodies and queries (openapi.yaml ScheduledTask, CreateScheduledTaskRequest, TaskRun). */
 export const FREQUENCIES = ['daily', 'weekly', 'monthly'] as const;
 export const TASK_CHANNELS = ['in_app', 'email', 'telegram', 'teams'] as const;
@@ -44,6 +46,7 @@ export const updateScheduledTaskSchema = z
 
 export const listTaskRunsQuerySchema = z.strictObject({
   cursor: z.string().optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

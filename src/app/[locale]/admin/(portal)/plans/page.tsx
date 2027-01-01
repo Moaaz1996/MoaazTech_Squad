@@ -1,8 +1,10 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage, pageOfList } from '@/app/_server/rows';
 import { requireStaffPage } from '@/app/_server/staff';
 import { PriceTag } from '@/components/price-tag';
+import { AddressPages } from '@/components/ui/address-pages';
 import { buttonClasses } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
@@ -12,12 +14,19 @@ import { intlLocaleOf, toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 
 /** US-127, US-142 (API-204; RULE-132, RULE-145): every staff member sees the plans; the platform owner changes them. */
-export default async function StaffPlansPage({ params }: { params: Promise<{ locale: string }> }) {
+export default async function StaffPlansPage({
+  params,
+  searchParams,
+}: {
+  params: Promise<{ locale: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
   const locale = toLocale((await params).locale);
   setRequestLocale(locale);
   const user = await requireStaffPage(locale);
   const t = await getTranslations('admin.plans');
-  const { items } = await container().staff.plans(true);
+  const list = await listPage('plans', searchParams);
+  const { items, paging } = pageOfList((await container().staff.plans(true)).items, list);
   const number = new Intl.NumberFormat(intlLocaleOf(locale));
   return (
     <>
@@ -107,6 +116,7 @@ export default async function StaffPlansPage({ params }: { params: Promise<{ loc
           },
         ]}
       />
+      <AddressPages list="plans" name={t('title')} paging={paging} rows={list.rows} />
     </>
   );
 }
