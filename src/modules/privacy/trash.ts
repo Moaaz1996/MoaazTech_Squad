@@ -39,6 +39,12 @@ export interface BulkRestoreResult {
   results: BulkRestoreItemResult[];
 }
 
+/** API-276 (CR-040, RULE-183): `not_found`: no longer in the Trash (EC-370); `failed`: still there, can be tried again (EC-371). */
+export interface BulkDeleteResult {
+  deleted: number;
+  results: { type: TrashType; id: string; status: 'deleted' | 'not_found' | 'failed' }[];
+}
+
 /** The per-item outcome of a single restore error (API-039 / API-107 codes → API-115 statuses). */
 const STATUS_OF: Partial<Record<string, BulkRestoreStatus>> = {
   NOT_FOUND: 'not_found',
@@ -148,6 +154,29 @@ export class TrashService {
   /** API-274 (CR-038, RULE-181): "Delete for good" for one item. */
   async deleteForGood(accountId: string, type: TrashType, id: string): Promise<void> {
     await this.deps.deleteNow[type](accountId, id);
+  }
+
+  /**
+   * API-276 (CR-040, RULE-183): up to 50 items, each on its own as API-274, so one failure does not stop the others. A repeated item is
+   * deleted once. Unexpected errors are not swallowed.
+   */
+  async deleteMany(
+    accountId: string,
+    items: readonly { type: TrashType; id: string }[],
+  ): Promise<BulkDeleteResult> {
+    const distinct = new Map(items.map(({ type, id }) => [`${type}:${id.toLowerCase()}`, { type, id }]));
+    const results: BulkDeleteResult['results'] = [];
+    for (const item of distinct.values()) {
+      try {
+        await this.deleteForGood(accountId, item.type, item.id);
+        results.push({ ...item, status: 'deleted' });
+      } catch (error) {
+        const code = isAppError(error) ? error.code : null;
+        if (code !== 'NOT_FOUND' && code !== 'SERVICE_UNAVAILABLE') throw error;
+        results.push({ ...item, status: code === 'NOT_FOUND' ? 'not_found' : 'failed' });
+      }
+    }
+    return { deleted: results.filter((r) => r.status === 'deleted').length, results };
   }
 
   /**

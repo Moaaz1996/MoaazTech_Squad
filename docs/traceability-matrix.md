@@ -373,7 +373,7 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-011 | FR-197 (CR-037) | RULE-035, RULE-180, EC-364 | UC-015 | US-176 | API-273 | ADR-051 | — | TC-582, TC-583 | Pass (local, test double) | | CR-037 |
 | BR-011 | FR-199 (CR-039) | RULE-035, RULE-182, EC-367..EC-369 | UC-015 | US-178 | API-275 | ADR-051 | — | TC-585 | Pass (local, test double) | | CR-039 |
 | BR-018 | FR-198 (CR-038) | RULE-181, RULE-064, EC-365, EC-366 | UC-021 | US-177 | API-274 | — | — | TC-584 | Pass (local) | | CR-038 |
-| BR-018 | FR-200 (CR-040) | RULE-183, RULE-181, EC-370, EC-371 | UC-021 | US-179 | API-276 | — | — | TC-586 | Not run | | CR-040 |
+| BR-018 | FR-200 (CR-040) | RULE-183, RULE-181, EC-370, EC-371 | UC-021 | US-179 | API-276 | — | — | TC-586 | Pass (local) | | CR-040 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
@@ -1070,6 +1070,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | API-273 | POST `/meetings/{meetingId}/mom/retry` (CR-037) | US-176 | FR-197 |
 | API-274 | DELETE `/trash/{itemType}/{itemId}` (CR-038) | US-177 | FR-198 |
 | API-275 | POST `/meetings/{meetingId}/people` (CR-039) | US-178 | FR-199 |
+| API-276 | POST `/trash/delete` (CR-040) | US-179 | FR-200 |
 | API-093 | POST `/speech/transcriptions` | US-018, US-032 | FR-013, FR-032 |
 | API-094 | GET `/notifications` | US-039, US-045, US-040 | FR-041, FR-047, FR-042 |
 | API-095 | POST `/notifications/{notificationId}/read` | US-039 | FR-041 |

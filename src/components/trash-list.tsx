@@ -29,11 +29,19 @@ export interface TrashItemView {
 /** API-115 (CR-012, RULE-082): at most 50 items in one action. */
 export const MAX_RESTORE_SELECTION = 50;
 
+/** A group of API-276: small, so that one request stays short also with many files. */
+const DELETE_GROUP = 20;
+
 type NotRestoredStatus = 'not_found' | 'gone' | 'name_exists' | 'conflict';
 
 interface BulkRestoreResultView {
   restored: number;
   results: { type: TrashItemView['type']; id: string; status: 'restored' | NotRestoredStatus }[];
+}
+
+interface BulkDeleteResultView {
+  deleted: number;
+  results: { type: TrashItemView['type']; id: string; status: 'deleted' | 'not_found' | 'failed' }[];
 }
 
 const keyOf = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
@@ -42,7 +50,8 @@ const keyOf = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
  * The Trash for every item type (API-106, API-107, API-039; RULE-008, RULE-064): what was deleted in the last
  * 30 days, with the date it is deleted for good, and Restore. CR-012 (FR-107, RULE-082, design-system.md §8.3): tick
  * boxes, "Select all on this page" and "Restore selected" (API-115, up to 50); items that could not come back stay
- * ticked and are listed with the reason. CR-038 (RULE-181): "Delete for good" for one item after a question; never for several (D-8).
+ * ticked and are listed with the reason. CR-038 (RULE-181): "Delete" for one item after a question. CR-040 (RULE-183, API-276): "Delete
+ * selected" and "Empty Trash", sent in groups; what fails stays in the list and is named.
  */
 export function TrashList({
   initial,
@@ -61,7 +70,8 @@ export function TrashList({
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [failures, setFailures] = useState<{ item: TrashItemView; status: NotRestoredStatus }[]>([]);
   const [busy, setBusy] = useState(false);
-  const [deleting, setDeleting] = useState<string | null>(null);
+  const [notDeleted, setNotDeleted] = useState<TrashItemView[]>([]);
+  const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const toast = useToast();
   const conflict = useNameConflict();
   const [confirm, confirmElement] = useConfirm();
@@ -93,6 +103,7 @@ export function TrashList({
     setItems((list) => list.filter((i) => !keys.has(keyOf(i))));
     setSelected((set) => new Set([...set].filter((k) => !keys.has(k))));
     setFailures((list) => list.filter((f) => !keys.has(keyOf(f.item))));
+    setNotDeleted((list) => list.filter((i) => !keys.has(keyOf(i))));
   }
 
   async function restore(item: TrashItemView) {
@@ -117,12 +128,12 @@ export function TrashList({
     const sure = await confirm({
       title: t('deleteTitle'),
       description: t.rich('deleteQuestion', { item: () => <bdi className="font-medium">{title}</bdi> }),
-      confirmLabel: t('deleteForGood'),
+      confirmLabel: t('delete'),
     });
     if (!sure) return;
-    setDeleting(keyOf(item));
+    setBusy(true);
     const res = await api(locale, `/trash/${item.type}/${item.id}`, { method: 'DELETE' });
-    setDeleting(null);
+    setBusy(false);
     const gone = !res.ok && res.problem.code === 'NOT_FOUND';
     if (res.ok || gone) removeItems(new Set([keyOf(item)]));
     if (res.ok) setMessage({ kind: 'success', text: t('deleted', { title }) });
@@ -132,10 +143,86 @@ export function TrashList({
     }
   }
 
+  /** API-276, group by group. An item that is no longer in the Trash leaves the list (EC-370); a failed one stays and is named (EC-371). */
+  async function deleteAll(chosen: TrashItemView[]) {
+    setBusy(true);
+    setMessage(null);
+    setFailures([]);
+    setNotDeleted([]);
+    const failed: TrashItemView[] = [];
+    let deleted = 0;
+    let stopped: string | null = null;
+    for (let i = 0; i < chosen.length && !stopped; i += DELETE_GROUP) {
+      if (chosen.length > DELETE_GROUP) setProgress({ done: i, total: chosen.length });
+      const group = chosen.slice(i, i + DELETE_GROUP);
+      const res = await api<BulkDeleteResultView>(locale, '/trash/delete', {
+        method: 'POST',
+        body: { items: group.map(({ type, id }) => ({ type, id })) },
+      });
+      if (!res.ok) {
+        stopped = res.problem.title;
+        break;
+      }
+      deleted += res.data.deleted;
+      const kept = new Set(res.data.results.filter((r) => r.status === 'failed').map(keyOf));
+      failed.push(...group.filter((item) => kept.has(keyOf(item))));
+      removeItems(new Set(group.map(keyOf).filter((key) => !kept.has(key))));
+    }
+    setBusy(false);
+    setProgress(null);
+    setNotDeleted(failed);
+    if (stopped) setMessage({ kind: 'error', text: stopped });
+    if (deleted > 0 || (!stopped && failed.length === 0)) toast(t('deletedMany', { count: deleted }));
+  }
+
+  async function deleteSelected() {
+    const chosen = items.filter((i) => selected.has(keyOf(i)));
+    const sure = await confirm({
+      title: t('deleteManyTitle', { count: chosen.length }),
+      description: t('deleteManyQuestion'),
+      confirmLabel: t('delete'),
+    });
+    if (!sure) return;
+    const wholePage = chosen.length === items.length;
+    await deleteAll(chosen);
+    if (wholePage) await more(); // what comes after this page
+  }
+
+  /** RULE-183: everything that is in the Trash when the question is shown, also what this page does not show yet. */
+  async function emptyTrash() {
+    setBusy(true);
+    const all: TrashItemView[] = [];
+    let next: string | null = '';
+    while (next !== null) {
+      const from: string = next ? `&cursor=${encodeURIComponent(next)}` : '';
+      const res = await api<{ items: TrashItemView[]; nextCursor: string | null }>(
+        locale,
+        `/trash?limit=100${from}`,
+      );
+      if (!res.ok) {
+        setBusy(false);
+        return setMessage({ kind: 'error', text: res.problem.title });
+      }
+      all.push(...res.data.items);
+      next = res.data.nextCursor;
+    }
+    setBusy(false);
+    setItems(all);
+    setCursor(null);
+    if (all.length === 0) return;
+    const sure = await confirm({
+      title: t('emptyTitle'),
+      description: t('emptyQuestion', { count: all.length }),
+      confirmLabel: t('emptyTrash'),
+    });
+    if (sure) await deleteAll(all);
+  }
+
   async function restoreSelected() {
     const chosen = items.filter((i) => selected.has(keyOf(i))).slice(0, MAX_RESTORE_SELECTION);
     if (chosen.length === 0) return;
     setBusy(true);
+    setNotDeleted([]);
     const res = await api<BulkRestoreResultView>(locale, '/trash/restore', {
       method: 'POST',
       body: { items: chosen.map(({ type, id }) => ({ type, id })) },
@@ -153,6 +240,7 @@ export function TrashList({
       }),
     );
     if (res.data.restored > 0) toast(t('restoredMany', { count: res.data.restored }));
+    if (restored.size === items.length) await more();
   }
 
   async function more() {
@@ -168,7 +256,23 @@ export function TrashList({
 
   return (
     <>
-      <PageHeader title={t('title')} subtitle={t('intro')} />
+      <PageHeader
+        title={t('title')}
+        subtitle={t('intro')}
+        action={
+          items.length > 0 ? (
+            <button
+              type="button"
+              className={`${buttonClasses('danger', 'sm')} disabled:cursor-not-allowed disabled:opacity-60`}
+              disabled={busy}
+              onClick={() => void emptyTrash()}
+            >
+              <Icon name="trash" size={16} />
+              {t('emptyTrash')}
+            </button>
+          ) : null
+        }
+      />
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
       {items.length === 0 ? (
         <EmptyState icon="archive">{t('empty')}</EmptyState>
@@ -195,7 +299,7 @@ export function TrashList({
                 aria-live="polite"
                 data-testid="selected-count"
               >
-                {t('selectedCount', { count: selected.size })}
+                {progress ? t('deleting', progress) : t('selectedCount', { count: selected.size })}
               </span>
               <button
                 type="button"
@@ -205,6 +309,15 @@ export function TrashList({
               >
                 <Icon name="restore" size={16} />
                 {t('restoreSelected', { count: selected.size })}
+              </button>
+              <button
+                type="button"
+                className={`${buttonClasses('danger', 'sm')} disabled:cursor-not-allowed disabled:opacity-60`}
+                disabled={selected.size === 0 || busy}
+                onClick={() => void deleteSelected()}
+              >
+                <Icon name="trash" size={16} />
+                {t('deleteSelected', { count: selected.size })}
               </button>
             </div>
           </div>
@@ -222,6 +335,22 @@ export function TrashList({
                 {failures.map(({ item, status }) => (
                   <li key={keyOf(item)}>
                     <bdi className="font-medium">{label(item)}</bdi>: {t(`reason_${status}`)}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {notDeleted.length > 0 ? (
+            <div
+              role="alert"
+              className="mt-3 rounded-control bg-err-bg p-3 text-sm text-err"
+              data-testid="not-deleted"
+            >
+              <p className="font-semibold">{t('notDeletedTitle')}</p>
+              <ul className="mt-1 list-disc space-y-1 ps-5">
+                {notDeleted.map((item) => (
+                  <li key={keyOf(item)}>
+                    <bdi className="font-medium">{label(item)}</bdi>
                   </li>
                 ))}
               </ul>
@@ -256,6 +385,7 @@ export function TrashList({
                   <button
                     type="button"
                     className={buttonClasses('secondary', 'sm')}
+                    disabled={busy}
                     onClick={() => void restore(item)}
                     aria-label={t('restoreItem', { title: label(item) })}
                   >
@@ -265,12 +395,12 @@ export function TrashList({
                   <button
                     type="button"
                     className={buttonClasses('danger', 'sm')}
-                    disabled={deleting !== null}
+                    disabled={busy}
                     onClick={() => void deleteForGood(item)}
                     aria-label={t('deleteItem', { title: label(item) })}
                   >
                     <Icon name="trash" size={16} />
-                    {t('deleteForGood')}
+                    {t('delete')}
                   </button>
                 </li>
               );
