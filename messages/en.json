@@ -795,7 +795,6 @@
     "scopeLabel": "Which agents",
     "scopeAll": "All",
     "scopeShared": "All agents",
-    "scopeAgents": "Selected agents",
     "agentsLabel": "Agents",
     "validUntilLabel": "Valid until (optional)",
     "sourceLabel": "Source (optional)",
@@ -807,7 +806,6 @@
     "searchButton": "Search",
     "staleOnly": "Stale only",
     "empty": "No items found.",
-    "sharedBadge": "All agents",
     "validUntil": "Valid until {date}",
     "stale": "Stale",
     "edit": "Edit",
@@ -834,11 +832,7 @@
     "origin_daily_report": "From the daily report",
     "proposalAccepted": "Accepted.",
     "proposalRejected": "Rejected.",
-    "trashTitle": "Trash",
-    "trashEmpty": "The Trash is empty.",
-    "restore": "Restore",
     "restored": "Restored.",
-    "purgeOn": "Deleted for good on <bdi>{date}</bdi>",
     "proposalsIntro": "Knowledge that waits for your decision: nothing is stored until you accept it.",
     "accessFollowsFile": "This item comes from a knowledge file. To change which agents use it, change the agents of the file on the Files tab.",
     "fromFile": "From the file <bdi>{name}</bdi>",
@@ -849,7 +843,17 @@
     "questionExisting": "Already in knowledge: {existing}",
     "questionYouSaid": "You said: {new}",
     "questionExistingGone": "The existing item is no longer in the knowledge base.",
-    "itemName": "The item"
+    "itemName": "The item",
+    "addOpen": "Add knowledge item",
+    "addClose": "Close the form",
+    "actionsItem": "Actions for {title}",
+    "fileLabel": "From the file",
+    "fileAll": "All files and own items",
+    "total": "{count, plural, one {# item} other {# items}}",
+    "itemsPages": "Pages of knowledge items",
+    "proposalsPages": "Pages of suggestions",
+    "changedElsewhere": "This item was deleted in another window. The list shows how it is now.",
+    "editedGone": "This item was deleted in another window, so it could not be saved. Your text is still in the form: copy it if you need it, or restore the item from the Trash and save again."
   },
   "nameConflict": {
     "title": "This file name is already used",
@@ -1433,16 +1437,10 @@
     "intro": "A summary of each day at your report time. Proposed knowledge is stored only when you accept it.",
     "sendNow": "Send today's report now",
     "sendNowStarted": "Report requested. It appears in the list in a moment.",
-    "refresh": "Refresh",
     "listTitle": "Reports",
     "empty": "No reports yet.",
     "kind_scheduled": "Scheduled",
     "kind_on_demand": "On request",
-    "aiUsed": "Summary by the light model",
-    "noAi": "No AI used",
-    "status_generated": "Prepared",
-    "status_sent": "Sent",
-    "status_partially_sent": "Partly sent",
     "delivered": "Delivered: {channels}",
     "channel_in_app": "In the app",
     "channel_email": "E-mail",
@@ -1488,7 +1486,29 @@
     "teams": "Microsoft Teams",
     "teamsNotLinked": "Link your Teams account to choose Teams.",
     "saveSettings": "Save settings",
-    "saved": "Settings saved."
+    "saved": "Settings saved.",
+    "language": "Language of the report",
+    "languageHint": "Used from the next report on.",
+    "settingsIntro": "When the report comes, in which language and where you get it.",
+    "selectAll": "Select all on this page",
+    "selectItem": "Select the report of {name}",
+    "export": "Export PDF",
+    "exportSelected": "Export PDF ({count})",
+    "exported": "{count, plural, one {The report was saved as a PDF.} other {# reports were saved in one PDF.}}",
+    "exportMissing": "{count, plural, one {Saved as a PDF. # chosen report was deleted meanwhile and is missing.} other {Saved as a PDF. # chosen reports were deleted meanwhile and are missing.}}",
+    "exportNone": "The chosen reports were deleted meanwhile, so there is nothing to export.",
+    "tooManyExport": "At most {max} reports in one PDF.",
+    "tooMany": "At most {max} reports at a time.",
+    "delete": "Delete",
+    "deleteSelected": "Delete ({count})",
+    "deleted": "{count, plural, one {Moved to the Trash.} other {# reports moved to the Trash.}}",
+    "goneAlready": "It was deleted in another window. The list shows how it is now.",
+    "gone": "This report was deleted. If it is still in the Trash, you can restore it there.",
+    "openTrash": "Open the Trash",
+    "backToList": "All reports",
+    "conversations": "{count, plural, =0 {Quiet day} one {# conversation} other {# conversations}}",
+    "waiting": "{count, plural, one {# suggestion waits} other {# suggestions wait}}",
+    "pagesLabel": "Pages of reports"
   },
   "tracking": {
     "title": "Tracking",
@@ -2004,7 +2024,10 @@
     "deleting": "Deleting: {done} of {total}",
     "notDeletedTitle": "These items could not be deleted now and are still in the Trash. Please try again:",
     "total": "{count, plural, one {# item} other {# items}}",
-    "pagesLabel": "Pages of the Trash"
+    "pagesLabel": "Pages of the Trash",
+    "type_report": "Daily report",
+    "knowledgeIntro": "Deleted knowledge files and items stay here for 30 days and are then deleted for good. Agents do not use them.",
+    "emptyKnowledgeQuestion": "{count, plural, one {# knowledge file or item is} other {All # knowledge files and items are}} deleted at once. Other things in the Trash stay. This cannot be undone."
   },
   "activity": {
     "title": "Security activity",
@@ -2066,7 +2089,8 @@
     "tabItems": "Knowledge items",
     "tabSuggestions": "Suggestions",
     "subtitle": "The files and facts your agents use, and the suggestions waiting for you.",
-    "tabMemory": "Agent memory"
+    "tabMemory": "Agent memory",
+    "tabTrash": "Trash"
   },
   "knowledgeFiles": {
     "title": "Knowledge files",
@@ -2081,7 +2105,6 @@
     "listTitle": "Your knowledge files",
     "empty": "No knowledge files yet.",
     "pages": "{count, plural, one {# page} other {# pages}}",
-    "usedBy": "Used by: {agents}",
     "itemCount": "{count, plural, =0 {No knowledge items} one {# knowledge item} other {# knowledge items}}",
     "notAddedYet": "Not added to knowledge yet",
     "addToKnowledge": "Add to knowledge",
@@ -2093,17 +2116,16 @@
     "delete": "Delete",
     "deleteConfirm": "Move this file to the Trash? Knowledge already taken from it stays. You can restore the file for 30 days.",
     "deleted": "Moved to the Trash. Its knowledge items stay.",
-    "trashTitle": "Files in the Trash",
-    "trashEmpty": "No files in the Trash.",
-    "restore": "Restore",
     "restored": "Restored.",
-    "purgeOn": "Deleted for good on <bdi>{date}</bdi>",
     "getNewest": "Get newest version",
     "alreadyNewest": "{name} is already the newest version.",
     "refreshed": "{name} was updated.",
     "notRefreshed": "The newest version of {name} could not be used. Your copy stays as it is.",
     "from_microsoft": "from OneDrive",
-    "from_google": "from Google Drive"
+    "from_google": "from Google Drive",
+    "actionsItem": "Actions for {name}",
+    "total": "{count, plural, one {# file} other {# files}}",
+    "pagesLabel": "Pages of knowledge files"
   },
   "access": {
     "legend": "Which agents may use it",
@@ -2147,7 +2169,8 @@
     "movedToTrash": "Moved to the Trash.",
     "previousPage": "Previous page",
     "nextPage": "Next page",
-    "pageNumber": "Page {page}"
+    "pageNumber": "Page {page}",
+    "rowsPerPage": "Rows per page"
   },
   "profile": {
     "title": "Profile",
@@ -3943,7 +3966,8 @@
     "deleteAllTitle": "Delete everything that {name} remembers?",
     "deleteAllHelp": "This cannot be undone. Your chats and your knowledge stay.",
     "turnedOn": "The memory is on.",
-    "turnedOff": "The memory is off."
+    "turnedOff": "The memory is off.",
+    "pagesLabel": "Pages of the memory"
   },
   "prices": {
     "metaTitle": "Prices: MoaazTech Squad",
@@ -4054,7 +4078,8 @@
   "reportTabs": {
     "label": "Report sections",
     "daily": "Daily report",
-    "tracking": "Tracking"
+    "tracking": "Tracking",
+    "settings": "Settings"
   },
   "home": {
     "morning": "Good morning",

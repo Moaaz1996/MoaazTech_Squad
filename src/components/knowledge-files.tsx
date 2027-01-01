@@ -4,7 +4,10 @@ import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import { Link } from '@/lib/i18n/navigation';
+import type { Rows } from '@/lib/rows';
 
+import { AccessLabels } from './agent-labels';
 import { AccessPicker, accessBody, accessComplete } from './access-picker';
 import { api } from './api-client';
 import { useCloudFiles, type CloudFile, type CloudFiles } from './cloud-files';
@@ -20,7 +23,7 @@ import {
 } from './file-upload';
 import { FormMessage } from './form-message';
 import { nonCredentialInputProps } from './form-fields';
-import type { KbAgentChoice } from './kb-manager';
+import type { KbAgentChoice } from './kb-agent';
 import {
   ONLY_ME,
   SharingChip,
@@ -37,17 +40,16 @@ import { CARD, SectionTitle } from './ui/card';
 import { chipClasses } from './ui/chip';
 import { useConfirm } from './ui/dialog';
 import { EmptyState } from './ui/empty-state';
+import { LINK } from './ui/field';
 import { Icon } from './ui/icons';
+import { Pagination, type PagingView } from './ui/pagination';
+import { RowActions, type RowAction } from './ui/row-actions';
 import { SkeletonList } from './ui/skeleton';
 import { useToast, useUndo } from './ui/toast';
+import { useAddress } from './ui/use-address';
+import { useRows } from './ui/use-rows';
+import { useAppPath } from './use-app-path';
 import { useUploadNotice, type UploadNoticeInfo } from './upload-notice';
-
-interface TrashView {
-  type: string;
-  id: string;
-  title: string;
-  purgeAt: string;
-}
 
 /** Same file name as the API compares it (RULE-077: NFC, trimmed, ignoring letter case). */
 const sameName = (a: string, b: string) =>
@@ -57,7 +59,8 @@ const sameName = (a: string, b: string) =>
  * Knowledge → Files (CR-009; US-058, US-059, US-060; FR-049, FR-095, FR-096, FR-097): one "Add knowledge file"
  * action with the agent-access picker (default all agents). A ready file is added to knowledge by itself
  * (RULE-074); the list shows each file's agents and its number of items, lets the owner change the agents
- * (RULE-076) or delete the file (its items stay, RULE-064), and keeps the files' Trash. A name already used by a
+ * (RULE-076) or delete the file (its items stay, RULE-064; the tab Trash has it). CR-045 (RULE-196, RULE-198): a label for
+ * each agent, actions as icons, the items of a file one press away, and numbered pages. A name already used by a
  * live file asks Replace or Cancel (RULE-077). Chat attachments are never listed here.
  */
 export function KnowledgeFiles({
@@ -65,11 +68,15 @@ export function KnowledgeFiles({
   team = null,
   uploadNotice,
   cloud,
+  page: firstPage,
+  rows: initialRows,
 }: {
   agents: KbAgentChoice[];
   team?: Team;
   uploadNotice: UploadNoticeInfo | null;
   cloud: CloudFiles;
+  page: number;
+  rows: Rows;
 }) {
   const t = useTranslations('knowledgeFiles');
   const tf = useTranslations('files');
@@ -81,7 +88,11 @@ export function KnowledgeFiles({
   const notice = useUploadNotice(uploadNotice);
   const conflict = useNameConflict();
   const [docs, setDocs] = useState<DocumentView[]>([]);
-  const [trash, setTrash] = useState<TrashView[]>([]);
+  const [paging, setPaging] = useState<PagingView | null>(null);
+  const [page, setPage] = useState(firstPage);
+  const [rows, setRows] = useRows('files', initialRows);
+  const [, go] = useAddress();
+  const path = useAppPath();
   const [busy, setBusy] = useState(false);
   const [loaded, setLoaded] = useState(false);
   const [confirmAction, confirmElement] = useConfirm();
@@ -100,37 +111,31 @@ export function KnowledgeFiles({
 
   const load = useCallback(
     () =>
-      Promise.all([
-        api<{ items: DocumentView[] }>(locale, '/documents?purpose=knowledge&limit=100'),
-        api<{ items: TrashView[] }>(locale, '/trash?limit=100'),
-      ]).then(([list, bin]) => {
-        if (list.ok) setDocs(list.data.items);
-        if (bin.ok) setTrash(bin.data.items.filter((x) => x.type === 'document'));
+      api<{ items: DocumentView[]; paging: PagingView }>(
+        locale,
+        `/documents?purpose=knowledge&page=${page}&limit=${rows}`,
+      ).then((list) => {
+        if (list.ok) {
+          const shown = list.data.paging.page;
+          setDocs(list.data.items);
+          setPaging(list.data.paging);
+          setPage(shown); // EC-377: the last page that exists
+          go({ page: shown > 1 ? String(shown) : null, rows: null });
+        }
         setLoaded(true);
       }),
-    [locale],
+    [go, locale, page, rows],
   );
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  const agentName = (id: string) => {
-    const a = agents.find((x) => x.id === id);
-    return a ? (locale === 'ar' ? a.nameAr : a.nameEn) : '';
-  };
-
   /** EC-312: only for agents that this person cannot use any more. */
   const isGone = (d: DocumentView) =>
     d.access?.scope === 'agents' &&
     (d.access.agentIds?.length ?? 0) > 0 &&
     !d.access.agentIds?.some((id) => agents.some((a) => a.id === id && a.available !== false));
-
-  function accessLabel(value: KnowledgeAccessView | undefined): string {
-    if (!value || value.scope === 'shared') return ta('allAgents');
-    const names = (value.agentIds ?? []).map(agentName).filter(Boolean);
-    return names.length > 0 ? names.join(locale === 'ar' ? '، ' : ', ') : ta('needsAgents');
-  }
 
   /** API-056: for a file that is not in knowledge yet (an earlier add failed or stopped). */
   async function addToKnowledge(id: string) {
@@ -318,6 +323,33 @@ export function KnowledgeFiles({
     await load();
   }
 
+  const changeAgents = (d: DocumentView) => setEditing({ id: d.id, access: d.access ?? { scope: 'shared' } });
+
+  /** RULE-196: the actions of a card, icons with a name. */
+  function actionsOf(d: DocumentView): RowAction[] {
+    const named = (label: string) => ({ label, name: `${label}: ${d.filename}` });
+    const share = d.canEdit ? ts(d.sharing?.scope === 'private' ? 'share' : 'change') : ts('stop');
+    return [
+      ...(d.canEdit
+        ? [
+            {
+              icon: 'agents' as const,
+              ...named(t('changeAgents')),
+              testId: 'change-access',
+              onSelect: () => changeAgents(d),
+            },
+          ]
+        : []),
+      ...(d.source
+        ? [{ icon: 'restore' as const, ...named(t('getNewest')), onSelect: () => void newest(d) }]
+        : []),
+      ...(team
+        ? [{ icon: 'people' as const, ...named(share), testId: 'share', onSelect: () => setSharingOf(d) }]
+        : []),
+      { icon: 'trash' as const, ...named(t('delete')), danger: true, onSelect: () => void remove(d.id) },
+    ];
+  }
+
   const ext = (name: string) => {
     const dot = name.lastIndexOf('.');
     return dot > 0 ? name.slice(dot + 1, dot + 5).toUpperCase() : '';
@@ -409,19 +441,35 @@ export function KnowledgeFiles({
                         noTextReason={d.noTextReason}
                       />
                     </div>
-                    <p className="mt-1 flex flex-wrap gap-x-2 gap-y-1 text-xs text-mute">
+                    <div className="mt-2">
+                      <AccessLabels access={d.access} agents={agents} testId="file-access" />
+                    </div>
+                    <p className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-mute">
                       <bdi>{format.dateTime(new Date(d.createdAt), { dateStyle: 'medium' })}</bdi>
                       {d.pageCount ? <span>· {t('pages', { count: d.pageCount })}</span> : null}
-                      <span data-testid="file-access" className={needsAgents ? 'font-medium text-warn' : ''}>
-                        · {t('usedBy', { agents: accessLabel(d.access) })}
+                      <span data-testid="file-items">
+                        ·{' '}
+                        {d.kbItemCount ? (
+                          <Link href={path(`/knowledge/items?file=${d.id}`)} className={LINK}>
+                            {t('itemCount', { count: d.kbItemCount })}
+                          </Link>
+                        ) : (
+                          t('itemCount', { count: 0 })
+                        )}
                       </span>
-                      <span data-testid="file-items">{t('itemCount', { count: d.kbItemCount ?? 0 })}</span>
                       <SharingChip rights={d} />
                       {d.source ? <span>· {t(`from_${d.source}`)}</span> : null}
                       {isGone(d) ? <span className={chipClasses('warn')}>{ts('gone')}</span> : null}
                       {notYet ? <span className={chipClasses('warn')}>{t('notAddedYet')}</span> : null}
                     </p>
                   </div>
+                  {d.canEdit || d.canDelete ? (
+                    <RowActions
+                      label={t('actionsItem', { name: d.filename })}
+                      disabled={busy}
+                      actions={actionsOf(d)}
+                    />
+                  ) : null}
                 </div>
                 {editing?.id === d.id ? (
                   <div className="mt-3 animate-card-in rounded-control border border-line bg-surface-2 p-3">
@@ -442,9 +490,14 @@ export function KnowledgeFiles({
                     </div>
                   </div>
                 ) : null}
-                {d.canEdit || d.canDelete ? (
+                {d.canEdit && (notYet || needsAgents) ? (
                   <div className="mt-3 flex flex-wrap gap-2 sm:ps-[3.25rem]">
-                    {d.canEdit && notYet && !needsAgents ? (
+                    {needsAgents ? (
+                      <Button size="xs" variant="secondary" onClick={() => changeAgents(d)}>
+                        <Icon name="agents" size={14} />
+                        {ta('chooseAgentsAction')}
+                      </Button>
+                    ) : (
                       <Button
                         size="xs"
                         variant="secondary"
@@ -456,84 +509,33 @@ export function KnowledgeFiles({
                         <Icon name="plus" size={14} />
                         {t('addToKnowledge')}
                       </Button>
-                    ) : null}
-                    {d.canEdit ? (
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        onClick={() =>
-                          setEditing({
-                            id: d.id,
-                            access: d.access ?? { scope: 'shared' },
-                          })
-                        }
-                        data-testid="change-access"
-                      >
-                        <Icon name="agents" size={14} />
-                        {needsAgents ? ta('chooseAgentsAction') : t('changeAgents')}
-                      </Button>
-                    ) : null}
-                    {d.source ? (
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        disabled={busy}
-                        onClick={() => void newest(d)}
-                        aria-label={`${t('getNewest')}: ${d.filename}`}
-                      >
-                        <Icon name="restore" size={14} />
-                        {t('getNewest')}
-                      </Button>
-                    ) : null}
-                    {team ? (
-                      <Button
-                        size="xs"
-                        variant="secondary"
-                        onClick={() => setSharingOf(d)}
-                        data-testid="share"
-                      >
-                        {d.canEdit ? ts(d.sharing?.scope === 'private' ? 'share' : 'change') : ts('stop')}
-                      </Button>
-                    ) : null}
-                    <Button size="xs" variant="danger" onClick={() => void remove(d.id)}>
-                      <Icon name="trash" size={14} />
-                      {t('delete')}
-                    </Button>
+                    )}
                   </div>
                 ) : null}
               </li>
             );
           })}
         </ul>
+        {paging && paging.total > 0 ? (
+          <p className="mt-4 text-center text-sm text-mute" data-testid="list-total">
+            {t('total', { count: paging.total })}
+          </p>
+        ) : null}
+        <Pagination
+          paging={paging}
+          label={t('pagesLabel')}
+          onPage={(to) => {
+            setPage(to);
+            document.getElementById(`${ids}-list`)?.scrollIntoView({ block: 'start' });
+          }}
+          rows={rows}
+          onRows={(next, to) => {
+            setRows(next);
+            setPage(to);
+          }}
+        />
       </section>
 
-      <section aria-labelledby={`${ids}-trash`} className="mt-8">
-        <SectionTitle id={`${ids}-trash`}>{t('trashTitle')}</SectionTitle>
-        {loaded && trash.length === 0 ? <p className="mt-2 text-sm text-mute">{t('trashEmpty')}</p> : null}
-        <ul className="mt-3 space-y-2" data-testid="documents-trash">
-          {trash.map((x) => (
-            <li
-              key={x.id}
-              className="flex flex-wrap items-center justify-between gap-2 rounded-card border border-dashed border-line bg-surface p-3 text-sm"
-            >
-              <span className="flex min-w-0 items-center gap-2">
-                <Icon name="file" size={18} className="text-mute" />
-                <bdi className="min-w-0 break-all">{x.title}</bdi>
-              </span>
-              <span className="text-xs text-mute">
-                {t.rich('purgeOn', {
-                  date: format.dateTime(new Date(x.purgeAt), { dateStyle: 'medium' }),
-                  bdi: (chunks) => <bdi>{chunks}</bdi>,
-                })}
-              </span>
-              <Button size="xs" variant="secondary" onClick={() => void restore(x.id)}>
-                <Icon name="restore" size={14} />
-                {t('restore')}
-              </Button>
-            </li>
-          ))}
-        </ul>
-      </section>
       {notice.dialog}
       {conflict.dialog}
       {cloudFiles.dialog}

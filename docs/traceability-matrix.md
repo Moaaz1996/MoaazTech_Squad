@@ -382,12 +382,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-010 | FR-206 (CR-043) | RULE-190, RULE-153, EC-381, EC-382, EC-387, EC-388 | UC-014 | US-185 | API-277..API-279 | ADR-052, ADR-049 | — | TC-592 | Pass (local) | | CR-043 |
 | BR-010 | FR-207 (CR-043) | RULE-191, RULE-032, EC-383, EC-384, EC-389 | UC-014 | US-184 | API-280, API-281 | ADR-052 | SEC-110 | TC-593 | Pass (local) | | CR-043 |
 | BR-010 | FR-208 (CR-043) | RULE-192, EC-385 | UC-014 | US-183 | API-075; API-079..API-082 removed | ADR-052 | — | TC-594 | Pass (local) | | CR-043 |
-| BR-008 | FR-209 (CR-044) | RULE-193, EC-391 | UC-010 | US-186 | API-010, API-060, API-061 | — | — | TC-595 | Not run | | CR-044 |
-| BR-008 | FR-210 (CR-044) | RULE-194, EC-392, EC-393 | UC-010 | US-186 | API-282 | — | — | TC-596 | Not run | | CR-044 |
-| BR-008 | FR-211 (CR-044) | RULE-195, EC-390, EC-391, EC-392 | UC-010 | US-186 | API-283, API-106, API-107, API-115, API-274, API-276 | — | — | TC-597 | Not run | | CR-044 |
-| BR-007, BR-041 | FR-212 (CR-045) | RULE-196, EC-394 | UC-009 | US-187 | API-106, API-107, API-274, API-276 | — | — | TC-598 | Not run | | CR-045 |
-| BR-007 | FR-213 (CR-045) | RULE-197, EC-396 | UC-009 | US-187 | Lists of knowledge (with the build) | — | — | TC-599 | Not run | | CR-045 |
-| BR-016 | FR-214 (CR-045) | RULE-198, EC-394, EC-395 | — | US-188 | All list operations (with the build) | — | — | TC-600 | Not run | | CR-045 |
+| BR-008 | FR-209 (CR-044) | RULE-193, EC-391 | UC-010 | US-186 | API-010, API-060, API-061 | — | — | TC-595 | Pass (local) | | CR-044 |
+| BR-008 | FR-210 (CR-044) | RULE-194, EC-392, EC-393 | UC-010 | US-186 | API-282 | — | — | TC-596 | Pass (local) | | CR-044 |
+| BR-008 | FR-211 (CR-044) | RULE-195, EC-390, EC-391, EC-392 | UC-010 | US-186 | API-283, API-106, API-107, API-115, API-274, API-276 | — | — | TC-597 | Pass (local) | | CR-044 |
+| BR-007, BR-041 | FR-212 (CR-045) | RULE-196, EC-394 | UC-009 | US-187 | API-106, API-107, API-274, API-276 | — | — | TC-598 | Pass (local) | | CR-045 |
+| BR-007 | FR-213 (CR-045) | RULE-197, EC-396 | UC-009 | US-187 | API-049, API-051, API-057 | — | — | TC-599 | Pass (local) | | CR-045 |
+| BR-016 | FR-214 (CR-045) | RULE-198, EC-394, EC-395 | — | US-188 | API-034, API-049, API-051, API-057, API-060, API-094, API-106 | — | — | TC-600 | Pass (local), lists of the first part | | CR-045 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
@@ -775,12 +775,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-190 | My day and the connected calendar stay the same (CR-043) | FR-206 | TC-592 | Pass (local) |
 | RULE-191 | The Coordinator knows the day (CR-043) | FR-207 | TC-593 | Pass (local) |
 | RULE-192 | No notes any more (CR-043) | FR-208 | TC-594 | Pass (local) |
-| RULE-193 | Reports page with a Settings tab (CR-044) | FR-209 | TC-595 | Not run |
-| RULE-194 | Export reports (CR-044) | FR-210 | TC-596 | Not run |
-| RULE-195 | Delete reports (CR-044) | FR-211 | TC-597 | Not run |
-| RULE-196 | Knowledge page, agent labels, Trash tab (CR-045) | FR-212 | TC-598 | Not run |
-| RULE-197 | Knowledge items closed at first (CR-045) | FR-213 | TC-599 | Not run |
-| RULE-198 | Pages and rows in every list (CR-045) | FR-214 | TC-600 | Not run |
+| RULE-193 | Reports page with a Settings tab (CR-044) | FR-209 | TC-595 | Pass (local) |
+| RULE-194 | Export reports (CR-044) | FR-210 | TC-596 | Pass (local) |
+| RULE-195 | Delete reports (CR-044) | FR-211 | TC-597 | Pass (local) |
+| RULE-196 | Knowledge page, agent labels, Trash tab (CR-045) | FR-212 | TC-598 | Pass (local) |
+| RULE-197 | Knowledge items closed at first (CR-045) | FR-213 | TC-599 | Pass (local) |
+| RULE-198 | Pages and rows in every list (CR-045) | FR-214 | TC-600 | Pass (local), lists of the first part |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -1001,13 +1001,13 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-387 | Changed in both places (CR-043) | FR-206 | TC-592 | Pass (local) |
 | EC-388 | Event in the past, all day or repeated (CR-043) | FR-206 | TC-592 | Pass (local) |
 | EC-389 | Card confirmed in another place (CR-043) | FR-207 | TC-593 | Pass (local) |
-| EC-390 | Newest report deleted for good (CR-044) | FR-211 | TC-597 | Not run |
-| EC-391 | Link to a deleted report (CR-044) | FR-209, FR-211 | TC-595, TC-597 | Not run |
-| EC-392 | A ticked report is already gone (CR-044) | FR-210, FR-211 | TC-596, TC-597 | Not run |
-| EC-393 | Mixed languages in the PDF (CR-044) | FR-210 | TC-596 | Not run |
-| EC-394 | More than 100 entries (CR-045, DEF-062) | FR-212, FR-214 | TC-600 | Not run |
-| EC-395 | Too many rows or a missing page in the address (CR-045) | FR-214 | TC-600 | Not run |
-| EC-396 | Item changed in another window (CR-045) | FR-213 | TC-599 | Not run |
+| EC-390 | Newest report deleted for good (CR-044) | FR-211 | TC-597 | Pass (local) |
+| EC-391 | Link to a deleted report (CR-044) | FR-209, FR-211 | TC-595, TC-597 | Pass (local) |
+| EC-392 | A ticked report is already gone (CR-044) | FR-210, FR-211 | TC-596, TC-597 | Pass (local) |
+| EC-393 | Mixed languages in the PDF (CR-044) | FR-210 | TC-596 | Pass (local) |
+| EC-394 | More than 100 entries (CR-045, DEF-062) | FR-212, FR-214 | TC-600 | Pass (local), lists of the first part |
+| EC-395 | Too many rows or a missing page in the address (CR-045) | FR-214 | TC-600 | Pass (local), lists of the first part |
+| EC-396 | Item changed in another window (CR-045) | FR-213 | TC-599 | Pass (local) |
 
 ## 3. Phase 03 coverage check
 

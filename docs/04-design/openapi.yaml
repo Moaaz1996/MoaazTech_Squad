@@ -3879,8 +3879,9 @@ paths:
       x-rules: [RULE-074]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: CR-009 (FR-095) the Files tab of the Knowledge page lists knowledge files (`purpose = knowledge`, the default); `purpose = context` with
-        `threadId` lists the chat attachments of one thread.
+      description: >-
+        CR-009 (FR-095) the Files tab of the Knowledge page lists knowledge files (`purpose = knowledge`, the default); `purpose = context` with
+        `threadId` lists the chat attachments of one thread. CR-045 (RULE-198): `page` gives a numbered page with `paging`.
       parameters:
       - name: purpose
         in: query
@@ -3896,6 +3897,7 @@ paths:
         description: 'CR-009: required with purpose = context'
         schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -3911,6 +3913,12 @@ paths:
                     items: {$ref: '#/components/schemas/Document'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -3942,6 +3950,7 @@ paths:
       description: >-
         Search (full text in simple/English/Arabic plus substring), scope and stale filters (RULE-017, RULE-019). CR-005 (DEV-42): `agentId` returns the items
         assigned to that agent; shared items have their own filter (`scope=shared`).
+        CR-045 (RULE-198): `page` gives a numbered page with `paging`.
       parameters:
       - name: q
         in: query
@@ -3961,7 +3970,13 @@ paths:
         in: query
         required: false
         schema: {type: boolean}
+      - name: documentId
+        in: query
+        required: false
+        description: CR-045 (RULE-197). Only the items taken from this knowledge file.
+        schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -3977,6 +3992,7 @@ paths:
                     items: {$ref: '#/components/schemas/KbItem'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -4289,9 +4305,10 @@ paths:
       x-rules: [RULE-024, RULE-072, RULE-078]
       x-rate-limit: 120/min per session
       x-idempotent: false
-      description: Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003). CR-009 (FR-095) this
+      description: >-
+        Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003). CR-009 (FR-095) this
         is the Suggestions tab of the Knowledge page; it also lists knowledge-file sections (`origin = upload`) and unanswered in-chat questions
-        (`origin = chat`, RULE-078, EC-076).
+        (`origin = chat`, RULE-078, EC-076). CR-045 (RULE-198): `page` gives a numbered page with `paging`.
       parameters:
       - name: status
         in: query
@@ -4305,6 +4322,7 @@ paths:
         required: false
         schema: {type: string, format: uuid}
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -4320,6 +4338,7 @@ paths:
                     items: {$ref: '#/components/schemas/Proposal'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -4560,8 +4579,10 @@ paths:
       x-idempotent: false
       description: >-
         Newest first. CR-005 (DEV-71): `status` (`sent` / `partially_sent`) and `deliveredChannels` are read from the deliveries of the report's notification.
+        CR-044 (RULE-193): `page` gives a numbered page with `paging`; each report has `conversations` and `waiting`. Reports in the Trash are left out.
       parameters:
       - {$ref: '#/components/parameters/Cursor'}
+      - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
       responses:
         '200':
@@ -4577,6 +4598,12 @@ paths:
                     items: {$ref: '#/components/schemas/DailyReport'}
                   nextCursor:
                     type: [string, 'null']
+                  paging: {$ref: '#/components/schemas/Paging'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
@@ -4618,6 +4645,141 @@ paths:
               schema: {$ref: '#/components/schemas/DailyReport'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /daily-reports/export:
+    get:
+      tags: [reports]
+      operationId: exportDailyReports
+      summary: Export daily reports as one PDF
+      x-id: API-282
+      x-stories: [US-186]
+      x-requirements: [FR-210]
+      x-rules: [RULE-194]
+      x-rate-limit: 20/min per user
+      x-idempotent: false
+      description: >-
+        CR-044. The chosen reports in one PDF, the oldest first, each on a new page. The file is made now and not stored. Chosen reports that are not there any
+        more are left out and counted in `X-Missing-Reports` (EC-392); `404` when none is left.
+      parameters:
+      - name: ids
+        in: query
+        required: true
+        description: 1 to 31 report ids
+        style: form
+        explode: false
+        schema:
+          type: array
+          minItems: 1
+          maxItems: 31
+          items: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The PDF
+          headers:
+            X-Missing-Reports:
+              description: Chosen reports that are missing in the file
+              schema: {type: integer, minimum: 0}
+          content:
+            application/pdf:
+              schema: {type: string, format: binary}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /daily-reports/trash:
+    post:
+      tags: [reports]
+      operationId: trashDailyReports
+      summary: Move daily reports to the Trash
+      x-id: API-283
+      x-stories: [US-186]
+      x-requirements: [FR-211]
+      x-rules: [RULE-195, RULE-064]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      description: >-
+        CR-044. At most 50 reports. They come back with API-107 or API-115 and are deleted for good with API-274 or API-276. Reports that are in the Trash
+        already are left as they are (EC-392); `404` when none was moved.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  minItems: 1
+                  maxItems: 50
+                  items: {type: string, format: uuid}
+      responses:
+        '200':
+          description: The reports that are in the Trash now
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [trashed]
+                properties:
+                  trashed:
+                    type: array
+                    items: {type: string, format: uuid}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -8343,10 +8505,10 @@ paths:
       - name: type
         in: query
         required: false
-        description: CR-042 (RULE-186). Only items of this type.
+        description: CR-042 (RULE-186). Only items of this type. CR-045 (RULE-196), `knowledge`, the files and the items of the knowledge.
         schema:
           type: string
-          enum: [thread, kb_item, document, note, task, meeting]
+          enum: [thread, kb_item, document, note, task, meeting, report, knowledge]
       - {$ref: '#/components/parameters/Cursor'}
       - {$ref: '#/components/parameters/Page'}
       - {$ref: '#/components/parameters/Limit'}
@@ -8519,7 +8681,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [thread, kb_item, document, note, task, meeting]
+          enum: [thread, kb_item, document, note, task, meeting, report]
       - name: itemId
         in: path
         required: true
@@ -8585,7 +8747,7 @@ paths:
         required: true
         schema:
           type: string
-          enum: [kb_item, document, note, task, meeting]
+          enum: [kb_item, document, note, task, meeting, report]
       - name: itemId
         in: path
         required: true
@@ -17114,7 +17276,7 @@ components:
           items: {type: string, format: uuid}
     DailyReport:
       type: object
-      required: [id, reportDate, kind, status, language, aiUsed, content]
+      required: [id, reportDate, kind, status, language, aiUsed, content, conversations]
       properties:
         id: {type: string, format: uuid}
         reportDate: {type: string, format: date}
@@ -17131,6 +17293,14 @@ components:
           enum: [ar, en]
         aiUsed: {type: boolean}
         content: {type: string, description: Markdown}
+        conversations:
+          type: integer
+          minimum: 0
+          description: CR-044 (RULE-193). How many conversations the report is about
+        waiting:
+          type: integer
+          minimum: 0
+          description: CR-044 (RULE-193). Only in the list, suggestions of this report that wait for a decision
         proposals:
           type: array
           items: {$ref: '#/components/schemas/Proposal'}
@@ -18197,7 +18367,7 @@ components:
       properties:
         type:
           type: string
-          enum: [thread, kb_item, document, note, task, meeting]
+          enum: [thread, kb_item, document, note, task, meeting, report]
         id: {type: string, format: uuid}
     BulkRestoreResult:
       type: object
@@ -18213,7 +18383,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [thread, kb_item, document, note, task, meeting]
+                enum: [thread, kb_item, document, note, task, meeting, report]
               id: {type: string, format: uuid}
               status:
                 type: string
@@ -18238,7 +18408,7 @@ components:
             properties:
               type:
                 type: string
-                enum: [thread, kb_item, document, note, task, meeting]
+                enum: [thread, kb_item, document, note, task, meeting, report]
               id: {type: string, format: uuid}
               status:
                 type: string
@@ -18249,7 +18419,7 @@ components:
       properties:
         type:
           type: string
-          enum: [thread, kb_item, document, note, task, meeting]
+          enum: [thread, kb_item, document, note, task, meeting, report]
         id: {type: string, format: uuid}
         title: {type: string}
         trashedAt: {type: string, format: date-time}

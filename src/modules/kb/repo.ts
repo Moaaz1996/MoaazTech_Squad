@@ -1,5 +1,4 @@
-import type { Db } from '@/lib/db/types';
-import { one } from '@/lib/db/types';
+import { one, toNumber, type Db } from '@/lib/db/types';
 import { isMine, rightsColumns, type RightsRow } from '@/lib/knowledge-sharing';
 
 export type Scope = 'shared' | 'agents';
@@ -64,14 +63,15 @@ export interface ListArgs {
   scope: Scope | null;
   agentId: string | null;
   stale: boolean | null;
+  /** RULE-197: only the items of this knowledge file. */
+  documentId: string | null;
+  offset: number;
   after: { at: string; id: string } | null;
   limit: number;
 }
 
-/** API-051: live items, newest first; `q` matches title and text (FTS in simple/English/Arabic + substring). */
-export async function list(db: Db, args: ListArgs): Promise<KbRow[]> {
-  return db.query<KbRow>(
-    `select * from (
+/** The items that fit the search and the filters, without the order and the page. */
+const MATCHING = `select * from (
        select ${kbColumns('$2')} from public.kb_item k
        where k.account_id = $1 and k.trashed_at is null
          and ($3::text is null
@@ -79,23 +79,33 @@ export async function list(db: Db, args: ListArgs): Promise<KbRow[]> {
               or k.body ilike '%' || $3 || '%' or k.title ilike '%' || $3 || '%')
          and ($5::text is null or k.scope = $5)
          and ($6::uuid is null or exists (select 1 from public.kb_item_agent ka where ka.kb_item_id = k.id and ka.agent_id = $6))
-         and ($8::timestamptz is null or (k.created_at, k.id) < ($8::timestamptz, $9::uuid))
+         and ($8::uuid is null or k.source_document_id = $8)
      ) x
-     where ($7::boolean is null or x.stale = $7)
-     order by x.created_at desc, x.id desc limit $10`,
-    [
-      args.accountId,
-      args.now,
-      args.q,
-      args.q ? (orQuery(args.q) ?? 'xx') : 'xx',
-      args.scope,
-      args.agentId,
-      args.stale,
-      args.after?.at ?? null,
-      args.after?.id ?? null,
-      args.limit,
-    ],
+     where ($7::boolean is null or x.stale = $7)`;
+
+const matching = (args: Omit<ListArgs, 'after' | 'offset' | 'limit'>) => [
+  args.accountId,
+  args.now,
+  args.q,
+  args.q ? (orQuery(args.q) ?? 'xx') : 'xx',
+  args.scope,
+  args.agentId,
+  args.stale,
+  args.documentId,
+];
+
+/** API-051: live items, newest first; `q` matches title and text (FTS in simple/English/Arabic + substring). */
+export async function list(db: Db, args: ListArgs): Promise<KbRow[]> {
+  return db.query<KbRow>(
+    `${MATCHING} and ($9::timestamptz is null or (x.created_at, x.id) < ($9::timestamptz, $10::uuid))
+     order by x.created_at desc, x.id desc limit $11 offset $12`,
+    [...matching(args), args.after?.at ?? null, args.after?.id ?? null, args.limit, args.offset],
   );
+}
+
+export async function count(db: Db, args: Omit<ListArgs, 'after' | 'offset' | 'limit'>): Promise<number> {
+  const [row] = await db.query<{ n: unknown }>(`select count(*) as n from (${MATCHING}) m`, matching(args));
+  return toNumber(row?.n);
 }
 
 export interface InsertArgs {
@@ -466,6 +476,7 @@ export async function listProposals(
     status: ProposalStatus;
     dailyReportId: string | null;
     after: { at: string; id: string } | null;
+    offset: number;
     limit: number;
   },
 ): Promise<ProposalRow[]> {
@@ -473,7 +484,7 @@ export async function listProposals(
     `select ${PROPOSAL_COLUMNS} from public.proposal
      where account_id = $1 and status = $2 and ($3::uuid is null or daily_report_id = $3)
        and ($4::timestamptz is null or (created_at, id) < ($4::timestamptz, $5::uuid))
-     order by created_at desc, id desc limit $6`,
+     order by created_at desc, id desc limit $6 offset $7`,
     [
       args.accountId,
       args.status,
@@ -481,8 +492,21 @@ export async function listProposals(
       args.after?.at ?? null,
       args.after?.id ?? null,
       args.limit,
+      args.offset,
     ],
   );
+}
+
+export async function countProposals(
+  db: Db,
+  args: { accountId: string; status: ProposalStatus; dailyReportId: string | null },
+): Promise<number> {
+  const [row] = await db.query<{ n: unknown }>(
+    `select count(*) as n from public.proposal
+     where account_id = $1 and status = $2 and ($3::uuid is null or daily_report_id = $3)`,
+    [args.accountId, args.status, args.dailyReportId],
+  );
+  return toNumber(row?.n);
 }
 
 /** RULE-025: first decision wins. Returns the updated row, or undefined when it was no longer pending. */

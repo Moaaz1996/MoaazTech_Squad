@@ -1,4 +1,4 @@
-import type { Db } from '@/lib/db/types';
+import { toNumber, type Db } from '@/lib/db/types';
 import { isMine, rightsColumns, type RightsRow } from '@/lib/knowledge-sharing';
 
 export type DocumentStatus = 'awaiting_upload' | 'processing' | 'ready' | 'no_text' | 'rejected' | 'failed';
@@ -193,6 +193,7 @@ export async function list(
     purpose: Purpose;
     threadId: string | null;
     after: { at: string; id: string } | null;
+    offset: number;
     limit: number;
   },
 ): Promise<DocumentRow[]> {
@@ -201,8 +202,37 @@ export async function list(
      where d.account_id = $1 and d.trashed_at is null and d.purpose = $5
        and ($6::uuid is null or d.thread_id = $6)
        and ($2::timestamptz is null or (d.created_at, d.id) < ($2::timestamptz, $3::uuid))
-     order by d.created_at desc, d.id desc limit $4`,
-    [args.accountId, args.after?.at ?? null, args.after?.id ?? null, args.limit, args.purpose, args.threadId],
+     order by d.created_at desc, d.id desc limit $4 offset $7`,
+    [
+      args.accountId,
+      args.after?.at ?? null,
+      args.after?.id ?? null,
+      args.limit,
+      args.purpose,
+      args.threadId,
+      args.offset,
+    ],
+  );
+}
+
+export async function count(
+  db: Db,
+  args: { accountId: string; purpose: Purpose; threadId: string | null },
+): Promise<number> {
+  const [row] = await db.query<{ n: unknown }>(
+    `select count(*) as n from public.document d
+     where d.account_id = $1 and d.trashed_at is null and d.purpose = $2 and ($3::uuid is null or d.thread_id = $3)`,
+    [args.accountId, args.purpose, args.threadId],
+  );
+  return toNumber(row?.n);
+}
+
+/** RULE-197: the live knowledge files, to choose one as a filter. */
+export async function names(db: Db, accountId: string): Promise<{ id: string; name: string }[]> {
+  return db.query<{ id: string; name: string }>(
+    `select id, filename as name from public.document
+     where account_id = $1 and trashed_at is null and purpose = 'knowledge' order by lower(filename), id`,
+    [accountId],
   );
 }
 

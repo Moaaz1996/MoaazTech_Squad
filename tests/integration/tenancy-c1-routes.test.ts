@@ -342,6 +342,9 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
         { decision: 'reject_all', dailyReportId: report },
       ],
       ['/kb/proposals', 'GET', `/kb/proposals?dailyReportId=${report}`],
+      ['/kb/items', 'GET', `/kb/items?page=1&documentId=${document}`],
+      ['/daily-reports/trash', 'POST', '/daily-reports/trash', { ids: [report] }],
+      ['/daily-reports/export', 'GET', `/daily-reports/export?ids=${report}`],
       ['/ai/models', 'GET', `/ai/models?connectionId=${connection}`],
     ];
     for (const [route, method, url, body] of cases) {

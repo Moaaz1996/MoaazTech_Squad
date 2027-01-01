@@ -18,7 +18,7 @@ describe('side menu destinations (CR-011 FR-101)', () => {
       '/notifications',
       '/settings',
     ]);
-    expect(shown('/reports', true, false)).toEqual(['/reports', '/scheduled-tasks']);
+    expect(shown('/reports', true, false)).toEqual(['/reports', '/scheduled-tasks', '/reports/settings']);
     expect(shown('/settings', true, true)).toEqual([
       '/settings',
       '/settings/ai',

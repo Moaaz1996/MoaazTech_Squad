@@ -27,9 +27,11 @@ interface Style {
  * have (emoji, other scripts such as Chinese) show as an empty box; the JSON files hold the text unchanged.
  */
 export interface PdfBlock {
-  /** `heading` is bold; `meta` is small grey text (author, date); `text` is a paragraph. */
-  kind: 'heading' | 'meta' | 'text';
+  /** `title` is the large line above a part; `heading` is bold; `meta` is small grey text (author, date); `text` is a paragraph. */
+  kind: 'title' | 'heading' | 'meta' | 'text';
   text: string;
+  /** Starts on a new page. */
+  newPage?: boolean;
 }
 
 export interface PdfDocument {
@@ -37,6 +39,8 @@ export interface PdfDocument {
   /** Interface language of the owner: decides the direction of the title and of the page. */
   language: 'ar' | 'en';
   blocks: PdfBlock[];
+  /** CR-044: the blocks have their own titles, so the title is only the name of the document. */
+  titleInBlocks?: boolean;
 }
 
 export type PdfRenderer = (doc: PdfDocument) => Promise<Uint8Array>;
@@ -76,7 +80,7 @@ let fontsReady = false;
 /** The renderer used by the export (loads the library and the fonts on first use only). */
 export const renderPdf: PdfRenderer = async (doc) => {
   const lib = await import('@react-pdf/renderer');
-  const { Document, Page, Text, View, Font, renderToBuffer } = lib;
+  const { Document, Page, Text, Font, renderToBuffer } = lib;
   const { createElement: h } = await import('react');
   if (!fontsReady) {
     const file = (name: string) => path.join(FONT_DIR, name);
@@ -108,12 +112,14 @@ export const renderPdf: PdfRenderer = async (doc) => {
       textAlign: dir === 'rtl' ? 'right' : 'left',
     };
     const style: Style =
-      block.kind === 'heading'
-        ? { ...base, fontSize: 13, fontWeight: 700, marginTop: 12, marginBottom: 4 }
-        : block.kind === 'meta'
-          ? { ...base, fontSize: 9, color: '#555555', marginBottom: 4 }
-          : { ...base, fontSize: 11, lineHeight: 1.5, marginBottom: 6 };
-    return h(Text, { key: index, style: style as never }, body);
+      block.kind === 'title'
+        ? { ...base, fontSize: 18, fontWeight: 700, marginBottom: 10 }
+        : block.kind === 'heading'
+          ? { ...base, fontSize: 13, fontWeight: 700, marginTop: 12, marginBottom: 4 }
+          : block.kind === 'meta'
+            ? { ...base, fontSize: 9, color: '#555555', marginBottom: 4 }
+            : { ...base, fontSize: 11, lineHeight: 1.5, marginBottom: 6 };
+    return h(Text, { key: index, style: style as never, break: block.newPage }, body);
   };
   const titleDir = directionOf(doc.title, pageDir);
   const element = h(
@@ -122,25 +128,24 @@ export const renderPdf: PdfRenderer = async (doc) => {
     h(
       Page,
       { size: 'A4', style: { padding: 48, fontFamily: ['PlexArabic', 'PlexLatin'] } },
-      h(
-        View,
-        null,
-        h(
-          Text,
-          {
-            style: {
-              fontFamily: ['PlexArabic', 'PlexLatin'],
-              fontSize: 18,
-              fontWeight: 700,
-              marginBottom: 10,
-              direction: titleDir,
-              textAlign: titleDir === 'rtl' ? 'right' : 'left',
+      // Direct children of the page: `break` is ignored inside a View.
+      doc.titleInBlocks
+        ? null
+        : h(
+            Text,
+            {
+              style: {
+                fontFamily: ['PlexArabic', 'PlexLatin'],
+                fontSize: 18,
+                fontWeight: 700,
+                marginBottom: 10,
+                direction: titleDir,
+                textAlign: titleDir === 'rtl' ? 'right' : 'left',
+              },
             },
-          },
-          prepareText(doc.title),
-        ),
-        ...doc.blocks.map(paragraph),
-      ),
+            prepareText(doc.title),
+          ),
+      ...doc.blocks.map(paragraph),
     ),
   );
   return new Uint8Array(await renderToBuffer(element));

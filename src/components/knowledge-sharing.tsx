@@ -9,7 +9,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { api } from './api-client';
 import { nonCredentialInputProps } from './form-fields';
 import { FormMessage } from './form-message';
-import type { KbAgentChoice } from './kb-manager';
+import type { KbAgentChoice } from './kb-agent';
 import { Button } from './ui/button';
 import { CARD } from './ui/card';
 import { chipClasses } from './ui/chip';

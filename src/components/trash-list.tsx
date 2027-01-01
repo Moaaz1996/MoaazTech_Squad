@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useEffect, useRef, useState } from 'react';
 
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
+import type { Rows } from '@/lib/rows';
 
 import { api } from './api-client';
 import { nonCredentialInputProps } from './form-fields';
@@ -11,7 +12,7 @@ import { FormMessage } from './form-message';
 import { useNameConflict } from './name-conflict-dialog';
 import { buttonClasses } from './ui/button';
 import { chipClasses } from './ui/chip';
-import { CARD, PageHeader } from './ui/card';
+import { CARD, PageHeader, SECTION_TITLE } from './ui/card';
 import { useConfirm } from './ui/dialog';
 import { CHECK } from './ui/field';
 import { useFormMessage, useToast } from './ui/toast';
@@ -19,10 +20,11 @@ import { EmptyState } from './ui/empty-state';
 import { Icon } from './ui/icons';
 import { Pagination, type PagingView } from './ui/pagination';
 import { useAddress } from './ui/use-address';
+import { useRows } from './ui/use-rows';
 import { deleteFromTrash, readTrash } from './trash-delete';
 
 export interface TrashItemView {
-  type: 'thread' | 'kb_item' | 'document' | 'note' | 'task' | 'meeting';
+  type: 'thread' | 'kb_item' | 'document' | 'note' | 'task' | 'meeting' | 'report';
   id: string;
   title: string;
   trashedAt: string;
@@ -43,15 +45,20 @@ const keyOf = (item: { type: string; id: string }) => `${item.type}:${item.id}`;
  * 30 days, with the date it is deleted for good, and Restore. CR-012 (FR-107, RULE-082, design-system.md §8.3): tick
  * boxes, "Select all on this page" and "Restore selected" (API-115); items that could not come back stay
  * ticked and are listed with the reason. CR-038 (RULE-181): "Delete" for one item after a question. CR-040 (RULE-183, API-276): "Delete
- * selected" and "Empty Trash", sent in groups; what fails stays in the list and is named.
+ * selected" and "Empty Trash", sent in groups; what fails stays in the list and is named. CR-045 (RULE-196): `knowledge` is the tab Trash
+ * of the page Knowledge, with its files and items only.
  */
 export function TrashList({
   initial,
   paging: initialPaging,
+  rows: initialRows,
+  knowledge = false,
   timeZone,
 }: {
   initial: TrashItemView[];
   paging: PagingView | null;
+  rows: Rows;
+  knowledge?: boolean;
   timeZone: string;
 }) {
   const t = useTranslations('trash');
@@ -59,6 +66,8 @@ export function TrashList({
   const [items, setItems] = useState(initial);
   const [paging, setPaging] = useState(initialPaging);
   const [, go] = useAddress();
+  const [rows, setRows] = useRows(knowledge ? 'knowledge-trash' : 'trash', initialRows);
+  const kind = knowledge ? 'knowledge' : undefined;
   const [message, setMessage] = useFormMessage<{ kind: 'error' | 'success'; text: string }>();
   const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [failures, setFailures] = useState<{ item: TrashItemView; status: NotRestoredStatus }[]>([]);
@@ -72,7 +81,14 @@ export function TrashList({
   const format = new Intl.DateTimeFormat(intlLocaleOf(locale), { dateStyle: 'medium', timeZone });
   const selectAllRef = useRef<HTMLInputElement>(null);
 
-  const label = (item: TrashItemView) => item.title || t(`type_${item.type}`);
+  const titleOf = (item: TrashItemView) =>
+    item.type === 'report'
+      ? new Intl.DateTimeFormat(intlLocaleOf(locale), { dateStyle: 'long', timeZone: 'UTC' }).format(
+          new Date(`${item.title}T00:00:00Z`),
+        )
+      : item.title;
+  const label = (item: TrashItemView) =>
+    item.type === 'report' ? `${t('type_report')}, ${titleOf(item)}` : item.title || t(`type_${item.type}`);
   const allSelected = items.length > 0 && items.every((i) => selected.has(keyOf(i)));
   const someSelected = selected.size > 0 && !allSelected;
 
@@ -138,13 +154,18 @@ export function TrashList({
   }
 
   /** RULE-188: one numbered page; without a number the page that is open, as it is now (EC-377: or the last one that exists). */
-  async function show(page = paging?.page ?? 1) {
-    const res = await api<{ items: TrashItemView[]; paging: PagingView }>(locale, `/trash?page=${page}`);
+  async function show(page = paging?.page ?? 1, limit = rows) {
+    const query = new URLSearchParams({ page: String(page), limit: String(limit) });
+    if (kind) query.set('type', kind);
+    const res = await api<{ items: TrashItemView[]; paging: PagingView }>(
+      locale,
+      `/trash?${query.toString()}`,
+    );
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     setItems(res.data.items);
     setPaging(res.data.paging);
     setSelected(new Set());
-    go({ page: res.data.paging.page > 1 ? String(res.data.paging.page) : null });
+    go({ page: res.data.paging.page > 1 ? String(res.data.paging.page) : null, rows: null });
   }
 
   /** An item that is no longer in the Trash leaves the list (EC-370); a failed one stays and is named (EC-371). */
@@ -177,13 +198,13 @@ export function TrashList({
   /** RULE-183: everything that is in the Trash when the question is shown, also what this page does not show yet. */
   async function emptyTrash() {
     setBusy(true);
-    const all = await readTrash<TrashItemView>(locale);
+    const all = await readTrash<TrashItemView>(locale, kind);
     setBusy(false);
     if (all.error) return setMessage({ kind: 'error', text: all.error });
     if (all.items.length === 0) return show();
     const sure = await confirm({
       title: t('emptyTitle'),
-      description: t('emptyQuestion', { count: all.items.length }),
+      description: t(knowledge ? 'emptyKnowledgeQuestion' : 'emptyQuestion', { count: all.items.length }),
       confirmLabel: t('emptyTrash'),
     });
     if (sure) await deleteAll(all.items);
@@ -214,25 +235,32 @@ export function TrashList({
     if (restored.size === items.length) await show(); // what comes after this page
   }
 
+  const emptyButton =
+    items.length > 0 ? (
+      <button
+        type="button"
+        className={`${buttonClasses('danger', 'sm')} disabled:cursor-not-allowed disabled:opacity-60`}
+        disabled={busy}
+        onClick={() => void emptyTrash()}
+      >
+        <Icon name="trash" size={16} />
+        {t('emptyTrash')}
+      </button>
+    ) : null;
+
   return (
     <>
-      <PageHeader
-        title={t('title')}
-        subtitle={t('intro')}
-        action={
-          items.length > 0 ? (
-            <button
-              type="button"
-              className={`${buttonClasses('danger', 'sm')} disabled:cursor-not-allowed disabled:opacity-60`}
-              disabled={busy}
-              onClick={() => void emptyTrash()}
-            >
-              <Icon name="trash" size={16} />
-              {t('emptyTrash')}
-            </button>
-          ) : null
-        }
-      />
+      {knowledge ? (
+        <div className="flex flex-wrap items-start justify-between gap-3">
+          <div className="min-w-0">
+            <h2 className={SECTION_TITLE}>{t('title')}</h2>
+            <p className="mt-1 max-w-prose text-sm text-mute">{t('knowledgeIntro')}</p>
+          </div>
+          {emptyButton}
+        </div>
+      ) : (
+        <PageHeader title={t('title')} subtitle={t('intro')} action={emptyButton} />
+      )}
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
       {items.length === 0 ? (
         <EmptyState icon="archive">{t('empty')}</EmptyState>
@@ -334,7 +362,7 @@ export function TrashList({
                     onChange={(e) => toggle(item, e.target.checked)}
                   />
                   <span className={chipClasses('neutral')}>{t(`type_${item.type}`)}</span>
-                  <bdi className="min-w-0 flex-1 break-words font-medium">{item.title || '—'}</bdi>
+                  <bdi className="min-w-0 flex-1 break-words font-medium">{titleOf(item) || '—'}</bdi>
                   <span className="text-sm text-mute tabular-nums">
                     {t('purgeOn')} <bdi>{format.format(new Date(item.purgeAt))}</bdi>
                   </span>
@@ -369,7 +397,17 @@ export function TrashList({
           {t('total', { count: paging.total })}
         </p>
       ) : null}
-      <Pagination paging={paging} label={t('pagesLabel')} busy={busy} onPage={(to) => void show(to)} />
+      <Pagination
+        paging={paging}
+        label={t('pagesLabel')}
+        busy={busy}
+        onPage={(to) => void show(to)}
+        rows={rows}
+        onRows={(next, to) => {
+          setRows(next);
+          void show(to, next);
+        }}
+      />
       {conflict.dialog}
       {confirmElement}
     </>

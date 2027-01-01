@@ -8,7 +8,7 @@ import type { Locale } from '@/lib/i18n/config';
 import { nonCredentialInputProps } from './form-fields';
 import { CHECK } from './ui/field';
 import type { KnowledgeAccessView } from './file-upload';
-import type { KbAgentChoice } from './kb-manager';
+import type { KbAgentChoice } from './kb-agent';
 
 /** A complete choice: all agents, or at least one chosen agent (RULE-017, RULE-076). */
 export function accessComplete(value: KnowledgeAccessView): boolean {

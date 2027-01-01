@@ -49,6 +49,7 @@ export const SETTINGS_TABS: readonly SectionTab[] = [
 export const REPORT_TABS: readonly SectionTab[] = [
   { href: '/reports', key: 'daily' },
   { href: '/scheduled-tasks', key: 'tracking' },
+  { href: '/reports/settings', key: 'settings' },
 ];
 
 /** Older addresses that redirect to a menu destination (DEV-110). */

@@ -29,12 +29,15 @@ const nextConfig: NextConfig = {
   serverExternalPackages: ['pino', 'postgres', 'unpdf', '@react-pdf/renderer'],
   // Its font files are read from disk: tell the build to ship them with the routes that run the export job.
   outputFileTracingIncludes: Object.fromEntries(
-    ['/api/v1/privacy/exports', '/api/v1/internal/jobs/tick', '/api/v1/internal/jobs/[jobId]/run'].map(
-      (route) => [
-        route,
-        ['./node_modules/@fontsource/ibm-plex-sans-arabic/files/*-{arabic,latin}-{400,700}-normal.woff'],
-      ],
-    ),
+    [
+      '/api/v1/privacy/exports',
+      '/api/v1/daily-reports/export',
+      '/api/v1/internal/jobs/tick',
+      '/api/v1/internal/jobs/[jobId]/run',
+    ].map((route) => [
+      route,
+      ['./node_modules/@fontsource/ibm-plex-sans-arabic/files/*-{arabic,latin}-{400,700}-normal.woff'],
+    ]),
   ),
   /**
    * CR-029 (FR-179, EC-325): `/ar` and `/en` show the landing page to a visitor without a session cookie; the address stays.

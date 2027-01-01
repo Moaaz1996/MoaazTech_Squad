@@ -1095,9 +1095,13 @@ test('US-158 TC-544 my workspace: empty at first, chat with the key of the platf
   const tabs = staff.getByRole('navigation', { name: en.knowledge.tabsLabel });
   await tabs.getByRole('link', { name: en.knowledge.tabItems, exact: true }).click();
   await expect(staff).toHaveURL(/\/en\/admin\/workspace\/knowledge\/items$/);
+  await staff.getByTestId('kb-add-open').click();
   await staff.getByTestId('kb-body').fill('The platform fee is 20 dollars');
   await staff.getByRole('button', { name: en.kb.add, exact: true }).click();
   await expect(staff.locator('main').getByText('The platform fee is 20 dollars').last()).toBeVisible();
+  await staff.getByTestId('tab-trash').click(); // US-187: also in the workspace
+  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/knowledge\/trash$/);
+  await expect(staff.getByText(en.trash.knowledgeIntro)).toBeVisible();
 
   await openItem(en.admin.nav.myDay);
   await expect(staff).toHaveURL(/\/en\/admin\/workspace\/my-day$/);

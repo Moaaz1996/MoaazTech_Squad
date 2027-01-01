@@ -132,6 +132,7 @@ describe('CR-028 ADR-045 §3 the closed list of the workspace', () => {
         "DELETE reminders/[reminderId]",
         "DELETE tasks/[taskId]",
         "DELETE threads/[threadId]",
+        "DELETE trash/[itemType]/[itemId]",
         "GET agenda/today",
         "GET agents",
         "GET agents/[agentId]",
@@ -178,6 +179,8 @@ describe('CR-028 ADR-045 §3 the closed list of the workspace', () => {
         "POST threads/[threadId]/restore",
         "POST threads/[threadId]/turns/[turnId]/stop",
         "POST trash/[itemType]/[itemId]/restore",
+        "POST trash/delete",
+        "POST trash/restore",
         "PUT documents/[documentId]/access",
         "PUT messages/[messageId]/rating",
       ]

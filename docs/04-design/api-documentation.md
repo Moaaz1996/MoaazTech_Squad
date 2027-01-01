@@ -910,13 +910,14 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body.  
 **Validation & business rules:** Every trashed item type, newest first, with its purge date (RULE-064). CR-005 (DEV-32, DEV-43): threads are listed here and restored with API-039.  
 **CR-042 (RULE-186, RULE-188):** `type` gives only one kind of item. `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one (EC-377).  
+**CR-044, CR-045 (RULE-195, RULE-196):** new type `report`, titled with its day; the filter `type=knowledge` gives the files and the items of the knowledge.  
 **CR-012 (FR-107):** the Trash page adds tick boxes and "Restore selected" (API-115) for the items of the page (≤ 50).  
 **Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
 #### API-274 — Delete one item of the Trash for good — `DELETE /trash/{itemType}/{itemId}` (CR-038, RULE-181)
 
-Signed-in person (+ CSRF header). `itemType`: `thread`, `kb_item`, `document`, `note`, `task`, `meeting`. The same as after 30 days, at once: the item with its files, recording and video; knowledge taken
+Signed-in person (+ CSRF header). `itemType`: `thread`, `kb_item`, `document`, `note`, `task`, `meeting`, `report` (CR-044). The same as after 30 days, at once: the item with its files, recording and video; knowledge taken
 from it stays. For those who can restore it (RULE-158). **Responses:** `204`. **Errors:** `404 NOT_FOUND` when the item is not in the Trash or not visible (nothing is deleted, EC-365);
 `503 SERVICE_UNAVAILABLE` when the file storage does not answer (the item stays in the Trash, EC-366).
 
@@ -1416,6 +1417,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** Query `purpose` (`knowledge` default, or `context`), `threadId` (required with `context`), `cursor`, `limit` (CR-009).  
 **Validation & business rules:** CR-009 (FR-095): the Files tab of the Knowledge page lists knowledge files with their access and number of items; chat attachments are listed only per thread.  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of documents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1485,6 +1487,8 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Search (full text in simple/English/Arabic plus substring), scope and stale filters (RULE-017, RULE-019). CR-005 (DEV-42): `agentId` returns the items assigned to that agent; shared items have their own filter (`scope=shared`).  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
+**CR-045 (RULE-197):** `documentId` gives only the items taken from that knowledge file.  
 **Responses:** `200` Page of KB items. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1582,6 +1586,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003). CR-009 (FR-095): this is the **Suggestions** tab of the Knowledge page; it also lists knowledge-file sections (`origin = upload`) and unanswered in-chat questions (`origin = chat`, RULE-078, EC-076).  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of proposals. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1652,8 +1657,21 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Newest first. CR-005 (DEV-71): `status` (`sent` / `partially_sent`) and `deliveredChannels` are read from the deliveries of the report's notification.  
-**Responses:** `200` Page of reports. **Errors:** `401 UNAUTHENTICATED`.  
+**CR-044 (RULE-193):** numbered pages as in API-049 (`page`, `paging`). Each report has `conversations` (how many it is about); in the list also `waiting` (suggestions that wait for a decision). Reports in the Trash are not listed, and API-061 answers `404` for them (EC-391).  
+**Responses:** `200` Page of reports. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
+
+#### API-282 — Export daily reports as one PDF — `GET /daily-reports/export?ids=` (CR-044, RULE-194)
+
+Signed-in person, 20/min per person. `ids`*: 1–31 report ids with commas between them. The file has the reports from the oldest to the newest, each on a new page, in the language they were written in; it is made at once and
+not stored. **Responses:** `200` `application/pdf`, as `daily-report-<day>.pdf` or `daily-reports.pdf`; the header `X-Missing-Reports` says how many of the ids are not there any more (EC-392). **Errors:**
+`400 VALIDATION_FAILED`, `404 NOT_FOUND` when none of them is there.
+
+#### API-283 — Move daily reports to the Trash — `POST /daily-reports/trash` (CR-044, RULE-195)
+
+Signed-in person (+ CSRF header), 120/min per session. **Request:** `ids`*, 1–50 report ids. **Responses:** `200` `{trashed}`, the ids that were moved now; others are left as they are (EC-392). **Errors:**
+`400 VALIDATION_FAILED`, `404 NOT_FOUND` when none was moved. They come back with API-107 or API-115. API-274 and API-276 delete the text at once; the emptied row keeps only the day and the period until a later report exists,
+so that the next report does not repeat them (EC-390). Suggestions of the report stay.
 
 #### API-061 — Get one daily report with its proposals — `GET /daily-reports/{reportId}`
 
@@ -4819,3 +4837,5 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-279 | POST | `/agenda/event` | US-185 (CR-043) |
 | API-280 | GET, DELETE | `/day-cards`, `/day-cards/{cardId}` | US-184 (CR-043) |
 | API-281 | POST | `/day-cards/{cardId}/confirm` | US-184 (CR-043) |
+| API-282 | GET | `/daily-reports/export` | US-186 (CR-044) |
+| API-283 | POST | `/daily-reports/trash` | US-186 (CR-044) |

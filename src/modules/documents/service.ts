@@ -14,7 +14,7 @@ import {
   type SharingInput,
 } from '@/lib/knowledge-sharing';
 import { logger } from '@/lib/logger';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, pagingOf, refuseBoth } from '@/lib/pagination';
 import { STORAGE_PREFIX, type ObjectStore, type SignedUpload } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
 import { canReadImages, type ModelGateway } from '@/modules/ai';
@@ -775,11 +775,20 @@ export class DocumentService {
    * the attachments of one conversation are listed with `purpose = context` and its `threadId`.
    */
   async list(accountId: string, query: ListDocumentsQuery) {
+    refuseBoth(query);
     await this.purgeExpired(accountId);
-    const rows = await repo.list(this.deps.db, {
+    const which = {
       accountId,
       purpose: query.purpose,
       threadId: query.purpose === 'context' ? (query.threadId ?? null) : null,
+    };
+    const paging =
+      query.page === undefined
+        ? undefined
+        : pagingOf(query.page, query.limit, await repo.count(this.deps.db, which));
+    const rows = await repo.list(this.deps.db, {
+      ...which,
+      offset: paging ? (paging.page - 1) * query.limit : 0,
       after: pageCursor(query.cursor),
       limit: query.limit + 1,
     });
@@ -789,7 +798,12 @@ export class DocumentService {
     return {
       items,
       nextCursor: last ? encodeCursor({ at: new Date(last.created_at).toISOString(), id: last.id }) : null,
+      ...(paging && { paging }),
     };
+  }
+
+  names(accountId: string): Promise<{ id: string; name: string }[]> {
+    return repo.names(this.deps.db, accountId);
   }
 
   /**

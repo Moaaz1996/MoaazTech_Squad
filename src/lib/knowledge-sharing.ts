@@ -115,13 +115,17 @@ export interface KnowledgeAgent {
   nameAr: string;
   /** False: this person cannot use it (any more), but knowledge names it. */
   available: boolean;
+  /** For the colour of its label (RULE-187): the built-in slug and the chosen colour. */
+  slug: string | null;
+  colour: string | null;
 }
 
 /** The agents to choose for knowledge, and the others that the visible knowledge names. */
 export async function knowledgeAgents(db: Db): Promise<KnowledgeAgent[]> {
   return db.query<KnowledgeAgent>(
     `select * from (
-       select a.id, a.name_en as "nameEn", a.name_ar as "nameAr", a.id in (select app.my_agents()) as available
+       select a.id, a.name_en as "nameEn", a.name_ar as "nameAr", a.id in (select app.my_agents()) as available,
+              case when a.is_builtin then a.slug end as slug, a.colour
        from public.agent a where a.account_id = (select app.current_account())) x
      where x.available or x.id in (select agent_id from public.kb_item_agent union select agent_id from public.document_agent)
      order by x.available desc, x."nameEn"`,

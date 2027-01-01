@@ -80,6 +80,7 @@ export const RATE_LIMITS = {
   parseReminder: { limit: 30, windowSeconds: 60 }, // API-069
   bulkRestore: { limit: 30, windowSeconds: 60 }, // API-115 (CR-012)
   bulkDelete: { limit: 120, windowSeconds: 60 }, // API-276 (CR-040): a long Trash is emptied in groups of 20
+  exportReports: { limit: 20, windowSeconds: 60 }, // API-282 (CR-044)
   chunkUpload: { limit: 60, windowSeconds: 60 }, // API-084
   transcribe: { limit: 20, windowSeconds: 60 }, // API-093
   sendReportNow: { limit: 5, windowSeconds: 3600 }, // API-062

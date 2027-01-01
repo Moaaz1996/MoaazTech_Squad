@@ -1,12 +1,32 @@
 import { z } from 'zod';
 
+import { pageNumberSchema } from '@/lib/pagination';
+
 /** API-060 query and the `report.daily` job payload. */
 export const listReportsQuerySchema = z.strictObject({
   cursor: z.string().optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
 export const reportIdSchema = z.uuid();
+
+/** RULE-194: at most this many reports in one PDF; RULE-195: and in one delete. */
+export const MAX_EXPORT_REPORTS = 31;
+export const MAX_TRASH_REPORTS = 50;
+
+const reportIds = (max: number) => z.array(z.uuid()).min(1).max(max);
+
+/** API-282: `ids` separated by commas. */
+export const exportReportsQuerySchema = z.strictObject({
+  ids: z
+    .string()
+    .transform((v) => v.split(','))
+    .pipe(reportIds(MAX_EXPORT_REPORTS)),
+});
+
+/** API-283. */
+export const trashReportsSchema = z.strictObject({ ids: reportIds(MAX_TRASH_REPORTS) });
 
 export const reportJobPayloadSchema = z.object({
   kind: z.enum(['scheduled', 'on_demand']),

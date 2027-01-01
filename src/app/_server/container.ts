@@ -115,6 +115,7 @@ import {
   RetentionService,
   TransferNoticeService,
   TrashService,
+  renderPdf,
 } from '@/modules/privacy';
 import { ReportService } from '@/modules/reports';
 import { MemoryService, memoryBlock } from '@/modules/memory';
@@ -1134,6 +1135,7 @@ export function buildContainer(parts: ContainerParts): Container {
       (a) => documents.purgeExpired(a),
       (a) => coordinator.purgeExpired(a),
       (a) => meetings.purgeExpired(a),
+      (a) => reports.purgeExpired(a),
     ],
     restore: {
       kb_item: (a, id) => kb.restore(a, id),
@@ -1141,6 +1143,7 @@ export function buildContainer(parts: ContainerParts): Container {
       note: (a, id) => coordinator.restoreNote(a, id),
       task: (a, id) => coordinator.restoreTask(a, id),
       meeting: (a, id) => meetings.restore(a, id),
+      report: (a, id) => reports.restore(a, id),
     },
     deleteNow: {
       thread: (a, id) => chat.deleteTrashed(a, id),
@@ -1149,6 +1152,7 @@ export function buildContainer(parts: ContainerParts): Container {
       note: (a, id) => coordinator.deleteTrashed(a, 'note', id),
       task: (a, id) => coordinator.deleteTrashed(a, 'task', id),
       meeting: (a, id) => meetings.deleteTrashed(a, id),
+      report: (a, id) => reports.deleteTrashed(a, id),
     },
     restoreThread: async (a, id) => {
       await chat.restoreThread(a, id, 'en'); // API-115 needs only the outcome, not the thread
@@ -1242,6 +1246,7 @@ export function buildContainer(parts: ContainerParts): Container {
     proposals: (accountId, reportId) => kb.reportProposals(accountId, reportId),
     askedInChat: (accountId, texts) => kb.askedInChat(accountId, texts),
     hardStopActive: (accountId) => usage.hardStopActive(accountId),
+    pdf: renderPdf,
   });
   // Slice 8: Telegram (US-041, US-043, US-045; ADR-012, ADR-015).
   const channelDeps = {

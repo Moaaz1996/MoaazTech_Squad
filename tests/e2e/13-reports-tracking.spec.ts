@@ -29,8 +29,9 @@ test('US-026 TC-085 "Send today\'s report now": the report arrives with summarie
   await expectNoSeriousA11yViolations(page);
   await page.getByTestId('report-send-now').click();
   await expect(page.getByRole('status').filter({ hasText: en.reports.sendNowStarted })).toBeVisible();
-  const first = page.getByTestId('report-list').getByRole('button').first();
+  const first = page.getByTestId('report-entry').getByRole('button').first();
   await expect(first).toContainText(en.reports.kind_on_demand, { timeout: 20_000 });
+  await expect(first).toContainText('3 suggestions wait');
   await first.click();
   const content = page.getByTestId('report-content');
   await expect(content).toContainText('Report on request');
@@ -55,7 +56,7 @@ test('US-027 TC-086 accept proposal 2 after editing its text and scope', async (
 
 test('US-027 TC-087 reject all: the other proposals are rejected and nothing else is stored', async () => {
   await page.goto('/en/reports');
-  await page.getByTestId('report-list').getByRole('button').first().click();
+  await page.getByTestId('report-entry').getByRole('button').first().click();
   await expect(page.getByTestId('report-proposals').getByRole('listitem')).toHaveCount(3);
   await page.getByTestId('reject-all').click();
   await expect(page.getByTestId('proposal-1')).toContainText(en.reports.pstatus_rejected);
@@ -67,6 +68,12 @@ test('US-027 TC-087 reject all: the other proposals are rejected and nothing els
 
 test('US-026 FR-027 report settings: time and e-mail channel are saved', async () => {
   await page.goto('/en/reports');
+  await page
+    .getByRole('navigation', { name: en.reportTabs.label })
+    .getByRole('link', { name: en.reportTabs.settings, exact: true })
+    .click();
+  await expect(page).toHaveURL(/\/en\/reports\/settings$/);
+  await expectNoSeriousA11yViolations(page);
   const form = page.getByTestId('report-settings');
   await form.getByLabel(en.reports.time, { exact: true }).fill('20:30');
   await form.getByLabel(en.reports.email).check();
@@ -76,6 +83,57 @@ test('US-026 FR-027 report settings: time and e-mail channel are saved', async (
   await expect(page.getByTestId('report-settings').getByLabel(en.reports.time, { exact: true })).toHaveValue(
     '20:30',
   );
+});
+
+test('US-186 TC-596 TC-597 a report as a PDF; to the Trash with Undo; an old link says that it was deleted', async () => {
+  await page.goto('/en/reports');
+  const entries = page.getByTestId('report-entry');
+  await entries.first().getByRole('button').click();
+  await expect(page).toHaveURL(/report=[0-9a-f-]{36}/);
+  const id = new URL(page.url()).searchParams.get('report')!;
+  const [file] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByTestId('report-export').click(),
+  ]);
+  expect(file.suggestedFilename()).toMatch(/^daily-report-\d{4}-\d\d-\d\d\.pdf$/);
+
+  const before = await entries.count();
+  await entries.first().getByRole('checkbox').check();
+  await page
+    .getByTestId('report-selection')
+    .getByRole('button', { name: en.reports.deleteSelected.replace('{count}', '1') })
+    .click();
+  await expect(entries).toHaveCount(before - 1);
+  await page.getByRole('button', { name: en.ui.undo, exact: true }).click();
+  await expect(entries).toHaveCount(before);
+
+  await entries.first().getByRole('button').click();
+  await page.getByTestId('report-delete').click();
+  await expect(entries).toHaveCount(before - 1);
+  await page.goto(`/en/reports/${id}`);
+  await expect(page.getByTestId('report-gone')).toContainText(en.reports.gone);
+  await expectNoSeriousA11yViolations(page);
+  await page.goto('/en/trash');
+  const trashed = page.getByTestId('trash-list').locator('li', { hasText: en.trash.type_report });
+  await trashed.getByRole('button', { name: en.trash.restore }).click();
+  await expect(trashed).toHaveCount(0);
+  await page.goto(`/en/reports/${id}`);
+  await expect(page.getByTestId('report-content')).toContainText('E2E summary of the first conversation');
+});
+
+test('US-186 TC-595 on a phone the list and the report are one after the other', async () => {
+  await page.setViewportSize({ width: 360, height: 740 });
+  await page.goto('/ar/reports');
+  await expect(page.getByTestId('report-content')).toBeHidden();
+  await page.getByTestId('report-entry').getByRole('button').first().click();
+  await expect(page.getByTestId('report-content')).toBeVisible();
+  await expect(page.getByTestId('report-list')).toBeHidden();
+  expect(
+    await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth),
+  ).toBeLessThanOrEqual(0);
+  await page.getByRole('button', { name: ar.reports.backToList }).click();
+  await expect(page.getByTestId('report-list')).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 720 });
 });
 
 test('US-028 TC-091 a weekly task for Legal every Sunday at 08:00 shows its next run in the owner zone', async () => {

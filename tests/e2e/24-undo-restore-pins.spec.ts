@@ -145,7 +145,7 @@ test('US-067 FR-104 TC-257 Undo after Move to Trash for a task and a knowledge i
   expect(created.status).toBe(201);
   await page.goto('/en/knowledge/items');
   const item = page.locator('li', { hasText: 'Undo item TC-257' });
-  await item.getByRole('button', { name: en.kb.delete, exact: true }).click();
+  await item.getByRole('button', { name: en.kb.delete }).click();
   await confirmInDialog(page, en.kb.delete);
   await expect(toast(page).getByRole('status')).toHaveText(en.kb.deleted);
   await undoButton(page).click();
@@ -290,7 +290,7 @@ test('US-067 EC-080 TC-262 Undo of a knowledge file whose name was taken asks Re
   const rows = (p: Page) => p.getByTestId('documents').locator('li', { hasText: name });
   await upload(page, 'First version.');
   await expect(rows(page).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
-  await rows(page).getByRole('button', { name: en.knowledgeFiles.delete, exact: true }).click();
+  await rows(page).getByRole('button', { name: en.knowledgeFiles.delete }).click();
   await confirmInDialog(page, en.knowledgeFiles.delete);
   await undoButton(page).focus(); // focus keeps the toast open (WCAG 2.2.1)
 
@@ -306,10 +306,10 @@ test('US-067 EC-080 TC-262 Undo of a knowledge file whose name was taken asks Re
   const dialog = page.getByTestId('name-conflict');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: en.nameConflict.cancel }).click();
-  await expect(page.getByTestId('documents-trash')).toContainText(name); // Cancel leaves it in the Trash
   await page.reload(); // the file uploaded in the second tab
   await expect(rows(page)).toHaveCount(1);
-  await expect(page.getByTestId('documents-trash')).toContainText(name);
+  await page.goto('/en/knowledge/trash');
+  await expect(page.getByTestId('trash-list')).toContainText(name); // Cancel leaves it in the Trash
 });
 
 test('US-067 NFR-009 TC-263 the Undo toast: keyboard, announced, paused while focused, axe in both themes', async () => {
