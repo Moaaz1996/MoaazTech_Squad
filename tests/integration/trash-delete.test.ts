@@ -2,6 +2,8 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
+import { withAccountContext } from '@/lib/db/context';
+
 import { DELETE as deleteForGood } from '@/app/api/v1/trash/[itemType]/[itemId]/route';
 import { GET as listTrash } from '@/app/api/v1/trash/route';
 import { SESSION_COOKIE } from '@/lib/cookies';
@@ -196,6 +198,26 @@ describe('US-177 TC-584 delete for good from the Trash (RULE-181)', () => {
     expect(await listed(sara)).toEqual(expect.arrayContaining([met.id, file]));
     expect((await remove(sara, 'meeting', met.id)).status).toBe(204);
     expect((await remove(sara, 'document', file)).status).toBe(204);
+    expect(app.store.objects.size).toBe(0);
+  });
+
+  it('DEF-059 a file that was uploaded but never reported goes too; the nightly step keeps what it could not delete', async () => {
+    const met = await meeting(sara);
+    await app.store.put(`meeting-audio/${team}/${met.id}/07-video.webm`, 'x');
+    await rows(`update public.meeting set trashed_at = $2 where id = $1`, [
+      met.id,
+      new Date(app.clock.now().getTime() - 31 * 86_400_000),
+    ]);
+    const night = () =>
+      withAccountContext({ accountId: team, userId: sara, actor: 'member' }, () =>
+        app.container.meetings.purgeExpired(team),
+      );
+    const broken = vi.spyOn(app.store, 'list').mockRejectedValue(new Error('STORAGE_LIST_FAILED_500'));
+    await night();
+    broken.mockRestore();
+    expect(await count('meeting', met.id)).toBe(1);
+    await night();
+    expect(await count('meeting', met.id)).toBe(0);
     expect(app.store.objects.size).toBe(0);
   });
 });

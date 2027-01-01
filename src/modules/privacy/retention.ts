@@ -1,6 +1,6 @@
 import type { Db, SystemDb } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
-import type { ObjectStore } from '@/lib/storage/object-store';
+import { STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
 
 import * as repo from './repo';
@@ -82,6 +82,10 @@ export class RetentionService {
     const { db, clock, store } = this.deps;
     if (!store) return 0;
     const due = await repo.dueMeetingAudio(db, accountId, clock.now());
+    // DEF-059: the folder first, also with a part that was uploaded but never reported to us; after an error the meeting is still due.
+    for (const id of new Set(due.map((chunk) => chunk.meeting_id)))
+      for (const key of await store.list(`${STORAGE_PREFIX.meetingAudio}${accountId}/${id}/`))
+        await store.delete(key);
     for (const chunk of due) {
       if (chunk.video_key) await store.delete(chunk.video_key); // RULE-176: the video goes with the sound
       await store.delete(chunk.storage_key);

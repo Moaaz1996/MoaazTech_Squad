@@ -67,6 +67,7 @@
 | 1.53 | 2026-12-31 | developer | CR-037: record online meetings with sound and optional video, the recording beside its transcript, storage notice, minutes from the Coordinator (US-173 to US-176; §3bz, DEV-278). Tested with a test double of the share dialog, not yet with a real meeting. Migration `20270125000000_wave_c_online_meetings.sql` (staging: see staging-status.md) |
 | 1.54 | 2026-12-31 | developer | First real Google Meet on staging: sound of both sides, video and player work. DEF-056 (gaps in the transcript) and DEF-057 (invented participants) found by the owner and fixed; link to the Trash on the Meetings page (§3bz). No migration |
 | 1.55 | 2026-12-31 | developer | CR-038: "Delete for good" for one item of the Trash (US-177). CR-039: participants are the names read from the screen of an online meeting (US-178); not yet proved with a real meeting (§3ca, DEV-279). Migration `20270126000000_wave_c_meeting_people.sql` (staging: see staging-status.md) |
+| 1.56 | 2027-01-01 | developer | Review of the code since CR-037 (owner's go of 2027-01-01): DEF-058 to DEF-060 found and fixed; 13 libraries updated (§3cb). No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3643,3 +3644,23 @@ Migration `20270126000000_wave_c_meeting_people.sql`: `meeting.people`, `people_
 **Not proved yet:** reading names with a real model and a real meeting; whether small names are legible when the video (at most 1280 × 720) is recorded too.
 
 Tests: `trash-delete.test.ts`, `online-meetings.test.ts`, `people.test.ts`, `meeting-capture.test.ts`, `vision.test.ts`, `11-coordinator.spec.ts`, `24-undo-restore-pins.spec.ts`. Decisions: DEV-279 (§4).
+
+## 3cb. Review of meetings and the Trash, library updates, 2027-01-01
+
+Read again: everything since CR-037 (recording, video, player, second look, minutes, names, tools of the Coordinator, storage notices, "Delete for good"). No way was found to see another person's
+meeting, and no new security finding.
+
+**DEF-058 (High, fixed).** `persistently()` in `meeting-recorder.tsx` sends a part again after 2, 8, 30 and 60 seconds when the connection or the server fails, and the end of the recording in the same
+way. An answer that says no (for example: the storage is full) is not repeated. When the end cannot be sent either, the page says that the server finishes the meeting by itself (EC-040).
+
+**DEF-059 (Medium, fixed).** `deleteNow()` takes the folder of the meeting and deletes what lies in it, also without an entry in the database. The nightly deletion of the Trash uses the same way: files first, the
+meeting last, and after an error again the next night. The deletion of recordings after 30 days clears the folder first, so after an
+error the meeting is still due the next night.
+
+**DEF-060 (Medium, fixed).** Leaving the page stops the recorder and the microphone and saves everything until then. A second click during the start does nothing.
+
+**Libraries** (newest versions published before 2026-12-29, so that none is only a few hours old): `ai` 7.1.21, `@ai-sdk/anthropic` 4.0.129, `@ai-sdk/google` 4.0.149, `@ai-sdk/openai` 4.0.145,
+`@ai-sdk/openai-compatible` 3.0.112, `postgres` 4.4.0, `next-intl` 4.17.5, `@supabase/realtime-js` 2.121.0; for development PGlite 0.6.4 and its socket 0.3.5, `@redocly/cli` 2.99.0, `globals` 17.15.1,
+`typescript-eslint` 8.79.0. `npm audit --omit=dev`: 0 problems. Not taken: TypeScript 7 and ESLint 10 (our lint tools do not support them yet, DEV-07) and the fonts 6.0 (two days old, a major version).
+
+Tests: `trash-delete.test.ts`, `online-meetings.test.ts`, `11-coordinator.spec.ts`.

@@ -1,7 +1,7 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useEffect, useId, useRef, useState, useSyncExternalStore } from 'react';
+import { useEffect, useEffectEvent, useId, useRef, useState, useSyncExternalStore } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { useRouter } from '@/lib/i18n/navigation';
@@ -55,6 +55,25 @@ const RULES = [
   'rule_limits',
 ] as const;
 const never = () => () => undefined;
+
+/** DEF-058: a part that could not be sent because the connection was away for a moment is sent again after these times. */
+const SEND_AGAIN_AFTER_MS = [2_000, 8_000, 30_000, 60_000];
+/** The server answered and will not take it, also not later. */
+class RefusedError extends Error {}
+const refusal = (p: { code: string; status: number }) =>
+  p.status >= 500 || p.status === 408 || p.status === 429 ? new Error(p.code) : new RefusedError(p.code);
+
+async function persistently<T>(send: () => Promise<T>): Promise<T> {
+  for (const wait of SEND_AGAIN_AFTER_MS) {
+    try {
+      return await send();
+    } catch (error) {
+      if (error instanceof RefusedError) throw error;
+      await new Promise((resolve) => setTimeout(resolve, wait));
+    }
+  }
+  return send();
+}
 
 /** One MediaRecorder for one part, so that each part is a complete, playable file. `onData` comes about once a second. */
 function capture(stream: MediaStream, options: MediaRecorderOptions, onData?: () => void) {
@@ -127,6 +146,18 @@ export function Recorder({ storage }: { storage: StorageView }) {
     return () => window.removeEventListener('beforeunload', warn);
   }, []);
 
+  /** DEF-060: nothing is recorded without the controls on the screen. Another page of the app was opened: everything until then is saved. */
+  const starting = useRef(false);
+  const here = useRef(true);
+  const leave = useEffectEvent(() => stop());
+  useEffect(() => {
+    here.current = true;
+    return () => {
+      here.current = false;
+      leave();
+    };
+  }, []);
+
   async function uploadChunk(
     meetingId: string,
     seq: number,
@@ -148,20 +179,20 @@ export function Recorder({ storage }: { storage: StorageView }) {
           },
         },
       );
-      if (!slot.ok) throw new Error(slot.problem.code);
+      if (!slot.ok) throw refusal(slot.problem);
       const put = await fetch(slot.data.uploadUrl, { method: 'PUT', headers: slot.data.headers, body: blob });
       if (!put.ok) throw new Error('UPLOAD_FAILED');
       const done = await api(locale, `/meetings/${meetingId}/chunks/${seq}/complete?kind=${kind}`, {
         method: 'POST',
       });
-      if (!done.ok) throw new Error(done.problem.code);
+      if (!done.ok) throw refusal(done.problem);
     }
   }
 
   /** Sound first: the video belongs to a part whose sound is stored. A video that fails never stops the sound (EC-360). */
   async function uploadPart(meetingId: string, seq: number, ms: number, sound: Blob, picture: Blob | null) {
     try {
-      await uploadChunk(meetingId, seq, sound, ms);
+      await persistently(() => uploadChunk(meetingId, seq, sound, ms));
     } catch {
       setError(t('chunkFailed'));
       return;
@@ -169,7 +200,7 @@ export function Recorder({ storage }: { storage: StorageView }) {
     if (!picture || picture.size === 0) return;
     try {
       if (picture.size > MAX_VIDEO_BYTES) throw new Error('FILE_TOO_LARGE');
-      await uploadChunk(meetingId, seq, picture, ms, 'video');
+      await persistently(() => uploadChunk(meetingId, seq, picture, ms, 'video'));
     } catch (cause) {
       const full = (cause as Error).message === 'STORAGE_FULL';
       if (full && run.current) run.current.picture = null;
@@ -273,14 +304,27 @@ export function Recorder({ storage }: { storage: StorageView }) {
     // A picture that is being read gets a few seconds more, so that its names reach the minutes.
     const patience = new Promise((resolve) => setTimeout(resolve, 8_000));
     await Promise.all([...r.uploads, r.reading ? Promise.race([r.reading, patience]) : null]);
-    const res = await api<MeetingView>(locale, `/meetings/${r.meetingId}/finish`, {
-      method: 'POST',
-      body: { reason: r.stopping ?? 'stopped' },
-      headers: { 'Idempotency-Key': crypto.randomUUID() },
-    });
+    const key = crypto.randomUUID();
+    const res = await persistently(async () => {
+      const answer = await api<MeetingView>(locale, `/meetings/${r.meetingId}/finish`, {
+        method: 'POST',
+        body: { reason: r.stopping ?? 'stopped' },
+        headers: { 'Idempotency-Key': key },
+      });
+      if (answer.ok) return answer;
+      // CONFLICT: the first try reached the server and is still at work there.
+      const { problem } = answer;
+      if (problem.code === 'CONFLICT' || !(refusal(problem) instanceof RefusedError))
+        throw new Error(problem.code);
+      return answer;
+    }).catch(() => null);
     run.current = null;
-    if (res.ok) router.push(`/meetings/${r.meetingId}`);
-    else {
+    if (!here.current) return;
+    if (res?.ok) router.push(`/meetings/${r.meetingId}`);
+    else if (!res) {
+      setError(t('finishLater')); // EC-040: the server finishes it
+      setState('idle');
+    } else {
       setError(res.problem.detail ?? res.problem.title);
       setState('idle');
     }
@@ -314,6 +358,18 @@ export function Recorder({ storage }: { storage: StorageView }) {
   }
 
   async function start() {
+    if (starting.current) return;
+    starting.current = true;
+    try {
+      await begin();
+    } catch {
+      setError(t('startFailed'));
+    } finally {
+      starting.current = false;
+    }
+  }
+
+  async function begin() {
     setError(null);
     setNotice(null);
     const mimeType = recorderMimeType();
@@ -332,7 +388,14 @@ export function Recorder({ storage }: { storage: StorageView }) {
         ...(title.trim() ? { title: title.trim() } : {}),
       },
       headers: { 'Idempotency-Key': crypto.randomUUID() },
+    }).catch((error: unknown) => {
+      source.close();
+      throw error;
     });
+    if (!here.current) {
+      source.close();
+      return;
+    }
     if (!res.ok) {
       source.close();
       setError(res.problem.detail ?? res.problem.title);

@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { unzipSync } from 'fflate';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import { POST as completeChunk } from '@/app/api/v1/meetings/[meetingId]/chunks/[seq]/complete/route';
 import { POST as chunkUrl } from '@/app/api/v1/meetings/[meetingId]/chunks/upload-url/route';
@@ -207,15 +207,19 @@ describe('US-174 video of an online meeting (RULE-176)', () => {
     const id = await begin();
     await upload(id, 0, wavBytes(3));
     await upload(id, 0, video(), 'video');
+    await app.store.put(`meeting-audio/${account}/${id}/01-video.webm`, 'x', 'video/webm'); // DEF-059: never reported to us
     await done(id);
     const files = () => [...app.store.objects.keys()].filter((k) => k.startsWith('meeting-audio/'));
-    expect(files()).toHaveLength(2);
+    expect(files()).toHaveLength(3);
     await on(id, patchMeeting, 'PATCH', '', { keepAudio: true });
     app.clock.advance(31 * DAY);
     const night = () => inAccount(() => app.container.retention.nightly(account));
     expect((await night()).failed).toEqual([]);
-    expect(files()).toHaveLength(2);
+    expect(files()).toHaveLength(3);
     await rows(`update public.meeting set keep_audio = false`);
+    const broken = vi.spyOn(app.store, 'list').mockRejectedValueOnce(new Error('STORAGE_LIST_FAILED_500'));
+    expect((await night()).failed).toEqual(['meeting_audio']); // and the next night tries it again
+    broken.mockRestore();
     expect((await night()).failed).toEqual([]);
     expect(files()).toHaveLength(0);
     expect((await inAccount(() => app.container.storage.use())).usedBytes).toBe(0);
