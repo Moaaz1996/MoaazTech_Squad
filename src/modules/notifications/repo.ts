@@ -224,6 +224,7 @@ export async function listNotifications(
     since: Date;
     after: { at: string; id: string } | null;
     limit: number;
+    offset?: number;
   },
 ): Promise<(NotificationRow & { deliveries: DeliveryRow[] })[]> {
   return db.query(
@@ -237,9 +238,29 @@ export async function listNotifications(
        and ($3::boolean = false or n.read_at is null)
        and ($4::timestamptz is null or (n.created_at, n.id) < ($4::timestamptz, $5::uuid))
      order by n.created_at desc, n.id desc
-     limit $6`,
-    [args.accountId, args.since, args.unread, args.after?.at ?? null, args.after?.id ?? null, args.limit],
+     limit $6 offset $7`,
+    [
+      args.accountId,
+      args.since,
+      args.unread,
+      args.after?.at ?? null,
+      args.after?.id ?? null,
+      args.limit,
+      args.offset ?? 0,
+    ],
   );
+}
+
+export async function countNotifications(
+  db: Db,
+  args: { accountId: string; unread: boolean; since: Date },
+): Promise<number> {
+  const [row] = await db.query<{ n: unknown }>(
+    `select count(*) as n from public.notification
+     where account_id = $1 and created_at > $2 and ($3::boolean = false or read_at is null)`,
+    [args.accountId, args.since, args.unread],
+  );
+  return toNumber(row?.n);
 }
 
 export async function unreadCount(db: Db, accountId: string, since: Date): Promise<number> {

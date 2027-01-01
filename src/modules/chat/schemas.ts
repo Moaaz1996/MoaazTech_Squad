@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { pageNumberSchema } from '@/lib/pagination';
+
 /** RULE-009: an owner message has at most 20,000 characters (counted as code points, like Postgres). */
 export const MAX_MESSAGE_CHARS = 20_000;
 /** RULE-011: at most 10 documents per message. */
@@ -34,6 +36,7 @@ export const listThreadsQuerySchema = z.strictObject({
   q: z.string().trim().max(200).optional(),
   status: z.enum(['active', 'archived', 'trashed']).default('active'),
   cursor: z.string().optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

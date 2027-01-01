@@ -98,6 +98,7 @@ import {
 import { ChannelService, type ChannelDeps, type TelegramTransport } from '@/modules/channels';
 import { CoordinatorService } from '@/modules/coordinator';
 import { DocumentService } from '@/modules/documents';
+import { HomeService } from '@/modules/home';
 import { KbService } from '@/modules/kb';
 import { MeetingService } from '@/modules/meetings';
 import { MemberService } from '@/modules/members';
@@ -194,6 +195,8 @@ export interface Container {
   usage: UsageAlerts;
   /** Slice 9: usage dashboard and price table (API-024, API-025). */
   usageStats: UsageService;
+  /** CR-042 (RULE-185): the numbers on Home. */
+  home: HomeService;
   retention: RetentionService;
   /** Slice 9: export and delete everything (API-102..104), security activity log (API-105). */
   dataRights: DataRightsService;
@@ -1433,6 +1436,7 @@ export function buildContainer(parts: ContainerParts): Container {
     notifications,
     usage,
     usageStats: new UsageService({ db, clock }),
+    home: new HomeService({ db, clock }),
     retention,
     dataRights,
     activityLog: new ActivityLogService({ db }),

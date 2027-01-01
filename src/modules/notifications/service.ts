@@ -4,7 +4,7 @@ import { AppError } from '@/lib/errors';
 import { messagesFor } from '@/lib/i18n/messages';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, pagingOf, refuseBoth, type Paging } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { workspacePath } from '@/lib/workspace-path';
 
@@ -374,8 +374,9 @@ export class NotificationService {
 
   async list(
     accountId: string,
-    query: { unread?: 'true' | 'false'; cursor?: string; limit: number },
-  ): Promise<{ items: NotificationApi[]; nextCursor: string | null }> {
+    query: { unread?: 'true' | 'false'; cursor?: string; page?: number; limit: number },
+  ): Promise<{ items: NotificationApi[]; nextCursor: string | null; paging?: Paging }> {
+    refuseBoth(query);
     let after: { at: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       const { at, id } = decodeCursor(query.cursor);
@@ -386,12 +387,16 @@ export class NotificationService {
       }
       after = { at, id };
     }
+    const search = { accountId, unread: query.unread === 'true', since: this.since() };
+    const paging =
+      query.page === undefined
+        ? undefined
+        : pagingOf(query.page, query.limit, await repo.countNotifications(this.deps.db, search));
     const rows = await repo.listNotifications(this.deps.db, {
-      accountId,
-      unread: query.unread === 'true',
-      since: this.since(),
+      ...search,
       after,
       limit: query.limit + 1,
+      offset: paging ? (paging.page - 1) * query.limit : 0,
     });
     const items = rows.slice(0, query.limit).map((r) => ({
       id: r.id,
@@ -409,7 +414,11 @@ export class NotificationService {
       })),
     }));
     const last = rows.length > query.limit ? items[query.limit - 1] : undefined;
-    return { items, nextCursor: last ? encodeCursor({ at: last.createdAt, id: last.id }) : null };
+    return {
+      items,
+      nextCursor: last ? encodeCursor({ at: last.createdAt, id: last.id }) : null,
+      ...(paging && { paging }),
+    };
   }
 
   /** For the preferences screen: can e-mail and Telegram be used now (RULE-046, RULE-038)? */
