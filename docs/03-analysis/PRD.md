@@ -43,6 +43,7 @@
 | 0.36 | 2027-01-01 | business-analyst (CR-041) | Owner (2027-01-01, chat) | **FR-201** times every minute in the transcript |
 | 0.37 | 2027-01-01 | business-analyst (CR-042) | Owner (2027-01-01, chat) | **FR-202** Home with facts; **FR-203** actions on the conversation card; **FR-204** agent labels and numbered pages |
 | 0.38 | 2027-01-01 | business-analyst (CR-043) | Owner (2027-01-01, chat and card) | **FR-205** My day; **FR-206** reminders in the connected calendar; **FR-207** the Coordinator knows the day; **FR-208** notes become tasks; FR-032 and FR-034 noted |
+| 0.39 | 2027-01-01 | business-analyst (CR-044) | Owner (2027-01-01 22:52 UTC, chat) | **FR-209** tidy reports page with a Settings tab; **FR-210** export reports; **FR-211** delete reports |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -319,6 +320,9 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-206 | (CR-043, owner wish of 2027-01-01) The system shall put a reminder or a dated task **into the connected calendar** when the person ticks it, and keep both **the same in both directions**; an entry without the tick stays in the app only; events of the calendar can be changed in My day too | BR-010 | Must | RULE-190, RULE-153, EC-381, EC-382, EC-387, EC-388 | After Wave C |
 | FR-207 | (CR-043, owner wish of 2027-01-01) The Coordinator shall **read the person's tasks, reminders and events** in the chat and **prepare** new, changed, done and deleted entries as cards that the person confirms **where they asked**: web app, Telegram or Teams | BR-010 | Must | RULE-191, RULE-032, EC-383, EC-384, EC-389 | After Wave C |
 | FR-208 | (CR-043, owner decision of 2027-01-01) The system shall turn notes, existing and new ones, into **tasks without a date**, without loss of text | BR-010 | Must | RULE-192, EC-385 | After Wave C |
+| FR-209 | (CR-044, owner wish of 2027-01-01) The system shall show the daily reports as a **short list by month with numbered pages** beside the open report, and the report settings in an **own tab** | BR-008 | Should | RULE-193, RULE-188, EC-391 | After Wave C |
+| FR-210 | (CR-044, owner wish of 2027-01-01) The system shall let the person **export** one or several daily reports as one PDF file | BR-008 | Should | RULE-194, EC-392, EC-393 | After Wave C |
+| FR-211 | (CR-044, owner wish of 2027-01-01) The system shall let the person **delete** one or several daily reports through the Trash | BR-008, BR-018 | Should | RULE-195, RULE-064, RULE-079, EC-390, EC-391, EC-392 | After Wave C |
 
 ### 5.4 App links (CR-025, Release: App links; CR-035: built now, before online payment)
 Technology-neutral; the design is a separate change request before the build.
