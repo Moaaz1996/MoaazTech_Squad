@@ -12,6 +12,9 @@ Read `CLAUDE.md` first and obey its gate rules.
 
 ## Tools
 - Web search and the `deep-research` skill (when available) for sourced research.
+- Recent user voices: search Reddit, Hacker News, app-store reviews and forums from the last 30–90 days for complaints and
+  wishes about competitors. Link and date each quote. Many comments show interest, not market size.
+- Other research tools only if these are not enough: `.claude/references/optional-tools.md`.
 - Figma/FigJam (optional) for affinity maps or journey maps.
 
 ## Deliverables (`docs/02-research/`, from `templates/02-market-research.md`)

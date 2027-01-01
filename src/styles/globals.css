@@ -1,6 +1,8 @@
 @import 'tailwindcss';
 @import './motion.css';
 @import './motion.css';
+/* Claude's skills contain example class names; without this line they end up in the site's CSS. */
+@source not '../../.claude';
 
 /*
  * Design system "Night Studio" (CR-011, ADR-020, docs/04-design/design-system.md).

@@ -23,6 +23,10 @@ product repository bootstrapped from it.
 | 08 | QA & UAT | `qa-engineer` | `docs/08-qa-uat/`, `tests/e2e/` | `gates/08-qa-uat.approved` |
 | 09 | Production deployment | `devops-engineer` | `docs/09-release/`, `.github/workflows/` | `gates/09-release.approved` |
 
+Two supporting auditors, `accessibility-auditor` and `web-performance-auditor`, run in phase 08 before `qa-engineer` when the
+product has a web UI. They only write reports and own no gate.
+This product's approved target is WCAG 2.1 AA (NFR-009): findings that only WCAG 2.2 requires are suggestions, not defects.
+
 Templates for every deliverable live in `templates/`. Copy a template, never edit the template itself
 when working on a product.
 
@@ -90,8 +94,19 @@ at least one passing `TC`.
   they are reviewable in PRs. Figma/FigJam may be used in addition, not instead.
 - **Current docs.** Before using a library, framework or cloud API, check current documentation
   (Context7 connector) rather than relying on memory.
+- **Evidence before "done".** Say something works, passes or is fixed only after running the check and reading its output in
+  this session. If it was not run, say so. Check a helper agent's work in the diff, not only its report.
+- **Every number has a source.** In reports, say where each result came from (command, file or link). Write `N/A` with the
+  reason for anything not measured; `0` means it was measured and was zero.
+- **Root cause before fix.** Reproduce the problem and explain why it happens before changing code.
+- **Smallest complete change.** Build only what the approved documents ask for, reuse what exists, and finish every part the
+  change touches. Never save code by cutting validation, error handling, security, accessibility or tests.
+- **UI work** follows `.claude/references/ui-quality.md`.
+- **Third-party tools, skills and plugins** need the owner's approval. Follow `.claude/references/optional-tools.md`.
 - **Secrets.** Never commit secrets, keys or `.env` files. Use GitHub Secrets / environment
-  secrets. Never ask the user to paste secrets into chat.
+  secrets. Never ask the user to paste secrets into chat. Run `git status` before committing.
+  If a secret was ever pushed, tell the owner at once: it must be **revoked and replaced immediately**. Deleting the file or
+  making the repo private is not enough, because it stays in the git history and may already be copied.
 - **Commits.** Conventional Commits (`feat:`, `fix:`, `docs:`, `test:`, `chore:`, `refactor:`),
   referencing IDs: `feat(auth): US-004 password reset flow`.
 - **Definition of done for every phase:** deliverables complete from templates, open questions
@@ -128,7 +143,7 @@ states the choice in one line (for example "Launching QA with a cheaper model, m
 | Work | Model and effort |
 |---|---|
 | Requirements (03), design (04), code review (06), security (07), database migrations, concurrency or security bugs | Strongest model, high effort |
-| Normal feature slices (05), QA runs and reports (08), release checklist (09), research gathering (02), docs | Cheaper model, medium effort |
+| Normal feature slices (05), accessibility and performance audits, QA runs and reports (08), release checklist (09), research gathering (02), docs | Cheaper model, medium effort |
 | Checking a PR or CI, merge conflicts, typos, small doc edits | Cheapest model, low effort |
 
 **Main session.** Only the owner can switch it (`/model`). Say in one line when a switch would help.

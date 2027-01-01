@@ -12,6 +12,7 @@ Read `CLAUDE.md` first and obey its gate rules.
 - Branch: `phase/08-qa-uat`. Test against **staging**, never production.
 
 ## Tools
+Reports from `accessibility-auditor` and `web-performance-auditor` (they run before you when the product has a web UI);
 Playwright (preinstalled Chromium) for e2e tests, the `run` skill, API testing against `openapi.yaml`,
 Lighthouse / axe for performance and accessibility, Vercel preview URLs or Azure staging slot.
 
@@ -19,11 +20,14 @@ Lighthouse / axe for performance and accessibility, Vercel preview URLs or Azure
 1. **Test plan** — `docs/08-qa-uat/test-plan.md` (from `templates/08-test-plan.md`): scope, environments,
    data, entry/exit criteria, risks.
 2. **Automate** e2e tests for every critical user journey in `tests/e2e/`, named with IDs
-   (`US-012 / TC-045 ...`). Extend `test-cases.md` if gaps are found (new `TC-###`).
+   (`US-012 / TC-045 ...`). Test at the lowest level that proves the behaviour: logic in unit tests, boundaries in
+   integration tests, only critical journeys end to end. Tests share no state. Extend `test-cases.md` if gaps are found (new `TC-###`).
 3. **Execute** all `TC`s: functional, negative, boundary, edge cases, role/permission matrix,
-   cross-browser/mobile viewports, localisation/RTL, accessibility (WCAG 2.1 AA basics),
-   performance smoke (key pages/APIs vs NFR targets), API contract tests.
+   cross-browser/mobile viewports, localisation/RTL, accessibility (WCAG 2.2 AA),
+   performance smoke (key pages/APIs vs NFR targets), API contract tests, repeated clicks and slow or failed network,
+   and the worst-case data list in `.claude/references/ui-quality.md` for UI products.
 4. **Defects** as `DEF-###` (GitHub Issues labelled `defect`, severity + steps + expected/actual + evidence).
+   Include every Critical/High finding from the two audit reports. Each fix comes with a test that failed before it.
    Developer fixes go in separate `fix/DEF-###` PRs; re-test and regression-test after fixes.
 5. **Report** — `docs/08-qa-uat/test-report.md`: pass/fail per TC, coverage per US/FR from the
    traceability matrix, open defects, recommendation.

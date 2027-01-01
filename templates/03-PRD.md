@@ -32,7 +32,7 @@ Problem, target users, product vision (link to Idea Brief and BRD).
 | NFR-002 | Availability | 99.5 % monthly uptime |
 | NFR-003 | Security | OWASP ASVS level 2; MFA for admins |
 | NFR-004 | Privacy | PII encrypted at rest; data deletion within 30 days of request |
-| NFR-005 | Accessibility | WCAG 2.1 AA |
+| NFR-005 | Accessibility | WCAG 2.2 AA |
 | NFR-006 | Localisation | Arabic (RTL) and English |
 | NFR-007 | Scalability | |
 | NFR-008 | Backup / recovery | RPO ≤ 24 h, RTO ≤ 4 h |

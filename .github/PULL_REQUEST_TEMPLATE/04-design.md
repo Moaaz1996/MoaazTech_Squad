@@ -27,6 +27,7 @@
 - [ ] `api-documentation.md`
 - [ ] `api-sequence-diagrams.md`
 - [ ] `project-structure.md`
+- [ ] `design-system.md` (UI products; direction chosen by the owner)
 
 ### Quality checklist
 - [ ] Owner chose major options (stack, DB, hosting)
