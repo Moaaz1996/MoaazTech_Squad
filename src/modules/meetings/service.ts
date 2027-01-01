@@ -17,7 +17,19 @@ import type { StorageUse } from '@/modules/accounts';
 import type { Notify } from '@/modules/notifications';
 import { neutralise, type AnswerLock } from '@/modules/web';
 
-import { assemble, heard, pieces, plan, type Stretch } from './second-look';
+import {
+  assemble,
+  heard,
+  isStretch,
+  linesOf,
+  pieces,
+  plan,
+  textOf,
+  timed,
+  type Line,
+  type Stretch,
+  type TimedText,
+} from './second-look';
 import { mergePeople, parsePeople, PEOPLE_PROMPT, PEOPLE_SYSTEM } from './people';
 import { momPrompt, parseMom, summaryPrompt, type MomContent } from './mom';
 import * as repo from './repo';
@@ -84,6 +96,8 @@ export interface RecordingPart {
   durationSeconds: number;
   /** Null: this part was not transcribed. An empty text: nobody spoke. */
   text: string | null;
+  /** RULE-184: the same text with a time of the meeting for every minute; null: no times were saved (EC-372). */
+  lines: { startSeconds: number; text: string }[] | null;
   audio: RecordingFile | null;
   video: RecordingFile | null;
 }
@@ -411,11 +425,16 @@ export class MeetingService {
     for (let seq = 0; seq <= (rows.at(-1)?.seq ?? -1); seq += 1) {
       const row = rows.find((r) => r.seq === seq);
       const durationSeconds = row?.duration_seconds ?? PART_SECONDS;
+      const partStart = start;
       parts.push({
         seq,
         startSeconds: start,
         durationSeconds,
         text: row?.status === 'transcribed' ? (row.transcript_text ?? '').trim() : null,
+        lines:
+          (row?.status === 'transcribed' &&
+            row.transcript_lines?.lines.map(({ at, text }) => ({ startSeconds: partStart + at, text }))) ||
+          null,
         audio: await file(row?.storage_key ?? null, row?.mime_type ?? undefined),
         video: await file(row?.video_key ?? null, 'video/webm'),
       });
@@ -840,13 +859,13 @@ export class MeetingService {
             chunk.id,
             {
               status: 'transcribed',
-              transcript: await this.fullText(
+              ...(await this.fullText(
                 accountId,
                 meeting.language_hint,
                 bytes,
                 info.durationSeconds,
                 outcome,
-              ),
+              )),
               durationSeconds: Math.min(
                 Math.max(Math.round(outcome.durationSeconds ?? info.durationSeconds), 1),
                 300,
@@ -882,11 +901,11 @@ export class MeetingService {
     bytes: Uint8Array,
     seconds: number,
     first: Extract<SpeechOutcome, { ok: true }>,
-  ): Promise<string> {
-    if (!first.segments?.length) return first.text;
+  ): Promise<{ transcript: string; lines: TimedText[] | null }> {
+    if (!first.segments?.length) return { transcript: first.text, lines: null };
     const parts = plan(first.segments, seconds);
-    const stretches = parts.filter((p) => typeof p !== 'string');
-    const found = new Map<Stretch, string[]>();
+    const stretches = parts.filter(isStretch);
+    const found = new Map<Stretch, Line[]>();
     // "Both languages" stays open; otherwise the language of the whole part, because a short piece is easily mistaken.
     const known = languageHint === 'auto' ? first.language : languageHint;
     for (const piece of pieces(stretches)) {
@@ -902,12 +921,11 @@ export class MeetingService {
         durationSeconds: piece.to - piece.from,
       });
       if (!again.ok) break;
-      const text = heard(again.segments ?? [], true)
-        .map((s) => s.text.trim())
-        .join(' ');
-      found.set(piece.stretch, [...(found.get(piece.stretch) ?? []), text]);
+      const lines = linesOf(heard(again.segments ?? [], true), piece.from);
+      found.set(piece.stretch, [...(found.get(piece.stretch) ?? []), ...lines]);
     }
-    const text = assemble(parts, found);
+    const lines = assemble(parts, found);
+    const text = textOf(lines);
     if (stretches.length > 0)
       logger.info({
         event: 'meetings.second_look',
@@ -916,7 +934,7 @@ export class MeetingService {
         lettersBefore: first.text.length,
         lettersAfter: text.length,
       });
-    return text;
+    return { transcript: text, lines: timed(lines, seconds) };
   }
 
   /** Job `meeting.finalize`: transcript, summary and MoM draft once every chunk is done. */

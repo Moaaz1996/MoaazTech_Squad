@@ -138,6 +138,7 @@ interface Recording {
     text: string | null;
     audio: { url: string; downloadUrl: string } | null;
     video: { url: string } | null;
+    lines: { startSeconds: number; text: string }[] | null;
   }[];
   deletedAt: string | null;
   expiresAt: string;
@@ -662,6 +663,11 @@ describe('DEF-056 the parts that the speech service left out', () => {
       'We start with the budget of the year. Sara sends the offer on Thursday.',
     );
     expect(transcriptions.map((t) => t.language)).toEqual([null, 'ar', 'ar']);
+    // US-180 (RULE-184): the times count from the start of the meeting, also for what the second look found.
+    const { parts } = await recording(id);
+    expect(parts[0]?.lines).toEqual([
+      { startSeconds: 0, text: 'We start with the budget of the year. Sara sends the offer on Thursday.' },
+    ]);
     expect(transcriptions[1]?.bytes).toBeLessThan((transcriptions[0]?.bytes ?? 0) * 0.6);
   });
 
@@ -671,5 +677,27 @@ describe('DEF-056 the parts that the speech service left out', () => {
     await upload(id, 0, await webmOpusBytes(60));
     await done(id);
     expect((await meeting(id)).transcript).toBe(first.text);
+  });
+
+  it('US-180 a time for every minute, counted from the start of the meeting; a part without times has none (EC-372)', async () => {
+    const id = await begin();
+    const long = 'We talked about the budget of the year, and Sara explained every number of it in detail.';
+    speechAnswers.push(
+      { segments: [said(long, 2, 20), said(long, 20, 40), said(long, 40, 58), said(long, 61, 79)] },
+      { text: 'The end.' },
+    );
+    await upload(id, 0, await webmOpusBytes(80));
+    await upload(id, 1, await webmOpusBytes(20));
+    await done(id);
+    const { parts } = await recording(id);
+    expect(parts.map((p) => p.lines?.map((l) => l.startSeconds) ?? null)).toEqual([[0, 60], null]);
+    expect(parts[1]?.text).toBe('The end.');
+    await rows(
+      `update public.meeting_chunk set transcript_lines = $2::jsonb where meeting_id = $1 and seq = 1`,
+      [id, { lines: [{ at: 0, text: 'x' }] }],
+    );
+    const later = (await recording(id)).parts[1];
+    expect(later?.lines).toEqual([{ startSeconds: later?.startSeconds, text: 'x' }]);
+    expect(later?.startSeconds).toBeGreaterThan(70);
   });
 });

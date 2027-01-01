@@ -68,7 +68,7 @@
 | 1.54 | 2026-12-31 | developer | First real Google Meet on staging: sound of both sides, video and player work. DEF-056 (gaps in the transcript) and DEF-057 (invented participants) found by the owner and fixed; link to the Trash on the Meetings page (§3bz). No migration |
 | 1.55 | 2026-12-31 | developer | CR-038: "Delete for good" for one item of the Trash (US-177). CR-039: participants are the names read from the screen of an online meeting (US-178); not yet proved with a real meeting (§3ca, DEV-279). Migration `20270126000000_wave_c_meeting_people.sql` (staging: see staging-status.md) |
 | 1.56 | 2027-01-01 | developer | Review of the code since CR-037 (owner's go of 2027-01-01): DEF-058 to DEF-060 found and fixed; 13 libraries updated (§3cb). No migration |
-| 1.57 | 2027-01-01 | developer | CR-040: "Delete", "Delete selected" and "Empty Trash" (US-179, §3cc, DEV-280). No migration. `js-yaml` 4.3.3 (development only, GHSA-2xrw-5p2q-h55j) |
+| 1.57 | 2027-01-01 | developer | CR-040: "Delete", "Delete selected" and "Empty Trash" (US-179, §3cc, DEV-280). CR-041: a time for every minute in the transcript (US-180, §3cd). Migration `20270127000000_wave_c_transcript_lines.sql` (staging: see staging-status.md). `js-yaml` 4.3.3 (development only, GHSA-2xrw-5p2q-h55j) |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3674,3 +3674,12 @@ Each delete asks first and says how many items go. `TrashService.deleteMany` del
 Trash and is named. When a whole page was restored or deleted, the next items are loaded, so the page does not say "empty" too early. Decision: DEV-280 (§4).
 
 Tests: `trash-delete.test.ts`, `tenancy-c1-routes.test.ts`, `24-undo-restore-pins.spec.ts`.
+
+## 3cd. A time for every minute in the transcript (CR-041, US-180), 2027-01-01
+
+Asked by the owner after his meeting test: a short meeting had only the time 0:00:00, because a time stood for each part of 5 minutes. The speech service sends a time with every sentence, and we used
+them only to find gaps (DEF-056). `timed()` in `second-look.ts` now makes one line for every minute from them, also for sentences that only the second look found; a minute or more without understood
+speech is one line that says so. They are stored in `meeting_chunk.transcript_lines`, next to the plain text that the minutes and the Coordinator use as before. API-272 sends them as `lines`, counted
+from the start of the meeting. The page plays from a pressed time, marks the line that is heard, and the downloaded transcript has the same times. Older meetings keep one time for 5 minutes (EC-372).
+
+Migration `20270127000000_wave_c_transcript_lines.sql`: one new column. Tests: `second-look.test.ts`, `online-meetings.test.ts`, `11-coordinator.spec.ts`. Not proved yet: times of a real meeting.

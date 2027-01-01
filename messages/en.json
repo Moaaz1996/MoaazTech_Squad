@@ -1393,7 +1393,7 @@
     "joinFailed": "The parts could not be put into one file. Download them one by one below.",
     "partMissing": "This part of the recording is missing: {parts}.",
     "playFrom": "Play from {time}",
-    "noSpeechPart": "Nobody spoke in this part.",
+    "noSpeechPart": "No speech was understood here.",
     "notTranscribed": "This part could not be transcribed.",
     "tryAgain": "Try again",
     "delete": "Move to Trash",
