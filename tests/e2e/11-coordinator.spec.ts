@@ -5,11 +5,16 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { wavBytes } from '../support/audio';
 import { zonedToUtc } from '../../src/lib/time/local';
 import { E2E } from './support/config';
-import { confirmWithApp, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import {
+  addEntry,
+  confirmWithApp,
+  dayEntry,
+  expectNoSeriousA11yViolations,
+  signedInContext,
+} from './support/helpers';
 
 /**
- * Slice 6 Coordinator against the fake stack: reminders with the confirmation card (US-033), tasks and Today
- * (US-034), notes (US-032), voice input with Chromium's fake microphone (US-018), meetings recorded in the
+ * Slice 6 Coordinator against the fake stack: My day with reminders and tasks (US-033, US-034, US-183), voice input with Chromium's fake microphone (US-018), meetings recorded in the
  * browser and uploaded (US-035..US-038) with a fake speech service and fake models; jobs run on signed ticks.
  */
 test.describe.configure({ mode: 'serial' });
@@ -72,91 +77,92 @@ test('US-018 setup: a Groq speech connection (backup) is added in AI settings', 
   await expect(page.getByTestId('connection-list')).toContainText('Groq');
 });
 
-test('US-033 TC-105/TC-106 a reminder is saved only after the confirmation card; "at 5" asks', async () => {
+test('US-183 TC-591 one box: a time makes a reminder after the check, "at 5" asks, the past is refused', async () => {
+  // EC-386: an old address opens My day.
   await page.goto('/en/coordinator/reminders');
-  await page.getByTestId('reminder-input').fill('remind me at 5 to send the report');
-  await page.getByRole('button', { name: en.coordinator.reminderCheck }).click();
-  const card = page.getByTestId('reminder-confirm');
-  await expect(card).toContainText(en.coordinator.ambiguousQuestion);
-  await expect(card.getByTestId('reminder-interpretation')).toContainText('(Asia/Riyadh)?');
-  await card.getByRole('button', { name: en.coordinator.cancel }).click();
-  await expect(page.getByTestId('reminder-list')).toHaveCount(0);
+  await expect(page).toHaveURL(/\/en\/my-day$/);
+  const box = page.getByTestId('day-box');
+  const proposal = page.getByTestId('day-proposal');
+  const add = page.getByRole('button', { name: en.myDay.add, exact: true });
+  await box.fill('remind me at 5 to send the report');
+  await add.click();
+  await expect(proposal.getByRole('group', { name: en.myDay.whichTime }).getByRole('radio')).toHaveCount(2);
+  await expect(proposal.getByTestId('entry-when')).toContainText(en.myDay.checkTime);
+  await proposal.getByRole('button', { name: en.myDay.cancel }).click();
+  await expect(dayEntry(page, 'send the report')).toHaveCount(0);
 
-  await page.getByTestId('reminder-input').fill('remind me tomorrow at 09:00 to call the bank');
-  await page.getByRole('button', { name: en.coordinator.reminderCheck }).click();
-  await expect(card.getByTestId('reminder-interpretation')).toHaveText('Tomorrow 09:00 (Asia/Riyadh)');
-  await expect(card.locator('input').first()).toHaveValue('call the bank');
-  await card.getByRole('checkbox', { name: en.coordinator.notice_15 }).check();
-  await card.getByTestId('reminder-save').click();
-  await expect(page.getByRole('status')).toHaveText(en.coordinator.reminderSaved);
-  await expect(page.getByTestId('reminder-list')).toContainText('call the bank');
-  await expect(page.getByTestId('reminder-list')).toContainText(en.coordinator.status_scheduled);
-
-  await page.getByTestId('reminder-input').fill('remind me yesterday at 17:00 to call');
-  await page.getByRole('button', { name: en.coordinator.reminderCheck }).click();
-  await expect(page.getByTestId('reminder-in-past')).toHaveText(en.coordinator.inPast);
-  await expect(card.getByTestId('reminder-save')).toBeDisabled();
+  await box.fill('remind me tomorrow at 09:00 to call the bank');
+  await add.click();
+  await expect(proposal.getByLabel(en.myDay.title, { exact: true })).toHaveValue('call the bank');
+  await expect(proposal.getByTestId('entry-when')).toContainText('09:00');
+  await proposal.getByRole('checkbox', { name: en.myDay.before_15 }).check();
   await expectNoSeriousA11yViolations(page);
+  await proposal.getByRole('button', { name: en.myDay.save, exact: true }).click();
+  await expect(page.getByRole('status')).toHaveText(en.myDay.saved);
+  await expect(page.getByTestId('day-part-tomorrow')).toContainText('call the bank');
+
+  await box.fill('remind me yesterday at 17:00 to call');
+  await add.click();
+  await expect(page.getByRole('alert').filter({ hasText: en.myDay.inPast })).toBeVisible();
+  await expect(proposal).toHaveCount(0);
 });
 
-test('US-034 TC-111/TC-113 tasks with defaults; Today lists tasks and reminders by time', async () => {
-  await page.goto('/en/coordinator/tasks');
-  await page.getByTestId('task-add').click();
-  await expect(page.getByRole('alert').filter({ hasText: en.coordinator.titleRequired })).toBeVisible();
-  await page.getByTestId('task-title').fill('Prepare BRD');
-  await page.getByTestId('task-add').click();
-  const list = page.getByTestId('task-list');
-  await expect(list).toContainText('Prepare BRD');
-  await expect(list.locator('li').filter({ hasText: 'Prepare BRD' })).toContainText(
-    en.coordinator.priority_medium,
-  );
-
-  // Two tasks early today (overdue now) and a reminder later today, in the owner's zone.
+test('US-183 TC-591 tasks in their parts; change, done, delete with Undo; the calendar shows them on their day', async () => {
+  await page.goto('/en/my-day');
+  await addEntry(page, 'Prepare BRD');
+  const undated = page.getByTestId('day-part-undated');
+  await expect(undated).toContainText('Prepare BRD');
   const agenda = (await apiCall('GET', '/agenda/today')).json as { date: string; timeZone: string };
   const [y, m, d] = agenda.date.split('-').map(Number);
-  const at = (hour: number, minute: number) =>
-    zonedToUtc({ year: y!, month: m!, day: d!, hour, minute }, agenda.timeZone).toISOString();
-  // Both already due today, whatever the time of day (just after midnight they sit at the start of the day).
-  const dayStart = Date.parse(at(0, 0));
-  const first = new Date(Math.max(dayStart, Date.now() - 20 * 60_000)).toISOString();
-  const second = new Date(Math.max(dayStart + 30_000, Date.now() - 10 * 60_000)).toISOString();
-  expect((await apiCall('POST', '/tasks', { title: 'Second task', dueAt: second })).status).toBe(201);
-  expect((await apiCall('POST', '/tasks', { title: 'First task', dueAt: first })).status).toBe(201);
-  const later = new Date(Date.now() + 3 * 60_000);
-  const sameDay = later.toISOString() < at(23, 59);
-  if (sameDay) {
-    expect(
-      (await apiCall('POST', '/reminders', { text: 'Later reminder', dueAt: later.toISOString() })).status,
-    ).toBe(201);
-  }
-  await page.goto('/en/coordinator');
-  const items = page.getByTestId('agenda').locator('li');
-  const titles = await items.allTextContents();
-  const order = ['First task', 'Second task', ...(sameDay ? ['Later reminder'] : [])].map((title) =>
-    titles.findIndex((text) => text.includes(title)),
-  );
-  expect(order.every((i) => i >= 0)).toBe(true);
-  expect([...order].sort((a, b) => a - b)).toEqual(order);
-  await expect(items.filter({ hasText: 'First task' })).toContainText(en.coordinator.overdue);
+  const at = (day: number, hour: number, minute: number) =>
+    zonedToUtc({ year: y!, month: m!, day: day, hour, minute }, agenda.timeZone).toISOString();
+  const task = (title: string, dueAt: string) => apiCall('POST', '/tasks', { title, dueAt });
+  expect((await task('Second task', new Date(Date.now() - 10 * 60_000).toISOString())).status).toBe(201);
+  expect((await task('First task', new Date(Date.now() - 20 * 60_000).toISOString())).status).toBe(201);
+  expect((await task('End of today', at(d!, 23, 59))).status).toBe(201);
+  await page.reload();
+  const late = page.getByTestId('day-part-late').getByTestId('day-entry');
+  await expect(late.first()).toContainText('First task');
+  await expect(late.nth(1)).toContainText('Second task');
+  await expect(late.first()).toContainText(en.myDay.late);
+  await expect(page.getByTestId('day-part-today')).toContainText('End of today');
   await expectNoSeriousA11yViolations(page);
-});
 
-test('US-032 TC-104 a note is found by search and moved to the Trash', async () => {
-  await page.goto('/en/coordinator/notes');
-  await page.getByTestId('note-body').fill('call supplier about invoice 552');
-  await page.getByTestId('note-add').click();
-  await expect(page.getByTestId('note-list').locator('li')).toHaveCount(1);
-  await page.getByTestId('note-body').fill('unrelated thought');
-  await page.getByTestId('note-add').click();
-  await expect(page.getByTestId('note-list').locator('li')).toHaveCount(2);
-  await page.getByTestId('note-search').fill('invoice');
-  await page.getByRole('button', { name: en.coordinator.search, exact: true }).click();
-  const list = page.getByTestId('note-list').locator('li');
-  await expect(list).toHaveCount(1);
-  await list.getByRole('button', { name: en.coordinator.delete }).click();
-  await expect(page.getByRole('status')).toHaveText(en.coordinator.noteTrashed);
-  const trash = (await apiCall('GET', '/trash')).json as { items: { type: string; title: string }[] };
-  expect(trash.items.some((i) => i.type === 'note' && i.title.includes('invoice 552'))).toBe(true);
+  // Change in place.
+  await page.getByRole('button', { name: 'Change: Prepare BRD' }).click();
+  const dialog = page.getByTestId('day-dialog');
+  await dialog.getByLabel(en.myDay.details).fill('With the numbers of May');
+  await dialog.getByRole('button', { name: en.myDay.save, exact: true }).click();
+  await expect(undated).toContainText('With the numbers of May');
+
+  // Done goes away and can be shown again.
+  await page.getByRole('checkbox', { name: 'Done: Second task' }).click();
+  await expect(dayEntry(page, 'Second task')).toHaveCount(0);
+  await page.getByRole('checkbox', { name: en.myDay.showDone }).check();
+  await expect(page.getByRole('checkbox', { name: 'Done: Second task' })).toHaveAttribute(
+    'aria-checked',
+    'true',
+  );
+  await page.getByRole('checkbox', { name: en.myDay.showDone }).uncheck();
+
+  // Delete and Undo.
+  await page.getByRole('button', { name: 'Delete: First task' }).click();
+  await expect(dayEntry(page, 'First task')).toHaveCount(0);
+  await page.getByTestId('toast').getByRole('button', { name: en.ui.undo }).click();
+  await expect(dayEntry(page, 'First task')).toHaveCount(1);
+
+  // Month: the day names how much it holds, and opens.
+  await page.getByText(en.myDay.view_month, { exact: true }).click();
+  await expect(page).toHaveURL(/view=month/);
+  await expectNoSeriousA11yViolations(page);
+  await page
+    .getByRole('link', { name: /: [1-9]\d* entr/ })
+    .first()
+    .click();
+  await expect(page).toHaveURL(/view=day/);
+  await expect(page.getByTestId('day-entry').first()).toBeVisible();
+  await page.getByRole('button', { name: en.myDay.next, exact: true }).click();
+  await expect(page.getByTestId('day-period')).toBeVisible();
 });
 
 test('US-018 TC-054 the mic fills the composer with an editable transcript; nothing is sent', async () => {
@@ -531,13 +537,13 @@ test('DEF-060 opening another page of the app ends the recording and saves it', 
   await expect(page.getByTestId('recording-player')).toBeVisible();
 });
 
-test('US-050 Coordinator and meetings in Arabic (RTL), axe clean', async () => {
-  await page.goto('/ar/coordinator/reminders');
+test('US-050 My day and meetings in Arabic (RTL), axe clean', async () => {
+  await page.goto('/ar/my-day');
   await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
-  await expect(page.getByRole('heading', { name: ar.coordinator.remindersTitle })).toBeVisible();
-  await page.getByTestId('reminder-input').fill('ذكرني غدا الساعة 9 صباحا بالاتصال بالبنك');
-  await page.getByRole('button', { name: ar.coordinator.reminderCheck }).click();
-  await expect(page.getByTestId('reminder-interpretation')).toHaveText('غدًا 09:00 (Asia/Riyadh)');
+  await expect(page.getByRole('heading', { level: 1, name: ar.myDay.pageTitle })).toBeVisible();
+  await page.getByTestId('day-box').fill('ذكرني غدا الساعة 9 صباحا بالاتصال بالبنك');
+  await page.getByRole('button', { name: ar.myDay.add, exact: true }).click();
+  await expect(page.getByTestId('entry-when')).toContainText('09:00');
   await expectNoSeriousA11yViolations(page);
   await page.goto('/ar/meetings');
   await expect(page.getByTestId('record')).toBeDisabled();

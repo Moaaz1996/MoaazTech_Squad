@@ -48,6 +48,8 @@ const PURGE_PLAN: readonly PurgeStep[] = [
   // Channels: links before the secrets that hold their chat ids
   { category: 'telegram', table: 'public.channel_link' },
   { category: 'telegram', table: 'public.link_code' },
+  // CR-043: which event belongs to an entry; also goes with its task or reminder. The events themselves stay in the calendar.
+  { category: 'telegram', table: 'public.calendar_link' },
   // CR-035: the person's connections with Microsoft and Google; their keys go with them (a trigger), open cards too
   { category: 'telegram', table: 'public.app_connection' },
   { category: 'telegram', table: 'public.app_recipient' },
@@ -233,6 +235,8 @@ export const JOB_CANCEL_RULES: Readonly<
   'maintenance.nightly': 'never',
   'maintenance.hourly': 'never',
   'reminder.fire': { reminders: true },
+  // CR-043: a look finds nothing to do once the entries are gone.
+  'calendar.look': { reminders: true, notes_tasks: true },
   'meeting.idle_check': { meetings: true },
   'meeting.split': { meetings: true },
   'meeting.transcribe_chunk': { meetings: true },

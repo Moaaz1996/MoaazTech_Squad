@@ -32,7 +32,7 @@ export interface StaffMenuItem {
     | 'settings'
     | 'chat'
     | 'knowledge'
-    | 'coordinator'
+    | 'myDay'
     | 'notifications';
   href: string;
   icon: IconName;

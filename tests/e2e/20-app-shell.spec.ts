@@ -18,7 +18,7 @@ const PHONE = { viewport: { width: 390, height: 844 }, isMobile: true, hasTouch:
 const DESTINATIONS = [
   'home',
   'chat',
-  'coordinator',
+  'myDay',
   'meetings',
   'reports',
   'knowledge',

@@ -20,6 +20,7 @@ export const JOB_KINDS = [
   'maintenance.nightly',
   'maintenance.hourly',
   'reminder.fire',
+  'calendar.look',
   'meeting.idle_check',
   'meeting.split',
   'meeting.transcribe_chunk',

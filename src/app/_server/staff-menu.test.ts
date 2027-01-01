@@ -24,7 +24,7 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
       'settings',
       'chat',
       'knowledge',
-      'coordinator',
+      'myDay',
       'notifications',
     ]);
     expect(keys(user({ permissions: ['accounts.view'] }))).toEqual([
@@ -48,7 +48,7 @@ describe('CR-022 FR-156 the menu of the admin portal', () => {
     expect(items.filter((i) => i.group === 'workspace').map((i) => i.href)).toEqual([
       '/admin/workspace/chat',
       '/admin/workspace/knowledge',
-      '/admin/workspace/coordinator',
+      '/admin/workspace/my-day',
       '/admin/workspace/notifications',
     ]);
     expect(activeStaffItem(items, '/admin/workspace/chat/42')).toBe('/admin/workspace/chat');

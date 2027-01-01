@@ -55,7 +55,7 @@ tags:
 - {name: kb, description: Knowledge Base and proposals}
 - {name: reports, description: Daily reports}
 - {name: scheduler, description: Scheduled tracking tasks}
-- {name: coordinator, description: 'Reminders, tasks, notes, agenda'}
+- {name: coordinator, description: 'Reminders, tasks, agenda, cards of the Coordinator'}
 - {name: meetings, description: 'Meeting recording, transcript, MoM'}
 - {name: speech, description: Voice input}
 - {name: notifications, description: Notification centre}
@@ -5583,45 +5583,32 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /notes:
-    get:
+  /agenda/look:
+    post:
       tags: [coordinator]
-      operationId: listNotes
-      summary: List or search notes
-      x-id: API-079
-      x-stories: [US-032]
-      x-requirements: [FR-032]
-      x-rules: []
-      x-rate-limit: 120/min per session
-      x-idempotent: false
-      parameters:
-      - name: q
-        in: query
-        required: false
-        schema: {type: string, maxLength: 200}
-      - {$ref: '#/components/parameters/Cursor'}
-      - {$ref: '#/components/parameters/Limit'}
+      operationId: lookIntoCalendars
+      summary: Look into the calendars that hold entries of My day
+      x-id: API-277
+      x-stories: [US-185]
+      x-requirements: [FR-208]
+      x-rules: [RULE-190]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: >-
+        CR-043: the page My day calls it when it opens. Changes that the person made in Outlook or Google since the last look are taken over (EC-382, EC-387, EC-388). A calendar that does not answer changes nothing.
       responses:
         '200':
-          description: Page of notes
+          description: Result
           content:
             application/json:
-              schema:
-                type: object
-                required: [items, nextCursor]
-                properties:
-                  items:
-                    type: array
-                    items: {$ref: '#/components/schemas/Note'}
-                  nextCursor:
-                    type: [string, 'null']
+              schema: {$ref: '#/components/schemas/CalendarLook'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5637,29 +5624,30 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /agenda/calendar:
     post:
       tags: [coordinator]
-      operationId: createNote
-      summary: Create a note (typed or from a confirmed voice transcript)
-      x-id: API-080
-      x-stories: [US-032]
-      x-requirements: [FR-032]
-      x-rules: []
-      x-rate-limit: 120/min per session
+      operationId: retryCalendarEvent
+      summary: Try again to save or remove the event of an entry
+      x-id: API-278
+      x-stories: [US-185]
+      x-requirements: [FR-208]
+      x-rules: [RULE-190]
+      x-rate-limit: 300/min per session (default)
       x-idempotent: true
-      parameters:
-      - {$ref: '#/components/parameters/IdempotencyKey'}
+      description: >-
+        CR-043 (EC-381). `card` is set when Google wants the answer of the person first (DEF-055): then API-266 with the answer, and this call once more.
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/CreateNoteRequest'}
+            schema: {$ref: '#/components/schemas/EntryRef'}
       responses:
-        '201':
-          description: Created
+        '200':
+          description: Result
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Note'}
+              schema: {$ref: '#/components/schemas/CalendarRetry'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -5671,12 +5659,22 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '409':
-          description: 'Problem details. Codes: IDEMPOTENCY_KEY_REUSED'
+          description: 'Problem details. Codes: APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5692,33 +5690,30 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
-  /notes/{noteId}:
-    patch:
+  /agenda/event:
+    post:
       tags: [coordinator]
-      operationId: updateNote
-      summary: Edit a note
-      x-id: API-081
-      x-stories: [US-032]
-      x-requirements: [FR-032]
-      x-rules: []
-      x-rate-limit: 120/min per session
+      operationId: prepareAgendaEvent
+      summary: Make a card to change or delete an event of a connected calendar
+      x-id: API-279
+      x-stories: [US-185]
+      x-requirements: [FR-208]
+      x-rules: [RULE-190, RULE-153]
+      x-rate-limit: 300/min per session (default)
       x-idempotent: false
-      parameters:
-      - name: noteId
-        in: path
-        required: true
-        schema: {type: string, format: uuid}
+      description: >-
+        CR-043: nothing reaches the calendar before Confirm (API-266).
       requestBody:
         required: true
         content:
           application/json:
-            schema: {$ref: '#/components/schemas/UpdateNoteRequest'}
+            schema: {$ref: '#/components/schemas/AgendaEventRequest'}
       responses:
-        '200':
-          description: Updated
+        '201':
+          description: The card
           content:
             application/json:
-              schema: {$ref: '#/components/schemas/Note'}
+              schema: {$ref: '#/components/schemas/AppAction'}
         '400':
           description: 'Problem details. Codes: VALIDATION_FAILED'
           content:
@@ -5730,7 +5725,118 @@ paths:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: CONFLICT, APP_LINK_UNAVAILABLE, APP_RECONNECT_NEEDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '503':
+          description: 'Problem details. Codes: SERVICE_UNAVAILABLE'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /day-cards:
+    get:
+      tags: [coordinator]
+      operationId: listDayCards
+      summary: What the Coordinator prepared in one conversation
+      x-id: API-280
+      x-stories: [US-184]
+      x-requirements: [FR-207]
+      x-rules: [RULE-191]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: >-
+        CR-043: cards for a new, changed, done or deleted entry of My day. Nothing is saved before Confirm.
+      parameters:
+      - {name: threadId, in: query, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The cards, oldest first
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DayCardList'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /day-cards/{cardId}:
+    get:
+      tags: [coordinator]
+      operationId: getDayCard
+      summary: One card
+      x-id: API-280
+      x-stories: [US-184]
+      x-requirements: [FR-207]
+      x-rules: [RULE-191]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: false
+      description: >-
+        CR-043.
+      parameters:
+      - {name: cardId, in: path, required: true, schema: {type: string, format: uuid}}
+      responses:
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DayCard'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: MEMBERSHIP_ENDED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -5753,33 +5859,104 @@ paths:
               schema: {$ref: '#/components/schemas/Problem'}
     delete:
       tags: [coordinator]
-      operationId: trashNote
-      summary: Move a note to Trash
-      x-id: API-082
-      x-stories: [US-032, US-067]
-      x-requirements: [FR-032, FR-104]
-      x-rules: [RULE-064, RULE-079]
-      x-rate-limit: 120/min per session
-      x-idempotent: false
+      operationId: discardDayCard
+      summary: Discard a card
+      x-id: API-280
+      x-stories: [US-184]
+      x-requirements: [FR-207]
+      x-rules: [RULE-191]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: >-
+        CR-043: a card that has ended stays as it is (EC-389).
       parameters:
-      - name: noteId
-        in: path
-        required: true
-        schema: {type: string, format: uuid}
+      - {name: cardId, in: path, required: true, schema: {type: string, format: uuid}}
       responses:
-        '204': {description: Moved to Trash}
+        '200':
+          description: The card
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DayCard'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
         '401':
           description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '403':
-          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED'
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
         '404':
           description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+  /day-cards/{cardId}/confirm:
+    post:
+      tags: [coordinator]
+      operationId: confirmDayCard
+      summary: Confirm a card; the entry is saved once
+      x-id: API-281
+      x-stories: [US-184, US-185]
+      x-requirements: [FR-207, FR-208]
+      x-rules: [RULE-191, RULE-190]
+      x-rate-limit: 300/min per session (default)
+      x-idempotent: true
+      description: >-
+        CR-043. A second press, also after Telegram or Teams, changes nothing and returns the card as it is (EC-384, EC-389). An entry that was changed or deleted in the meantime makes it `changed`.
+      parameters:
+      - {name: cardId, in: path, required: true, schema: {type: string, format: uuid}}
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DayCardConfirm'}
+      responses:
+        '200':
+          description: The card after it
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DayCard'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: COORDINATOR_NOT_AVAILABLE, CSRF_CHECK_FAILED, MEMBERSHIP_ENDED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '404':
+          description: 'Problem details. Codes: NOT_FOUND'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '409':
+          description: 'Problem details. Codes: APP_LINK_UNAVAILABLE'
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
@@ -17093,10 +17270,12 @@ components:
       required: [text]
       properties:
         text: {type: string, minLength: 1, maxLength: 500}
+        entry: {type: boolean, description: 'CR-043: the box of My day; a text without a time is a task, also without an AI connection (EC-379)'}
     ParseReminderResponse:
       type: object
       required: [ambiguous, text]
       properties:
+        kind: {type: string, enum: [task, reminder], description: CR-043 (RULE-189)}
         text: {type: string, description: Reminder text without the time phrase}
         dueAt:
           type: [string, 'null']
@@ -17125,6 +17304,11 @@ components:
             type: string
             enum: [in_app, email, telegram, teams]
         sourceMessageId: {type: string, format: uuid}
+        calendarConnectionId:
+          description: 'CR-043 (RULE-190): also add it to this calendar; null takes the event out again'
+          oneOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
     UpdateReminderRequest:
       type: object
       minProperties: 1
@@ -17141,13 +17325,19 @@ components:
           items:
             type: string
             enum: [in_app, email, telegram, teams]
+        calendarConnectionId:
+          description: 'CR-043 (RULE-190): also add it to this calendar; null takes the event out again'
+          oneOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
     ReminderActionRequest:
       type: object
       required: [action]
       properties:
         action:
           type: string
-          enum: [done, snooze]
+          enum: [done, snooze, reopen]
+          description: 'CR-043: `reopen` takes back done or a deletion'
         snooze:
           type: string
           enum: [10m, 1h, tomorrow_0900]
@@ -17157,6 +17347,8 @@ components:
       properties:
         id: {type: string, format: uuid}
         title: {type: string, minLength: 1, maxLength: 300}
+        details: {type: [string, 'null'], maxLength: 20000, description: 'CR-043 (RULE-192): more text'}
+        createdVia: {type: string, enum: [web, telegram, voice, chat, teams, meeting], description: 'CR-043: where it came from'}
         dueAt:
           type: [string, 'null']
           format: date-time
@@ -17181,6 +17373,13 @@ components:
       required: [title]
       properties:
         title: {type: string, minLength: 1, maxLength: 300}
+        details: {type: [string, 'null'], maxLength: 20000, description: 'CR-043 (RULE-192): more text'}
+        createdVia: {type: string, enum: [web, voice], default: web}
+        calendarConnectionId:
+          description: 'CR-043 (RULE-190): also add it to this calendar; null takes the event out again'
+          oneOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
         assignee:
           type: [string, 'null']
           minLength: 1
@@ -17200,6 +17399,12 @@ components:
       minProperties: 1
       properties:
         title: {type: string, minLength: 1, maxLength: 300}
+        details: {type: [string, 'null'], maxLength: 20000, description: 'CR-043 (RULE-192): more text'}
+        calendarConnectionId:
+          description: 'CR-043 (RULE-190): also add it to this calendar; null takes the event out again'
+          oneOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
         assignee:
           type: [string, 'null']
           minLength: 1
@@ -17350,7 +17555,11 @@ components:
       description: 'CR-035 (RULE-153): a card under an answer. An event has `event`, a mail or a reply has `mail`'
       properties:
         id: {type: string, format: uuid}
-        messageId: {type: string, format: uuid}
+        messageId:
+          description: Null for a change that was started on My day (CR-043)
+          oneOf:
+          - {type: string, format: uuid}
+          - {type: 'null'}
         kind: {type: string, enum: [event_create, event_update, event_cancel, mail, reply]}
         state: {type: string, enum: [open, sending, done, failed, unclear, changed, discarded, expired]}
         version: {type: integer, minimum: 1}
@@ -17478,31 +17687,85 @@ components:
               assignee:
                 type: [string, 'null']
                 description: The task's assignee; null for reminders and unassigned tasks (CR-005, DEV-88)
-    Note:
+    CalendarLook:
       type: object
-      required: [id, body, createdVia, createdAt]
+      required: [lookedAt]
+      properties:
+        lookedAt: {type: [string, 'null'], format: date-time, description: The oldest last look; null without entries in a calendar}
+    EntryRef:
+      type: object
+      required: [kind, id]
+      additionalProperties: false
+      properties:
+        kind: {type: string, enum: [task, reminder]}
+        id: {type: string, format: uuid}
+    CalendarRetry:
+      type: object
+      required: [card]
+      properties:
+        card:
+          oneOf:
+          - {$ref: '#/components/schemas/AppAction'}
+          - {type: 'null'}
+    AgendaEventRequest:
+      type: object
+      required: [connectionId, eventId, action]
+      additionalProperties: false
+      properties:
+        connectionId: {type: string, format: uuid}
+        eventId: {type: string, minLength: 1, maxLength: 1000}
+        action: {type: string, enum: [change, delete]}
+    DayCardEntry:
+      type: object
+      required: [kind, title, details, at, priority]
+      properties:
+        kind: {type: string, enum: [task, reminder]}
+        title: {type: string}
+        details: {type: [string, 'null']}
+        at: {type: [string, 'null'], format: date-time}
+        priority: {type: [string, 'null'], enum: [high, medium, low, null]}
+    DayCard:
+      type: object
+      required: [id, messageId, kind, state, expiresAt, timeZone, entry, before, calendars, link]
+      description: 'CR-043 (RULE-191): an entry of My day that the Coordinator prepared'
       properties:
         id: {type: string, format: uuid}
-        body: {type: string, minLength: 1, maxLength: 20000}
-        createdVia:
-          type: string
-          enum: [web, telegram, voice, chat, teams]
-        createdAt: {type: string, format: date-time}
-        updatedAt: {type: string, format: date-time}
-    CreateNoteRequest:
+        messageId: {type: string, format: uuid}
+        kind: {type: string, enum: [add, change, done, delete]}
+        state: {type: string, enum: [open, sending, done, failed, unclear, changed, discarded, expired]}
+        expiresAt: {type: string, format: date-time}
+        timeZone: {type: string}
+        entry:
+          description: The entry as it will be; null 30 days after the card ended
+          oneOf:
+          - {$ref: '#/components/schemas/DayCardEntry'}
+          - {type: 'null'}
+        before:
+          description: Only for a change
+          oneOf:
+          - {$ref: '#/components/schemas/DayCardEntry'}
+          - {type: 'null'}
+        calendars:
+          description: Where a new entry with a time can also go, while the card is open
+          type: array
+          items:
+            type: object
+            required: [id, provider, address]
+            properties:
+              id: {type: string, format: uuid}
+              provider: {$ref: '#/components/schemas/AppProvider'}
+              address: {type: string}
+        link: {type: [string, 'null'], description: 'After it was saved: its day on My day'}
+    DayCardList:
       type: object
-      required: [body]
+      required: [items]
       properties:
-        body: {type: string, minLength: 1, maxLength: 20000}
-        createdVia:
-          type: string
-          enum: [web, voice]
-          default: web
-    UpdateNoteRequest:
+        items: {type: array, items: {$ref: '#/components/schemas/DayCard'}}
+    DayCardConfirm:
       type: object
-      required: [body]
+      additionalProperties: false
       properties:
-        body: {type: string, minLength: 1, maxLength: 20000}
+        calendarConnectionId: {type: string, format: uuid}
     Mom:
       type: object
       required: [status, title, participants, topics, decisions, actionItems, openIssues, language]

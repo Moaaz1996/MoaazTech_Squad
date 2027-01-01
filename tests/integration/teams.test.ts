@@ -36,7 +36,13 @@ describe('Microsoft Teams channel', () => {
 
   beforeEach(async () => {
     await resetSlice7(app);
-    for (const table of ['ops.channel_inbound', 'ops.channel_action', 'public.link_code', 'public.note'])
+    for (const table of [
+      'ops.channel_inbound',
+      'ops.channel_action',
+      'public.link_code',
+      'public.note',
+      'public.task',
+    ])
       await app.db.query(`delete from ${table}`);
     await app.db.query(`delete from public.unlinked_contact`);
     await app.db.query(`update public.owner_settings set ui_language = 'en'`);
@@ -143,10 +149,10 @@ describe('Microsoft Teams channel', () => {
       await linkOwner();
       await say('note: mine');
       await say('note: not mine', { tenant: 'company-2' });
-      const notes = await app.db.query<{ body: string; created_via: string }>(
-        `select body, created_via from public.note`,
+      const notes = await app.db.query<{ title: string; created_via: string }>(
+        `select title, created_via from public.task`,
       );
-      expect(notes).toEqual([{ body: 'mine', created_via: 'teams' }]);
+      expect(notes).toEqual([{ title: 'mine', created_via: 'teams' }]);
     });
 
     it('TC-572 RULE-042 a new code needs a fresh confirmation; after unlinking nothing is processed', async () => {
@@ -164,7 +170,7 @@ describe('Microsoft Teams channel', () => {
       );
       expect(res.status).toBe(204);
       await say('note: too late');
-      expect(await count(`select 1 from public.note`)).toBe(0);
+      expect(await count(`select 1 from public.task`)).toBe(0);
     });
 
     it('RULE-173 while Teams is closed there is no code, no package and no answer', async () => {
@@ -179,7 +185,7 @@ describe('Microsoft Teams channel', () => {
       expect((await askCode()).status).toBe(503);
       expect((await getPackage()).status).toBe(503);
       expect((await say('note: closed')).status).toBe(200);
-      expect(await count(`select 1 from public.note`)).toBe(0);
+      expect(await count(`select 1 from public.task`)).toBe(0);
       expect(bot.calls).toHaveLength(0);
       await teamsSwitch(true);
       const [link] = await links();
@@ -260,11 +266,11 @@ describe('Microsoft Teams channel', () => {
       const twice = activity({ text: 'note: once' });
       await hook(twice);
       await hook(twice);
-      expect(await count(`select 1 from public.note`)).toBe(1);
+      expect(await count(`select 1 from public.task`)).toBe(1);
       const late = new Date(app.clock.now().getTime() - 11 * 60_000);
       app.clock.advance(2000);
       await say('note: late', { at: late });
-      expect(await count(`select 1 from public.note`)).toBe(1);
+      expect(await count(`select 1 from public.task`)).toBe(1);
       expect(bot.texts.at(-1)).toBe(
         'This message arrived late, so it was not answered. Please send it again.',
       );
@@ -276,7 +282,28 @@ describe('Microsoft Teams channel', () => {
       await say('hello?', { conversation });
       expect(bot.texts).toHaveLength(1);
       expect(bot.texts[0]).toContain('works in the private chat only');
-      expect(await count(`select 1 from public.note`)).toBe(0);
+      expect(await count(`select 1 from public.task`)).toBe(0);
+    });
+
+    it('TC-593 RULE-191 what the Coordinator prepared has its buttons here, and a press saves it once', async () => {
+      await linkOwner();
+      await connectAi(app);
+      const input = { action: 'add', title: 'Buy paper' };
+      app.models.sequence([
+        { toolCalls: [{ toolName: 'prepare_entry', input }] },
+        { chunks: ['Please press Confirm.'] },
+      ]);
+      await say('please keep in mind that we need paper');
+      const button = bot.buttons.find((b) => /^dc:.*:y$/u.test(b.data.msq))!;
+      expect(bot.texts.join('\n')).toContain('Buy paper');
+      expect(await count(`select 1 from public.task`)).toBe(0);
+      app.clock.advance(2000);
+      await press(button.data.msq, 'the-card');
+      expect(bot.texts.at(-1)).toContain('Saved');
+      app.clock.advance(2000);
+      await press(button.data.msq, 'the-card');
+      expect(bot.texts.at(-1)).toContain('This card is already saved.');
+      expect(await count(`select 1 from public.task`)).toBe(1);
     });
 
     it('US-033 a reminder comes with buttons; a press works and takes the buttons away', async () => {
@@ -301,7 +328,7 @@ describe('Microsoft Teams channel', () => {
     it('Arabic: the answer and the buttons are from right to left', async () => {
       await app.db.query(`update public.owner_settings set ui_language = 'ar'`);
       await say('ملاحظة: اشتر الورق');
-      expect(await count(`select 1 from public.note`)).toBe(1);
+      expect(await count(`select 1 from public.task`)).toBe(1);
       expect(bot.texts[0]).toMatch(/[\u0600-\u06FF]/);
     });
   });

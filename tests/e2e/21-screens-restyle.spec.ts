@@ -1,7 +1,7 @@
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 
 import en from '../../messages/en.json' with { type: 'json' };
-import { expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import { addEntry, dayEntry, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
  * CR-011 build part 3 (every screen in the Night Studio design, NFR-022): the app's own confirm dialog (focus trap,
@@ -97,14 +97,12 @@ test('NFR-022 the confirm dialog traps focus, Esc and Cancel close it without mo
 });
 
 test('NFR-022 a save confirmation is a toast (role status) that can be dismissed; contrast holds with it open', async () => {
-  await page.goto('/en/coordinator/notes');
-  await page.getByTestId('note-body').fill('Restyle check note');
-  await page.getByTestId('note-add').click();
-  const note = page.locator('li', { hasText: 'Restyle check note' });
-  await expect(note).toBeVisible();
-  await note.getByRole('button', { name: en.coordinator.delete, exact: true }).click();
+  await page.goto('/en/my-day');
+  await addEntry(page, 'Restyle check entry');
+  await expect(dayEntry(page, 'Restyle check entry')).toBeVisible();
+  await page.getByRole('button', { name: 'Delete: Restyle check entry' }).click();
   const status = page.getByRole('status');
-  await expect(status).toHaveText(en.coordinator.noteTrashed);
+  await expect(status).toHaveText(en.myDay.deleted);
   await expect(page.getByTestId('toast')).toBeVisible();
   await expectNoSeriousA11yViolations(page);
   await page.getByTestId('toast').getByRole('button', { name: en.ui.dismiss }).click();
@@ -152,13 +150,9 @@ test('NFR-022 TC-246 with reduced motion the dialog, toast, typing dots and tab 
   expect(dots.animationName).toBe('typing');
   expect(longest(dots.animationDuration)).toBeLessThanOrEqual(0.00001);
 
-  await p.goto('/en/coordinator/notes');
-  await p.getByTestId('note-body').fill('Reduced motion note');
-  await p.getByTestId('note-add').click();
-  await p
-    .locator('li', { hasText: 'Reduced motion note' })
-    .getByRole('button', { name: en.coordinator.delete, exact: true })
-    .click();
+  await p.goto('/en/my-day');
+  await addEntry(p, 'Reduced motion entry');
+  await p.getByRole('button', { name: 'Delete: Reduced motion entry' }).click();
   await expect(p.getByTestId('toast')).toBeVisible();
   const toast = await timing('[data-testid=toast]');
   expect(longest(toast.animation)).toBeLessThanOrEqual(0.00001);
@@ -178,11 +172,10 @@ const RESTYLED = [
   '/en/knowledge',
   '/en/knowledge/items',
   '/en/knowledge/suggestions',
-  '/en/coordinator',
-  '/en/coordinator/reminders',
-  '/en/coordinator/tasks',
-  '/en/coordinator/notes',
-  '/ar/coordinator',
+  '/en/my-day',
+  '/en/my-day?view=month',
+  '/en/my-day?view=week',
+  '/ar/my-day',
 ];
 
 for (const width of [1280, 390]) {

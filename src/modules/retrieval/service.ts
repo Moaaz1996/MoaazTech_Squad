@@ -13,6 +13,7 @@ import {
 } from '@/modules/ai';
 import type { AppService } from '@/modules/apps';
 import { KB_TOP_K, orQuery } from '@/modules/kb';
+import type { DayCards } from '@/modules/coordinator';
 import type { MeetingService } from '@/modules/meetings';
 import {
   AnswerLock,
@@ -131,6 +132,8 @@ export interface RetrievalDeps {
   apps?: Pick<AppService, 'tools'>;
   /** CR-037 (RULE-180): the person's meetings, for the Coordinator only. */
   meetings?: Pick<MeetingService, 'tools'>;
+  /** CR-043 (RULE-191): the person's tasks and reminders, for the Coordinator only, in every channel. */
+  day?: Pick<DayCards, 'tools'>;
 }
 
 const NOTES = {
@@ -390,7 +393,16 @@ export class RetrievalService {
           room: appRoom,
         })) ?? null)
       : null;
-    const own = [links, meetings].flatMap((x) => (x ? [x] : []));
+    const day = args.messageId
+      ? ((await this.deps.day?.tools({
+          accountId,
+          agentId,
+          messageId: args.messageId,
+          lock,
+          room: appRoom,
+        })) ?? null)
+      : null;
+    const own = [day, links, meetings].flatMap((x) => (x ? [x] : []));
     const appTools: ToolSet = Object.assign({}, ...own.map((x) => x.tools));
     const hasApps = Object.keys(appTools).length > 0;
     const model =
@@ -460,7 +472,7 @@ export class RetrievalService {
     if (!(hasApps && !appsWork)) lines.push(...own.map((x) => x.block));
     if (hasApps && !appsWork)
       lines.push(
-        "The person's connected calendar, mail and meetings cannot be read with this AI model. If they ask about them, say so; never guess events, mails or meetings.",
+        "The person's tasks, reminders, connected calendar, mail and meetings cannot be read with this AI model. If they ask about them, say so; never guess entries, events, mails or meetings, and never say that you saved something.",
       );
     lines.push(
       tools?.web_search || search

@@ -33,7 +33,7 @@ const PAGES: { path: string; heading: string }[] = [
   { path: '/ar', heading: ar.home.title },
   { path: '/ar/agents', heading: ar.agents.title },
   { path: '/ar/chat', heading: ar.chat.title },
-  { path: '/ar/coordinator', heading: ar.coordinator.title },
+  { path: '/ar/my-day', heading: ar.myDay.pageTitle },
   { path: '/ar/knowledge', heading: ar.knowledge.title },
   { path: '/ar/notifications', heading: ar.notifications.title },
   { path: '/ar/meetings', heading: ar.meetings.title },

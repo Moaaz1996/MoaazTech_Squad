@@ -33,6 +33,7 @@ import {
   CHANNEL_TEXT_LIMIT,
   choiceLabel,
   clipText,
+  dayCardText,
   knowledgeCard,
   list,
   parseCallback,
@@ -105,7 +106,7 @@ export interface ChannelDeps {
   hasCoordinator(accountId: string): Promise<boolean>;
   coordinator: Pick<
     CoordinatorService,
-    'parse' | 'createReminder' | 'createNote' | 'createTask' | 'today' | 'actOnReminder'
+    'parse' | 'createReminder' | 'createNoteTask' | 'createTask' | 'today' | 'actOnReminder' | 'cards'
   >;
   reports: Pick<ReportService, 'sendNow' | 'get'>;
   kb: Pick<KbService, 'decide' | 'bulkDecide' | 'reportProposals' | 'answer' | 'cards'>;
@@ -649,11 +650,8 @@ export class ChannelService {
         await this.remind(ctx, command.text);
         return;
       case 'note':
-        // TC-103: the note is in the web app's Notes.
-        await coordinator.createNote(accountId, {
-          body: command.body.slice(0, 20_000),
-          createdVia: this.deps.channel,
-        });
+        // RULE-192: a note is a task without a date.
+        await coordinator.createNoteTask(accountId, command.body.slice(0, 20_000), this.deps.channel);
         await this.say(ctx, this.t(lang, 'noteSaved'));
         return;
       case 'task': {
@@ -661,6 +659,7 @@ export class ChannelService {
           title: clipText(command.title, 300),
           priority: 'medium',
           status: 'todo',
+          createdVia: this.deps.channel,
         });
         await this.say(ctx, this.t(lang, 'taskSaved', { title: task.title }));
         return;
@@ -1060,7 +1059,7 @@ export class ChannelService {
   ): Promise<{ message?: string; toast?: string; clear?: boolean }> {
     const { coordinator, kb, clock, db, scheduler } = this.deps;
     const { accountId, lang } = ctx;
-    if (data.kind === 'rm' && !(await this.deps.hasCoordinator(accountId))) {
+    if ((data.kind === 'rm' || data.kind === 'dc') && !(await this.deps.hasCoordinator(accountId))) {
       return { message: this.t(lang, 'noCoordinator'), clear: true };
     }
     switch (data.kind) {
@@ -1087,6 +1086,8 @@ export class ChannelService {
           throw error;
         }
       }
+      case 'dc':
+        return this.onDayCard(ctx, data);
       case 'pp': {
         const p = await this.proposalById(accountId, data.id);
         if (!p) return { toast: this.t(lang, 'expired') };
@@ -1163,6 +1164,81 @@ export class ChannelService {
           return { message: this.t(lang, 'trackFailed', { reason }), clear: true };
         }
       }
+    }
+  }
+
+  /** RULE-191: Confirm or Discard of a card of the Coordinator. It counts once, here or in the web app (EC-389). */
+  private async onDayCard(
+    { accountId, lang }: Ctx,
+    { id, choice }: Callback,
+  ): Promise<{ message?: string; toast?: string; clear?: boolean }> {
+    const { cards } = this.deps.coordinator;
+    try {
+      let calendarId: string | undefined;
+      if (choice.startsWith('c')) {
+        const { calendars, state } = await cards.get(accountId, id);
+        calendarId = calendars.find((c) => c.id.startsWith(choice.slice(1)))?.id;
+        if (state === 'open' && !calendarId) throw new AppError('APP_LINK_UNAVAILABLE');
+      }
+      const { card, counted } =
+        choice === 'x' ? await cards.discard(accountId, id) : await cards.confirm(accountId, id, calendarId);
+      const words = messagesFor(lang).dayCards;
+      if (!counted) return { message: words[`again_${card.state}`], clear: card.state !== 'open' };
+      const link = card.link && this.t(lang, 'open', { link: this.link(lang, card.link) });
+      const done = card.state === 'done' && card.entry;
+      return {
+        message: [
+          card.state === 'done' ? `✓ ${words[`saved_${card.kind}`]}` : words[`help_${card.state}`],
+          done ? dayCardText(lang, card) : '',
+          link ?? '',
+        ]
+          .filter(Boolean)
+          .join('\n'),
+        clear: true,
+      };
+    } catch (error) {
+      if (!(error instanceof AppError)) throw error;
+      if (error.code === 'NOT_FOUND') return { toast: this.t(lang, 'expired'), clear: true };
+      // The card is still open: the person can press another button.
+      const reasons = messagesFor(lang).errors as Record<string, string>;
+      return { message: reasons[error.code] ?? this.t(lang, 'failed') };
+    }
+  }
+
+  /** The cards of an answer, each with its own buttons (RULE-191). */
+  private async sendDayCards(
+    accountId: string,
+    messageId: string,
+    link: repo.LinkRow,
+    chatId: string,
+    lang: Lang,
+  ) {
+    const words = messagesFor(lang).dayCards;
+    for (const card of await this.deps.coordinator.cards.ofMessage(accountId, messageId)) {
+      if (card.state !== 'open') continue;
+      const button = (label: string, choice: string) => [
+        { text: clipText(label, 60), data: callbackData('dc', card.id, choice) },
+      ];
+      const result = await this.deliver(link, {
+        chatId,
+        text: `**${words[card.kind]}**\n${dayCardText(lang, card)}`,
+        language: lang,
+        buttons: [
+          button(words.confirm, 'y'),
+          ...card.calendars
+            .slice(0, 4)
+            .map((c) =>
+              button(
+                `${words.confirm} + ${c.provider === 'google' ? 'Google' : 'Outlook'}` +
+                  (card.calendars.length > 1 ? ` (${c.address})` : ''),
+                `c${c.id.slice(0, 8)}`,
+              ),
+            ),
+          button(words.discard, 'x'),
+        ],
+      });
+      // The card is in the web app too; the answer itself must not be sent again for it.
+      if (result.status !== 'ok') logger.warn({ event: this.event('day_card_failed'), code: result.code });
     }
   }
 
@@ -1282,7 +1358,9 @@ export class ChannelService {
           })
         : draft;
     }
-    return this.deliver(link, { chatId, text: body, language: lang, ai: true });
+    const sent = await this.deliver(link, { chatId, text: body, language: lang, ai: true });
+    if (sent.status === 'ok') await this.sendDayCards(accountId, messageId, link, chatId, lang);
+    return sent;
   }
 
   // --- Knowledge questions after a reply (CR-009, RULE-078; job `telegram.kb_question`) --------------------

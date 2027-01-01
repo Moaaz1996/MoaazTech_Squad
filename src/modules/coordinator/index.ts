@@ -1,33 +1,35 @@
 export {
   CoordinatorService,
   RESEND_AFTER_MS,
-  noteToApi,
   reminderToApi,
   taskToApi,
   type AgendaApi,
   type CoordinatorDeps,
   type FirePayload,
   type FireStage,
-  type NoteApi,
   type ParseResult,
   type ReminderApi,
   type ReportItems,
   type TaskApi,
 } from './service';
 export { describeInstant, normaliseInput, parseReminderText, type ParsedTime } from './parse';
+export type { DayCards, CardEntry, DayCard, DayCardKind, DayCardState } from './cards';
 export {
   ADVANCE_NOTICES,
-  createNoteSchema,
+  agendaEventSchema,
+  entryRefSchema,
   createReminderSchema,
   createTaskSchema,
+  dayCardConfirmSchema,
+  dayCardsQuerySchema,
   idSchema,
-  listNotesQuerySchema,
   listRemindersQuerySchema,
   listTasksQuerySchema,
   parseReminderSchema,
   reminderActionSchema,
-  updateNoteSchema,
   updateReminderSchema,
   updateTaskSchema,
   type CreateTaskInput,
 } from './schemas';
+
+export type { DayQuery } from './day';

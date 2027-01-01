@@ -83,6 +83,7 @@ const reminderPayload = z.object({
   dueAt: z.iso.datetime({ offset: true }),
   minutes: z.number().int().min(0).max(1440).optional(),
 });
+const lookPayload = z.object({ connectionId: z.uuid() });
 const meetingPayload = z.object({ meetingId: z.uuid() });
 /** CR-036: a job without a channel is from before Microsoft Teams. */
 const chatChannel = z.enum(['telegram', 'teams']).default('telegram');
@@ -313,6 +314,14 @@ export function createJobHandlers(services: HandlerServices): JobHandlers {
       retryDelaysMs: [30_000, 2 * MINUTE],
       async run(ctx) {
         await coordinator.fireReminder(ctx.accountId, payload(reminderPayload, ctx));
+      },
+    },
+
+    // CR-043 (RULE-190): what the person changed in Outlook or Google, and changes that could not be sent yet.
+    'calendar.look': {
+      retryDelaysMs: [],
+      async run(ctx) {
+        await coordinator.calendar.look(ctx.accountId, payload(lookPayload, ctx).connectionId);
       },
     },
 

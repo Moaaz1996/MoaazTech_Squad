@@ -289,7 +289,7 @@ describe('US-068 restore several Trash items (API-115; RULE-082)', () => {
     );
     expect(file!.trashed_at).toBeNull(); // RULE-075: with its conversation
     const live = await app.db.query(
-      `select 1 from public.note where id = any($1::uuid[]) and trashed_at is null`,
+      `select 1 from public.task where id = any($1::uuid[]) and trashed_at is null`, // RULE-192
       [notes],
     );
     expect(live).toHaveLength(3);

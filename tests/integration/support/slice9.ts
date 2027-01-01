@@ -363,6 +363,12 @@ export async function seedEveryArea(app: TestApp): Promise<void> {
     [a, new Date(now.getTime() + 86_400_000)],
   );
   await db.query(
+    `insert into public.calendar_link (account_id, owner_user_id, connection_id, task_id, event_id, state, changed_at)
+     select t.account_id, t.owner_user_id, c.id, t.id, 'event-1', 'ok', now()
+     from public.task t join public.app_connection c using (account_id, owner_user_id) where t.account_id = $1 limit 1`,
+    [a],
+  );
+  await db.query(
     `insert into public.reminder (account_id, text, due_at, time_zone) values ($1, 'Pay the rent', $2, 'Asia/Riyadh')`,
     [a, new Date(now.getTime() + 300_000)],
   );

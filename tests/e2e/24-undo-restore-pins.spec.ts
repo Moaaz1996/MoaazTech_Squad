@@ -4,7 +4,13 @@ import postgres from 'postgres';
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
 import { E2E } from './support/config';
-import { confirmInDialog, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
+import {
+  addEntry,
+  dayEntry,
+  confirmInDialog,
+  expectNoSeriousA11yViolations,
+  signedInContext,
+} from './support/helpers';
 
 /**
  * CR-012 build part 2: Undo after Move to Trash or Delete (FR-104, US-067: TC-256..TC-263, ADR-021), restore several
@@ -58,8 +64,8 @@ async function api<T = unknown>(
 
 const newThread = async (title: string) =>
   (await api<{ id: string }>(page, '/threads', { method: 'POST', body: { title } })).body.id;
-const newNote = async (body: string) =>
-  (await api<{ id: string }>(page, '/notes', { method: 'POST', body: { body } })).body.id;
+const newTask = async (title: string) =>
+  (await api<{ id: string }>(page, '/tasks', { method: 'POST', body: { title } })).body.id;
 
 async function unpinAll(p: Page) {
   for (const status of ['active', 'archived']) {
@@ -119,29 +125,16 @@ test('US-067 FR-104 TC-256 Undo after moving a conversation to the Trash brings 
   expect(trash.body.items.map((i) => i.id)).not.toContain(id);
 });
 
-test('US-067 FR-104 TC-257 Undo after Move to Trash for a note, a task and a knowledge item', async () => {
-  // Note
-  await page.goto('/en/coordinator/notes');
-  await page.getByTestId('note-body').fill('Undo note TC-257');
-  await page.getByTestId('note-add').click();
-  const note = page.locator('li', { hasText: 'Undo note TC-257' });
-  await note.getByRole('button', { name: en.coordinator.delete, exact: true }).click();
-  await expect(toast(page).getByRole('status')).toHaveText(en.coordinator.noteTrashed);
-  await expect(note).toHaveCount(0);
-  await undoButton(page).click();
-  await expect(toast(page).getByRole('status')).toHaveText(en.ui.restored);
-  await expect(note).toHaveCount(1);
-
+test('US-067 FR-104 TC-257 Undo after Move to Trash for a task and a knowledge item', async () => {
   // Task
-  await page.goto('/en/coordinator/tasks');
-  await page.getByTestId('task-title').fill('Undo task TC-257');
-  await page.getByTestId('task-add').click();
-  const task = page.getByTestId('task-list').locator('li', { hasText: 'Undo task TC-257' });
-  await expect(task).toHaveCount(1);
-  await task.getByRole('button', { name: en.coordinator.delete, exact: true }).click();
-  await expect(toast(page).getByRole('status')).toHaveText(en.ui.movedToTrash);
+  await page.goto('/en/my-day');
+  await addEntry(page, 'Undo task TC-257');
+  const task = dayEntry(page, 'Undo task TC-257');
+  await task.getByRole('button', { name: 'Delete: Undo task TC-257' }).click();
+  await expect(toast(page).getByRole('status')).toHaveText(en.myDay.deleted);
   await expect(task).toHaveCount(0);
   await undoButton(page).click();
+  await expect(toast(page).getByRole('status')).toHaveText(en.myDay.restored);
   await expect(task).toHaveCount(1);
 
   // Knowledge item
@@ -213,7 +206,7 @@ test('US-067 EC-081 TC-260 leaving the page sends the delete at once (with the C
   const sent = page.waitForRequest(
     (r) => r.method() === 'DELETE' && r.url().endsWith(`/scheduled-tasks/${taskId}`),
   );
-  await page.getByRole('link', { name: en.nav.coordinator }).first().click();
+  await page.getByRole('link', { name: en.nav.myDay }).first().click();
   const request = await sent;
   expect(request.headers()['x-requested-with']).toBe('msq');
   await expect.poll(() => hasTask(taskId)).toBe(false);
@@ -274,13 +267,10 @@ test('US-067 EC-082 TC-261 a second deletion closes the first Undo and sends its
   expect(await hasTask(b)).toBe(true);
 
   // A note moved to the Trash, then a permanent delete: the note stays restorable from the Trash.
-  const noteId = await newNote('Restorable note TC-261');
-  await page.goto('/en/coordinator/notes');
-  await page
-    .locator('li', { hasText: 'Restorable note TC-261' })
-    .getByRole('button', { name: en.coordinator.delete, exact: true })
-    .click();
-  await expect(toast(page).getByRole('status')).toHaveText(en.coordinator.noteTrashed);
+  const noteId = await newTask('Restorable note TC-261');
+  await page.goto('/en/my-day');
+  await page.getByRole('button', { name: 'Delete: Restorable note TC-261' }).click();
+  await expect(toast(page).getByRole('status')).toHaveText(en.myDay.deleted);
   await page.goto('/en/scheduled-tasks'); // the Trash Undo has nothing to send
   await rowB.getByRole('button', { name: en.tracking.delete }).click();
   await confirmInDialog(page, en.tracking.delete);
@@ -324,18 +314,15 @@ test('US-067 EC-080 TC-262 Undo of a knowledge file whose name was taken asks Re
 
 test('US-067 NFR-009 TC-263 the Undo toast: keyboard, announced, paused while focused, axe in both themes', async () => {
   await page.emulateMedia({ reducedMotion: 'reduce' });
-  await page.goto('/en/coordinator/notes');
-  for (const body of ['Keyboard note A', 'Keyboard note B']) {
-    await page.getByTestId('note-body').fill(body);
-    await page.getByTestId('note-add').click();
-    await expect(page.locator('li', { hasText: body })).toHaveCount(1);
+  await page.goto('/en/my-day');
+  for (const text of ['Keyboard entry A', 'Keyboard entry B']) {
+    await addEntry(page, text);
+    await expect(dayEntry(page, text)).toHaveCount(1);
   }
-  const remove = page
-    .locator('li', { hasText: 'Keyboard note A' })
-    .getByRole('button', { name: en.coordinator.delete, exact: true });
+  const remove = page.getByRole('button', { name: 'Delete: Keyboard entry A' });
   await remove.focus();
   await page.keyboard.press('Enter');
-  await expect(toast(page).getByRole('status')).toHaveText(en.coordinator.noteTrashed);
+  await expect(toast(page).getByRole('status')).toHaveText(en.myDay.deleted);
   const animation = await toast(page).evaluate((el) => getComputedStyle(el).animationDuration);
   expect(Number.parseFloat(animation)).toBeLessThanOrEqual(0.01);
   await undoButton(page).focus();
@@ -344,24 +331,20 @@ test('US-067 NFR-009 TC-263 the Undo toast: keyboard, announced, paused while fo
   await expectNoSeriousA11yViolations(page);
   await undoButton(page).focus();
   await page.keyboard.press('Enter');
-  await expect(page.locator('li', { hasText: 'Keyboard note A' })).toHaveCount(1);
-  await expect(page.locator('#notes-title')).toBeFocused();
+  await expect(dayEntry(page, 'Keyboard entry A')).toHaveCount(1);
+  await expect(page.locator('#my-day-list')).toBeFocused();
 
   // Space works too.
-  await page
-    .locator('li', { hasText: 'Keyboard note B' })
-    .getByRole('button', { name: en.coordinator.delete, exact: true })
-    .click();
+  await page.getByRole('button', { name: 'Delete: Keyboard entry B' }).click();
   await undoButton(page).focus();
   await page.keyboard.press('Space');
-  await expect(page.locator('li', { hasText: 'Keyboard note B' })).toHaveCount(1);
+  await expect(dayEntry(page, 'Keyboard entry B')).toHaveCount(1);
   await page.emulateMedia({ reducedMotion: null });
 
   // Arabic: «تراجع».
-  await page.goto('/ar/coordinator/notes');
+  await page.goto('/ar/my-day');
   await page
-    .locator('li', { hasText: 'Keyboard note B' })
-    .getByRole('button', { name: ar.coordinator.delete, exact: true })
+    .getByRole('button', { name: ar.myDay.deleteName.replace('{title}', 'Keyboard entry B') })
     .click();
   await expect(page.getByTestId('toast').getByRole('button', { name: ar.ui.undo })).toBeVisible();
   await expectNoSeriousA11yViolations(page);
@@ -370,10 +353,10 @@ test('US-067 NFR-009 TC-263 the Undo toast: keyboard, announced, paused while fo
 // --- Restore several (US-068) -----------------------------------------------------------------------------
 
 test('US-068 FR-107 TC-264 TC-265 tick five items and restore them in one call; problems are listed', async () => {
-  const notes = [await newNote('Bulk note 1'), await newNote('Bulk note 2'), await newNote('Bulk note 3')];
+  const notes = [await newTask('Bulk note 1'), await newTask('Bulk note 2'), await newTask('Bulk note 3')];
   const threads = [await newThread('Bulk chat 1'), await newThread('Bulk chat 2')];
-  const gone = await newNote('Bulk note restored elsewhere');
-  for (const id of [...notes, gone]) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  const gone = await newTask('Bulk note restored elsewhere');
+  for (const id of [...notes, gone]) await api(page, `/tasks/${id}`, { method: 'DELETE' });
   for (const id of threads) await api(page, `/threads/${id}`, { method: 'DELETE' });
 
   await page.goto('/en/trash');
@@ -395,12 +378,12 @@ test('US-068 FR-107 TC-264 TC-265 tick five items and restore them in one call; 
   await expect(page.getByTestId('selected-count')).toHaveText('0 selected');
 
   // EC-085: one item is restored on another device meanwhile; it is reported and stays ticked.
-  const keep = await newNote('Bulk note survivor');
-  await api(page, `/notes/${keep}`, { method: 'DELETE' });
+  const keep = await newTask('Bulk note survivor');
+  await api(page, `/tasks/${keep}`, { method: 'DELETE' });
   await page.reload();
   await page.getByRole('checkbox', { name: 'Select Bulk note restored elsewhere' }).check();
   await page.getByRole('checkbox', { name: 'Select Bulk note survivor' }).check();
-  await api(page, `/trash/note/${gone}/restore`, { method: 'POST' });
+  await api(page, `/trash/task/${gone}/restore`, { method: 'POST' });
   await bar.getByRole('button', { name: 'Restore selected (2)' }).click();
   const alert = page.getByTestId('not-restored');
   await expect(alert).toHaveAttribute('role', 'alert');
@@ -408,12 +391,12 @@ test('US-068 FR-107 TC-264 TC-265 tick five items and restore them in one call; 
   await expect(toast(page).getByRole('status')).toHaveText('1 item restored');
   await expect(page.getByRole('checkbox', { name: 'Select Bulk note restored elsewhere' })).toBeChecked();
   await expectNoSeriousA11yViolations(page);
-  for (const id of [...notes, gone, keep]) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  for (const id of [...notes, gone, keep]) await api(page, `/tasks/${id}`, { method: 'DELETE' });
 });
 
 test('US-177 TC-584 delete one item for good: Cancel keeps it, the question names it, a restored one is told (EC-365)', async () => {
-  const [first, second] = [await newNote('For good 1'), await newNote('For good 2')];
-  for (const id of [first, second]) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  const [first, second] = [await newTask('For good 1'), await newTask('For good 2')];
+  for (const id of [first, second]) await api(page, `/tasks/${id}`, { method: 'DELETE' });
   await page.goto('/en/trash');
   const list = page.getByTestId('trash-list');
   const button = (title: string) => page.getByRole('button', { name: `Delete ${title}` });
@@ -427,20 +410,20 @@ test('US-177 TC-584 delete one item for good: Cancel keeps it, the question name
   await dialog.getByRole('button', { name: en.trash.delete }).click();
   await expect(page.getByText('Deleted: For good 1')).toBeVisible();
   await expect(list).not.toContainText('For good 1');
-  expect((await api(page, `/trash/note/${first}/restore`, { method: 'POST' })).status).toBe(404);
-  await api(page, `/trash/note/${second}/restore`, { method: 'POST' }); // in another window
+  expect((await api(page, `/trash/task/${first}/restore`, { method: 'POST' })).status).toBe(404);
+  await api(page, `/trash/task/${second}/restore`, { method: 'POST' }); // in another window
   await button('For good 2').click();
   await dialog.getByRole('button', { name: en.trash.delete }).click();
   await expect(page.getByText(en.trash.deleteGone.replace('{title}', 'For good 2'))).toBeVisible();
   await expect(list).not.toContainText('For good 2');
-  await api(page, `/notes/${second}`, { method: 'DELETE' });
+  await api(page, `/tasks/${second}`, { method: 'DELETE' });
 });
 
 test('US-179 TC-586 delete the ticked items, then empty the Trash with more items than one page shows', async () => {
   const names = ['Several 1', 'Several 2', 'Several 3'];
   const ids: string[] = [];
-  for (const name of names) ids.push(await newNote(name));
-  for (const id of ids) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  for (const name of names) ids.push(await newTask(name));
+  for (const id of ids) await api(page, `/tasks/${id}`, { method: 'DELETE' });
   await page.goto('/en/trash');
   const list = page.getByTestId('trash-list');
   const bar = page.getByTestId('trash-selection-bar');
@@ -461,8 +444,8 @@ test('US-179 TC-586 delete the ticked items, then empty the Trash with more item
   // 52 more, seeded directly: as many API calls would reach the limit of requests per minute.
   const sql = postgres(`postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`, { max: 1 });
   try {
-    await sql`insert into public.note (account_id, owner_user_id, body, trashed_at)
-      select account_id, owner_user_id, 'Many ' || g, trashed_at from public.note, generate_series(1, 52) g
+    await sql`insert into public.task (account_id, owner_user_id, title, trashed_at)
+      select account_id, owner_user_id, 'Many ' || g, trashed_at from public.task, generate_series(1, 52) g
       where id = ${ids[2]!}`;
   } finally {
     await sql.end();
@@ -503,8 +486,8 @@ test('US-179 TC-586 delete the ticked items, then empty the Trash with more item
 test('US-068 NFR-009 TC-266 select all on this page; the header box is mixed; Arabic and phone width pass axe', async ({
   browser,
 }) => {
-  const ids = [await newNote('Select all A'), await newNote('Select all B')];
-  for (const id of ids) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  const ids = [await newTask('Select all A'), await newTask('Select all B')];
+  for (const id of ids) await api(page, `/tasks/${id}`, { method: 'DELETE' });
   await page.goto('/en/trash');
   const all = page.getByRole('checkbox', { name: en.trash.selectAll });
   const total = await page.getByTestId('trash-list').locator('li').count();

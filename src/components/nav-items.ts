@@ -13,7 +13,7 @@ export const NAV: readonly {
 }[] = [
   { href: '/', key: 'home', icon: 'home', quick: true },
   { href: '/chat', key: 'chat', icon: 'chat', quick: true },
-  { href: '/coordinator', key: 'coordinator', icon: 'coordinator', needsCoordinator: true, quick: true },
+  { href: '/my-day', key: 'myDay', icon: 'calendar', needsCoordinator: true, quick: true },
   { href: '/meetings', key: 'meetings', icon: 'meetings' },
   { href: '/reports', key: 'reports', icon: 'reports' },
   { href: '/knowledge', key: 'knowledge', icon: 'knowledge', testId: 'nav-knowledge', quick: true },

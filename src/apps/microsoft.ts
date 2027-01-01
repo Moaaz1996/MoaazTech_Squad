@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { apiRequest, DOWNLOAD_TIMEOUT_MS, readLimited, tokenRequest } from './oauth';
 import {
   AppProviderError,
+  isoOrNull,
   MAX_EVENTS,
   type AppEvent,
   type AppPart,
@@ -27,6 +28,7 @@ const eventSchema = z.looseObject({
   id: z.string().min(1),
   '@odata.etag': z.string().optional(),
   changeKey: z.string().optional(),
+  lastModifiedDateTime: z.string().nullish(),
   subject: z.string().nullish(),
   bodyPreview: z.string().nullish(),
   start: time,
@@ -59,7 +61,7 @@ const itemSchema = z.looseObject({
 });
 const MAX_ENTRIES = 200;
 const FIELDS =
-  'id,changeKey,subject,bodyPreview,start,end,isAllDay,isCancelled,isOrganizer,showAs,responseStatus,seriesMasterId,location,attendees';
+  'id,changeKey,lastModifiedDateTime,subject,bodyPreview,start,end,isAllDay,isCancelled,isOrganizer,showAs,responseStatus,seriesMasterId,location,attendees';
 
 const person = z.looseObject({
   emailAddress: z.looseObject({ address: z.string().nullish(), name: z.string().nullish() }),
@@ -142,15 +144,17 @@ function toEvent(raw: unknown): AppEvent | null {
     free: e.showAs === 'free' || e.responseStatus?.response === 'declined',
     seriesId: e.seriesMasterId ?? null,
     version: e.changeKey ?? e['@odata.etag'] ?? '',
+    changedAt: isoOrNull(e.lastModifiedDateTime),
   };
 }
 
 /** The body of a new or changed event; only the given fields. */
-function toBody(change: EventChange): Record<string, unknown> {
+function toBody(change: EventChange & Pick<EventDraft, 'quiet'>): Record<string, unknown> {
   const at = (value: string) => ({ dateTime: value.replace(/(\.\d+)?Z$/u, ''), timeZone: 'UTC' });
   const day = (value: string) => ({ dateTime: `${value}T00:00:00`, timeZone: 'UTC' });
   const when = change.allDay ? day : at;
   return {
+    ...(change.quiet ? { showAs: 'free', isReminderOn: false } : {}),
     ...(change.title === undefined ? {} : { subject: change.title }),
     ...(change.start === undefined ? {} : { start: when(change.start), isAllDay: change.allDay ?? false }),
     ...(change.end === undefined ? {} : { end: when(change.end) }),
@@ -269,18 +273,20 @@ export class MicrosoftApps implements AppProvider {
     return event;
   }
 
-  async createEvent(token: string, event: EventDraft, onceKey: string): Promise<void> {
-    await this.call(token, '/me/events', {
+  async createEvent(token: string, event: EventDraft, onceKey: string): Promise<AppEvent | null> {
+    const { body } = await this.call(token, '/me/events', {
       method: 'POST',
       body: { ...toBody(event), transactionId: onceKey },
     });
+    return toEvent(body);
   }
 
-  async updateEvent(token: string, before: AppEvent, change: EventChange): Promise<void> {
-    await this.call(token, `/me/events/${encodeURIComponent(before.id)}`, {
+  async updateEvent(token: string, before: AppEvent, change: EventChange): Promise<AppEvent | null> {
+    const { body } = await this.call(token, `/me/events/${encodeURIComponent(before.id)}`, {
       method: 'PATCH',
       body: toBody(change),
     });
+    return toEvent(body);
   }
 
   /** With guests everybody is told; without guests there is nobody to tell. */

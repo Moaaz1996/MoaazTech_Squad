@@ -24,6 +24,8 @@ export interface FakeEvent {
   mine?: boolean;
   seriesId?: string;
   version?: number;
+  /** When it was changed last; missing: the provider does not say. */
+  changedAt?: string;
 }
 /** OneDrive or Google Drive. In the double of Google only the files that were picked are here (`drive.file`). */
 export interface FakeFile {
@@ -275,6 +277,7 @@ export class FakeCalendar {
       return {
         id: e.id,
         changeKey: `v${e.version ?? 1}`,
+        lastModifiedDateTime: e.changedAt,
         subject: e.title,
         bodyPreview: e.description ?? '',
         start: at(e.start),
@@ -381,7 +384,7 @@ export class FakeCalendar {
         location: e.location,
         start: at(e.start),
         end: at(e.end),
-        updated: `v${e.version ?? 1}`,
+        updated: e.changedAt ?? `v${e.version ?? 1}`,
         organizer: { self: e.mine ?? true },
         recurringEventId: e.seriesId,
         attendees: (e.guests ?? []).map((email) => ({ email })),

@@ -197,3 +197,13 @@ export async function fakeTurnstile(page: Page): Promise<void> {
     }),
   );
 }
+
+/** Writes into the box of My day and saves what it proposes (RULE-189). */
+export async function addEntry(page: Page, text: string): Promise<void> {
+  await page.getByTestId('day-box').fill(text);
+  await page.getByRole('button', { name: en.myDay.add, exact: true }).click();
+  const proposal = page.getByTestId('day-proposal');
+  await proposal.getByRole('button', { name: en.myDay.save, exact: true }).click();
+  await expect(proposal).toHaveCount(0);
+}
+export const dayEntry = (page: Page, text: string) => page.getByTestId('day-entry').filter({ hasText: text });

@@ -56,7 +56,22 @@ const nextConfig: NextConfig = {
   },
   // The page behind it has no address of its own.
   async redirects() {
-    return [{ source: '/:locale(ar|en)/welcome', destination: '/:locale', permanent: false }];
+    return [
+      { source: '/:locale(ar|en)/welcome', destination: '/:locale', permanent: false },
+      // CR-043 (EC-386): the old pages of the Coordinator, in the app and in the workspace of the portal.
+      ...['', '/admin/workspace'].flatMap((place) => [
+        {
+          source: `/:locale(ar|en)${place}/coordinator/notes`,
+          destination: `/:locale${place}/my-day#part-undated`,
+          permanent: false,
+        },
+        {
+          source: `/:locale(ar|en)${place}/coordinator/:rest*`,
+          destination: `/:locale${place}/my-day`,
+          permanent: false,
+        },
+      ]),
+    ];
   },
   async headers() {
     return [

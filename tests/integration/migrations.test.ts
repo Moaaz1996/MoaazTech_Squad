@@ -69,7 +69,7 @@ describe('migrations', () => {
       'public.thread', 'public.chat_turn', 'public.message', 'public.message_citation', 'public.answer_rating',
       'public.document', 'public.message_document', 'public.document_chunk', 'public.kb_item',
       'public.kb_item_agent', 'public.proposal', 'public.daily_report', 'public.scheduled_task',
-      'public.task_run', 'public.reported_item', 'public.reminder', 'public.task', 'public.note',
+      'public.task_run', 'public.reported_item', 'public.reminder', 'public.task', 'public.note', 'public.calendar_link',
       'public.meeting', 'public.meeting_chunk', 'public.mom', 'public.notification',
       'public.notification_delivery', 'public.notification_preference', 'public.channel_link',
       'public.link_code', 'public.unlinked_contact', 'public.inbound_event', 'public.ai_usage',

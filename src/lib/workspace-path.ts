@@ -3,7 +3,7 @@
  * addresses of the user app do not exist in the portal: AI settings are its own page, anything else is its start page.
  */
 export const WORKSPACE_HOME = '/admin/workspace';
-const PAGES = ['/chat', '/knowledge', '/coordinator', '/notifications'];
+const PAGES = ['/chat', '/knowledge', '/my-day', '/notifications'];
 
 export function workspacePath(path: string): string {
   if (path === '/settings/ai' || path === '/settings/ai#guide') return '/admin/ai-connections';

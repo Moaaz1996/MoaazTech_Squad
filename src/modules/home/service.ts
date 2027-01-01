@@ -50,9 +50,9 @@ export class HomeService {
                 count(distinct thread_id) filter (where created_at < $3) as before
            from public.message where account_id = $1 and author_type = 'owner' and created_at >= $2
          union all
-         -- A task has no time of its own for "done" yet (DEV-281): its last change stands for it.
-         select 'tasks', count(*) filter (where updated_at >= $3), count(*) filter (where updated_at < $3)
-           from public.task where account_id = $1 and status = 'done' and trashed_at is null and updated_at >= $2
+         select 'tasks', count(*) filter (where coalesce(done_at, updated_at) >= $3),
+                count(*) filter (where coalesce(done_at, updated_at) < $3)
+           from public.task where account_id = $1 and status = 'done' and trashed_at is null and coalesce(done_at, updated_at) >= $2
          union all
          select 'meetings', count(*) filter (where created_at >= $3), count(*) filter (where created_at < $3)
            from public.meeting where account_id = $1 and trashed_at is null and created_at >= $2`,

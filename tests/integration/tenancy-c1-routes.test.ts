@@ -55,6 +55,7 @@ const PARAM_TABLES: Record<string, string | ((route: string) => string)> = {
   placeId: 'public.account_place',
   memoryId: 'public.agent_memory',
   actionId: 'public.app_action',
+  cardId: 'public.app_action',
   id: 'public.app_connection',
 };
 const PARAM_LITERALS: Record<string, string> = {
@@ -82,6 +83,7 @@ const BODIES: Record<string, unknown> = {
   'POST /apps/[id]/files/window': { place: 'knowledge' },
   'PATCH /app-actions/[actionId]': { version: 1, scope: 'one' },
   'POST /app-actions/[actionId]/confirm': { version: 1 },
+  'POST /day-cards/[cardId]/confirm': {},
   'PUT /agents/[agentId]/colour': { colour: 'lime' },
   'POST /agents/[agentId]/instruction-versions': { text: 'Hijacked instructions' },
   'PATCH /account/members/[userId]': { role: 'member' },
@@ -112,7 +114,6 @@ const BODIES: Record<string, unknown> = {
   },
   'POST /meetings/[meetingId]/mom/tasks': { actionItemIndexes: [0] },
   'PUT /messages/[messageId]/rating': { rating: 'good' },
-  'PATCH /notes/[noteId]': { body: 'Hijacked' },
   'PATCH /reminders/[reminderId]': { text: 'Hijacked' },
   'POST /reminders/[reminderId]/actions': { action: 'done' },
   'PATCH /scheduled-tasks/[taskId]': { topic: 'Hijacked' },

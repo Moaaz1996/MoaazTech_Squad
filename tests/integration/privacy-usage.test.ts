@@ -169,14 +169,13 @@ describe('US-055 export all my data (API-102, API-103)', () => {
     // CR-016 (RULE-087, TC-169 updated): readable copies and the index beside the JSON files; uploaded files unchanged.
     expect(paths).toContain('README.html');
     const readablePaths = paths.filter((p) => p.startsWith('readable/'));
-    expect(readablePaths).toHaveLength(8);
+    expect(readablePaths).toHaveLength(7); // CR-043: notes are tasks now
     expect(readablePaths).toEqual(
       expect.arrayContaining([
         'readable/agent-memory.csv',
         'readable/reminders.csv',
         'readable/tasks.csv',
         'readable/usage.csv',
-        expect.stringMatching(/^readable\/notes\/\d{4}-\d{2}-\d{2} Call the bank about the loan\.pdf$/),
         expect.stringMatching(/^readable\/meetings\/\d{4}-\d{2}-\d{2} Weekly sync\.pdf$/),
         'readable/reports/2026-11-20 Daily report.pdf',
         expect.stringMatching(/^readable\/chats\/\d{4}-\d{2}-\d{2} Contract questions\.pdf$/),

@@ -9,7 +9,6 @@ import { GET as getDashboard } from '@/app/api/v1/admin/dashboard/route';
 import { GET as searchUsage } from '@/app/api/v1/admin/search-usage/route';
 import { POST as openWorkspace } from '@/app/api/v1/admin/workspace/route';
 import { POST as addKnowledge } from '@/app/api/v1/kb/items/route';
-import { POST as createNote } from '@/app/api/v1/notes/route';
 import { GET as listNotifications } from '@/app/api/v1/notifications/route';
 import { POST as acknowledge } from '@/app/api/v1/privacy/data-transfer-acknowledgements/route';
 import { POST as createReminder } from '@/app/api/v1/reminders/route';
@@ -238,12 +237,11 @@ describe('US-158 the workspace works like the user app', () => {
     ).toEqual({ status: 'complete', content: expect.stringContaining('One two three.') as string });
   });
 
-  it('TC-544 knowledge, a note, a task and a reminder: in the portal and by e-mail to the staff address', async () => {
+  it('TC-544 knowledge, a task and a reminder: in the portal and by e-mail to the staff address', async () => {
     twoHosts();
     const account = await opened();
     // EC-233 compares due times with this moment of the database clock; the test clock is in the past.
     await app.db.query(`update public.account set state_changed_at = '2000-01-01' where id = $1`, [account]);
-    const note = await inside(account, createNote, 'POST', '/notes', { body: MARKER });
     const task = await inside(account, createTask, 'POST', '/tasks', { title: MARKER });
     const item = await inside(account, addKnowledge, 'POST', '/kb/items', {
       title: MARKER,
@@ -254,13 +252,15 @@ describe('US-158 the workspace works like the user app', () => {
       text: MARKER,
       dueAt: new Date(app.clock.now().getTime() + 3_600_000).toISOString(),
     });
-    expect([note.status, task.status, item.status, reminder.status]).toEqual([201, 201, 201, 201]);
+    expect([task.status, item.status, reminder.status]).toEqual([201, 201, 201]);
     app.clock.advance(3_600_000 + 1000);
     await app.tick();
     await app.tick();
     expect(app.email.sent).toHaveLength(1);
     expect(app.email.sent[0]!.to).toBe(PLATFORM_OWNER_EMAIL);
-    expect(app.email.sent[0]!.message.link).toBe(`${APP_ORIGIN}/en/admin/workspace/coordinator/reminders`);
+    expect(app.email.sent[0]!.message.link).toEqual(
+      expect.stringMatching(/\/en\/admin\/workspace\/my-day\?date=\d{4}-\d{2}-\d{2}$/),
+    );
     expect(
       await one(`select count(*)::int as n from public.notification where account_id = $1`, [account]),
     ).toEqual({ n: 1 });

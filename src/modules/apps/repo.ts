@@ -304,7 +304,8 @@ export interface NewCard {
 export interface ActionRow {
   id: string;
   connection_id: string;
-  message_id: string;
+  /** Null for a change that the person makes on the page My day (RULE-190). */
+  message_id: string | null;
   kind: ActionKind;
   payload: ActionPayload | Record<string, never>;
   before: ActionBefore | null;
@@ -322,7 +323,7 @@ const ACTION = `select a.id, a.connection_id, a.message_id, a.kind, a.payload, a
 
 export async function insertAction(
   db: Db,
-  args: NewCard & { accountId: string; messageId: string; expiresAt: Date; now: Date },
+  args: NewCard & { accountId: string; messageId: string | null; expiresAt: Date; now: Date },
 ): Promise<string> {
   const [row] = await db.query<{ id: string }>(
     `insert into public.app_action (account_id, connection_id, message_id, kind, payload, before, expires_at, created_at)
@@ -418,6 +419,17 @@ export async function endAction(
     [accountId, id, from, to, change.before ? jsonParam(change.before) : null, change.gone ?? false],
   );
   return rows.length > 0;
+}
+
+// --- My day (RULE-190) ------------------------------------------------------------------------------------------------
+
+/** `connection:event` of every event that belongs to a task or reminder; the entry is shown instead of it. */
+export async function linkedEvents(db: Db, accountId: string): Promise<Set<string>> {
+  const rows = await db.query<{ key: string }>(
+    `select connection_id || ':' || event_id as key from public.calendar_link where ${MINE} and event_id is not null`,
+    [accountId],
+  );
+  return new Set(rows.map((r) => r.key));
 }
 
 // --- Mail -------------------------------------------------------------------------------------------------------------

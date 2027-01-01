@@ -26,6 +26,7 @@ import {
   type FolderEntry,
   type AppProvider,
   type AppQuestion,
+  type EventChange,
   type AppReply,
   type MailApi,
   type MailSearch,
@@ -96,7 +97,7 @@ export interface AppTools extends AnswerTools {
 /** `AppAction` (API-265): a card. Times are local times of the person. */
 export interface AppAction {
   id: string;
-  messageId: string;
+  messageId: string | null;
   kind: repo.ActionKind;
   state: repo.ActionState;
   version: number;
@@ -169,6 +170,13 @@ export interface FileTarget {
   ): Promise<{ document: DocumentApi; duplicate: boolean }>;
   get(accountId: string, documentId: string): Promise<DocumentApi>;
   deleteStored(keys: string[]): Promise<void>;
+}
+
+/** A calendar that new entries of My day can go to. */
+export interface DayCalendar {
+  id: string;
+  provider: AppProviderId;
+  address: string;
 }
 
 /** Today must not wait for a calendar that hangs. */
@@ -489,18 +497,37 @@ export class AppService {
     return answer;
   }
 
-  /** Today and the daily report (RULE-151); null when no calendar is switched on for it. */
-  async day(
+  /** The connected calendars that the person can use now (RULE-190); `reconnect` ones are not among them. */
+  async calendars(accountId: string): Promise<DayCalendar[]> {
+    const { rows } = await this.linked(accountId, 'calendar', (r) => r.state === 'active');
+    return rows.map(({ id, provider, address }) => ({ id, provider, address }));
+  }
+
+  /** One calendar with a fresh key, for the entries of My day that belong to it. */
+  async openCalendar(
     accountId: string,
-    place: 'today' | 'report',
+    connectionId: string,
+  ): Promise<{ provider: AppProvider; key: string }> {
+    const { rows } = await this.linked(accountId, 'calendar', (r) => r.id === connectionId);
+    const [row] = rows;
+    if (!row) throw new AppProviderError('unavailable');
+    if (row.state !== 'active') throw new AppProviderError('reconnect');
+    return { provider: this.provider(row.provider), key: await this.token(accountId, row) };
+  }
+
+  /**
+   * RULE-189: the events of a period for My day, without those that belong to a task or reminder. Null when no calendar is
+   * switched on for it. A calendar that takes too long counts as failed.
+   */
+  async period(
+    accountId: string,
     from: Date,
     to: Date,
-  ): Promise<{
-    events: { id: string; title: string; at: string; end: string; allDay: boolean }[];
-    failed: boolean;
-  } | null> {
+    /** For an answer of this agent: only the calendars that the person opened for it (RULE-151). */
+    agentId?: string,
+  ): Promise<EventsAnswer | null> {
     const { rows } = await this.linked(accountId, 'calendar', (r) =>
-      place === 'today' ? r.in_today : r.in_report,
+      agentId === undefined ? r.in_today : r.agent_ids.includes(agentId),
     );
     if (rows.length === 0) return null;
     let timer: NodeJS.Timeout | undefined;
@@ -510,19 +537,51 @@ export class AppService {
         DAY_WAIT_MS,
       );
     });
-    const { events, failed } = await Promise.race([this.events(accountId, rows, from, to), late]).finally(
-      () => clearTimeout(timer),
+    const answer = await Promise.race([this.events(accountId, rows, from, to), late]).finally(() =>
+      clearTimeout(timer),
     );
+    const linked = await repo.linkedEvents(this.deps.db, accountId);
     return {
-      failed: failed.length > 0,
-      events: events.map(({ event, connection }) => ({
-        id: `${connection.id}:${sha256Hex(event.id).slice(0, 16)}`,
-        title: event.title,
-        at: event.start,
-        end: event.end,
-        allDay: event.allDay,
-      })),
+      ...answer,
+      events: answer.events.filter(
+        ({ event, connection }) =>
+          !linked.has(`${connection.id}:${event.id}`) && !linked.has(`${connection.id}:${event.seriesId}`),
+      ),
     };
+  }
+
+  /**
+   * RULE-190: the person wants to change or delete an event on the page My day. It becomes a card without a message, so that the same
+   * checks, the question of Google and the single use apply (RULE-153); the person's Confirm on the page sends it.
+   */
+  async prepareEvent(
+    accountId: string,
+    input: { connectionId: string; eventId: string; action: 'change' | 'delete' },
+    /** What an entry of My day has now, when Google wants the person's own answer for it. */
+    change: EventChange = {},
+  ): Promise<AppAction> {
+    const { db, clock } = this.deps;
+    try {
+      const { provider, key } = await this.openCalendar(accountId, input.connectionId);
+      const before = await provider.getEvent(key, input.eventId);
+      if (!before.canChange) throw new AppError('CONFLICT');
+      const now = clock.now();
+      const id = await repo.insertAction(db, {
+        accountId,
+        messageId: null,
+        connectionId: input.connectionId,
+        kind: input.action === 'change' ? 'event_update' : 'event_cancel',
+        payload: { event: { ...asDraft(before), ...change }, scope: 'one' },
+        before,
+        expiresAt: new Date(now.getTime() + CARD_TTL_MS),
+        now,
+      });
+      return await this.getCard(accountId, id);
+    } catch (error) {
+      if (!(error instanceof AppProviderError)) throw error;
+      if (error.failure === 'not_found') throw new AppError('NOT_FOUND');
+      throw new AppError(error.failure === 'reconnect' ? 'APP_RECONNECT_NEEDED' : 'SERVICE_UNAVAILABLE');
+    }
   }
 
   /** Every mailbox for itself, then all together, newest first. */

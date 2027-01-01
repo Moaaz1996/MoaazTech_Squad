@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto';
 
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 
+import { POST as retryCalendar } from '@/app/api/v1/agenda/calendar/route';
+import { POST as changeEvent } from '@/app/api/v1/agenda/event/route';
+import { POST as look } from '@/app/api/v1/agenda/look/route';
 import { GET as agenda } from '@/app/api/v1/agenda/today/route';
 import { POST as momTasks } from '@/app/api/v1/meetings/[meetingId]/mom/tasks/route';
-import { GET as listNotes, POST as createNote } from '@/app/api/v1/notes/route';
-import { DELETE as trashNote, PATCH as patchNote } from '@/app/api/v1/notes/[noteId]/route';
 import { POST as act } from '@/app/api/v1/reminders/[reminderId]/actions/route';
 import { DELETE as cancel, PATCH as patchReminder } from '@/app/api/v1/reminders/[reminderId]/route';
 import { POST as parse } from '@/app/api/v1/reminders/parse/route';
@@ -24,7 +25,7 @@ import { endPlan, givePlan, setCoordinator } from './support/plan';
 
 /**
  * Slice 6 Coordinator: US-033 reminders (API-068..073; RULE-030, RULE-031, RULE-032, RULE-038, EC-037, EC-038,
- * EC-060), US-034 tasks and agenda (API-074..078; RULE-037), US-032 notes (API-079..082; RULE-064). Reminders
+ * EC-060), US-034 tasks and agenda (API-074..078; RULE-037), RULE-192 notes of the Trash. Reminders
  * are delivered by the job runner through NotificationService (fake e-mail channel, no network).
  */
 
@@ -542,75 +543,63 @@ describe('US-034 tasks and today (API-074..078; RULE-037)', () => {
   });
 });
 
-describe('US-032 notes (API-079..082; RULE-064)', () => {
-  it('US-032 TC-104 search notes for "invoice" and delete the result: Trash for 30 days', async () => {
-    const a = await post(createNote, '/notes', { body: 'call supplier about invoice 552' });
-    expect(a.status).toBe(201);
-    const note = (await a.json()) as { id: string; createdVia: string };
-    expect(contractErrors('Note', note)).toEqual([]);
-    expect(note.createdVia).toBe('web');
-    await post(createNote, '/notes', { body: 'ملاحظة: اجتماع الميزانية يوم الأحد', createdVia: 'voice' });
-    const found = (await (
-      await call(listNotes, apiRequest('GET', '/notes?q=invoice', { cookie }))
-    ).json()) as {
-      items: { id: string }[];
+describe('RULE-192 no notes any more (EC-385)', () => {
+  it('US-183 TC-591 a note of the Trash comes back as a task without a date; after 30 days it is gone', async () => {
+    const note = async (body: string) => {
+      const [row] = await app.db.query<{ id: string }>(
+        `insert into public.note (account_id, body, created_via, trashed_at) values ($1, $2, 'voice', $3) returning id`,
+        [app.owner.accountId, body, app.clock.now()],
+      );
+      return row!.id;
     };
-    expect(found.items.map((n) => n.id)).toEqual([note.id]);
-    const arabic = (await (
-      await call(listNotes, apiRequest('GET', `/notes?q=${encodeURIComponent('الميزانية')}`, { cookie }))
-    ).json()) as {
-      items: { createdVia: string }[];
-    };
-    expect(arabic.items).toEqual([expect.objectContaining({ createdVia: 'voice' })]);
-    const edited = await call(
-      patchNote,
-      apiRequest('PATCH', `/notes/${note.id}`, { cookie, body: { body: 'call supplier about invoice 553' } }),
-      { noteId: note.id },
-    );
-    expect(((await edited.json()) as { body: string }).body).toMatch(/553/);
-    expect(
-      (await call(trashNote, apiRequest('DELETE', `/notes/${note.id}`, { cookie }), { noteId: note.id }))
-        .status,
-    ).toBe(204);
-    const after = (await (
-      await call(listNotes, apiRequest('GET', '/notes?q=invoice', { cookie }))
-    ).json()) as {
+    const restore = (id: string) =>
+      call(restoreItem, apiRequest('POST', `/trash/note/${id}/restore`, { cookie }), {
+        itemType: 'note',
+        itemId: id,
+      });
+    const long = await note('\n  Call the supplier \nabout invoice 552');
+    const short = await note('Buy paper');
+    const old = await note('Too late');
+    expect((await restore(long)).status).toBe(204);
+    expect((await restore(short)).status).toBe(204);
+    const tasks = (await (await call(listTasks, apiRequest('GET', '/tasks', { cookie }))).json()) as {
       items: unknown[];
     };
-    expect(after.items).toHaveLength(0);
-    const trash = (await (await call(listTrash, apiRequest('GET', '/trash', { cookie }))).json()) as {
-      items: { type: string; id: string; trashedAt: string; purgeAt: string }[];
-    };
-    const item = trash.items.find((i) => i.id === note.id);
-    expect(item?.type).toBe('note');
-    expect(new Date(item!.purgeAt).getTime() - new Date(item!.trashedAt).getTime()).toBe(30 * 24 * HOUR);
-    // After 30 days the note is gone for good.
+    expect(contractErrorsForArray('Task', tasks.items)).toEqual([]);
+    expect(tasks.items).toHaveLength(2);
+    expect(tasks.items).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: long,
+          title: 'Call the supplier',
+          details: 'Call the supplier \nabout invoice 552',
+          dueAt: null,
+          createdVia: 'voice',
+        }),
+        expect.objectContaining({ id: short, title: 'Buy paper', details: null }),
+      ]),
+    );
+    expect((await restore(long)).status).toBe(404);
     app.clock.advance(30 * 24 * HOUR + MINUTE);
     cookie = await signInOwner(app);
-    const gone = await call(restoreItem, apiRequest('POST', `/trash/note/${note.id}/restore`, { cookie }), {
-      itemType: 'note',
-      itemId: note.id,
-    });
-    expect(gone.status).toBe(410);
-    expect(await app.db.query(`select 1 from public.note where id = $1`, [note.id])).toHaveLength(0);
-    expect((await post(createNote, '/notes', { body: '   ' })).status).toBe(400);
+    expect((await restore(old)).status).toBe(410);
+    expect(await app.db.query(`select 1 from public.note`)).toHaveLength(0);
   });
 });
 
 describe('US-146 RULE-148 an account without the Coordinator', () => {
   afterEach(async () => setCoordinator(app, true));
 
-  it('TC-523 EC-287 the agenda, notes, tasks and reminders are refused and nothing is written', async () => {
+  it('TC-523 EC-287 My day, tasks and reminders are refused and nothing is written', async () => {
     const id = randomUUID();
     const req = (method: string, path: string, body?: unknown) =>
       apiRequest(method, path, { cookie, body, headers: { 'idempotency-key': randomUUID() } });
     await setCoordinator(app, false);
     const answers = await Promise.all([
       call(agenda, req('GET', '/agenda/today')),
-      call(listNotes, req('GET', '/notes')),
-      call(createNote, req('POST', '/notes', { body: 'x' })),
-      call(patchNote, req('PATCH', `/notes/${id}`, { body: 'x' }), { noteId: id }),
-      call(trashNote, req('DELETE', `/notes/${id}`), { noteId: id }),
+      call(look, req('POST', '/agenda/look')),
+      call(retryCalendar, req('POST', '/agenda/calendar', { kind: 'task', id })),
+      call(changeEvent, req('POST', '/agenda/event', { connectionId: id, eventId: 'e', action: 'delete' })),
       call(listTasks, req('GET', '/tasks')),
       call(createTask, req('POST', '/tasks', { title: 'x' })),
       call(patchTask, req('PATCH', `/tasks/${id}`, { title: 'x' }), { taskId: id }),
@@ -635,7 +624,7 @@ describe('US-146 RULE-148 an account without the Coordinator', () => {
   it('TC-524 EC-288 it is lost and chosen again: data is kept, a reminder due in between is not sent', async () => {
     await newReminder({ text: 'pay rent', dueAt: T('2026-11-22T11:00:00Z'), advanceNotices: [15] });
     await newReminder({ text: 'board call', dueAt: T('2026-11-22T15:00:00Z') });
-    await post(createNote, '/notes', { body: 'keep me' });
+    await post(createTask, '/tasks', { title: 'keep me' });
     await post(createTask, '/tasks', { title: 'Late', dueAt: T('2026-11-21T10:00:00Z') });
     await setCoordinator(app, false);
     await tickAt(T('2026-11-22T10:45:05Z'));
@@ -647,8 +636,9 @@ describe('US-146 RULE-148 an account without the Coordinator', () => {
     );
 
     await setCoordinator(app, true);
-    const notes = await call(listNotes, apiRequest('GET', '/notes', { cookie }));
-    expect(((await notes.json()) as { items: { body: string }[] }).items.map((n) => n.body)).toEqual([
+    const kept = await call(listTasks, apiRequest('GET', '/tasks', { cookie }));
+    expect(((await kept.json()) as { items: { title: string }[] }).items.map((n) => n.title)).toEqual([
+      'Late',
       'keep me',
     ]);
     await tickAt(T('2026-11-22T12:00:10Z')); // no second try of the one that was missed

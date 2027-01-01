@@ -5,6 +5,8 @@ import en from '../../messages/en.json' with { type: 'json' };
 import { totp } from '../support/totp';
 import { adminOrigin, E2E, upstreamOrigin } from './support/config';
 import {
+  addEntry,
+  dayEntry,
   emailedCode,
   expectNoSeriousA11yViolations,
   fakeTurnstile,
@@ -257,7 +259,7 @@ test('US-171 TC-572 the platform owner opens Teams; a customer gets the app, lin
   await write(code, 'Linked to MoaazTech Squad');
   await expect(page.getByTestId('teams-link')).toContainText('Test Person', { timeout: 15_000 });
   await expect(page.locator('input[name="reminder:teams"]')).toBeEnabled();
-  await write('note: written in Teams', 'Note saved');
+  await write('note: written in Teams', 'Saved as a task without a date');
   await page.goto('/ar/settings');
   await expect(page.getByTestId('teams-settings')).toContainText(ar.teams.adminNotice);
   expect(
@@ -314,8 +316,28 @@ test('US-147 US-150 US-153 TC-525 TC-529 the platform owner opens Google; a cust
   const calendar = (events?: unknown[]) =>
     page.request.post(`${upstreamOrigin}/__test/calendar`, { data: { provider: 'google', events } });
   await calendar([event]);
-  await page.goto('/en/coordinator');
+  await page.goto('/en/my-day');
   await expect(page.getByText('Budget review')).toBeVisible();
+
+  // US-185, TC-592 (RULE-190): only with the tick an entry is also in Google; a new title and a deletion reach it too.
+  const inGoogle = async () => (await calendar()).text();
+  await addEntry(page, 'Only in the app tomorrow at 10:00');
+  await expect(dayEntry(page, 'Only in the app')).toHaveCount(1);
+  expect(await inGoogle()).not.toContain('Only in the app');
+  await page.getByTestId('day-box').fill('Plan the workshop tomorrow at 11:00');
+  await page.getByRole('button', { name: en.myDay.add, exact: true }).click();
+  const proposal = page.getByTestId('day-proposal');
+  await proposal.getByRole('checkbox', { name: en.myDay.alsoCalendar }).check();
+  await expectNoSeriousA11yViolations(page);
+  await proposal.getByRole('button', { name: en.myDay.save, exact: true }).click();
+  const workshop = dayEntry(page, 'Plan the workshop');
+  await expect(workshop).toContainText('In Google Calendar');
+  expect(await inGoogle()).toContain('"title":"Plan the workshop"');
+  await workshop.getByRole('button', { name: 'Change: Plan the workshop' }).click();
+  const change = page.getByTestId('day-dialog');
+  await change.getByLabel(en.myDay.title, { exact: true }).fill('Plan the workshop again');
+  await change.getByRole('button', { name: en.myDay.save, exact: true }).click();
+  await expect.poll(inGoogle).toContain('"title":"Plan the workshop again"');
 
   await page.goto('/en/chat');
   await page.getByRole('button', { name: en.chat.newThread, exact: true }).click();
@@ -809,8 +831,8 @@ test('US-143 US-145 TC-515 TC-521 the customer chooses two agents for good; the 
   await expect(count).toHaveText('2 of 2 agents chosen');
   // US-146, TC-523 (RULE-148): this plan has no Coordinator, so there is no agenda, and no notes, tasks and reminders.
   await expect(customer.getByRole('link', { name: en.nav.chat, exact: true })).toBeVisible();
-  await expect(customer.getByRole('link', { name: en.nav.coordinator, exact: true })).toHaveCount(0);
-  await customer.goto('/en/coordinator/tasks');
+  await expect(customer.getByRole('link', { name: en.nav.myDay, exact: true })).toHaveCount(0);
+  await customer.goto('/en/my-day');
   await expect(customer).toHaveURL(/\/en$/);
   await customer.goto('/en/agents');
   await customer.waitForLoadState('networkidle');
@@ -896,7 +918,7 @@ test('US-138 TC-506 TC-508 the dashboard and the menu look like the user app; th
     en.admin.nav.settings,
     en.admin.nav.chat,
     en.admin.nav.knowledge,
-    en.admin.nav.coordinator,
+    en.admin.nav.myDay,
     en.admin.nav.notifications,
   ]);
   await expect(nav.getByTestId('active-marker')).toHaveCount(1);
@@ -1067,22 +1089,18 @@ test('US-158 TC-544 my workspace: empty at first, chat with the key of the platf
   await staff.getByRole('button', { name: en.kb.add, exact: true }).click();
   await expect(staff.locator('main').getByText('The platform fee is 20 dollars').last()).toBeVisible();
 
-  await openItem(en.admin.nav.coordinator);
-  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/coordinator$/);
-  const parts = staff.getByRole('navigation', { name: en.coordinator.navLabel });
-  await expect(parts.getByRole('link', { name: en.coordinator.navMeetings, exact: true })).toHaveCount(0);
-  for (const path of ['reminders', 'tasks', 'notes']) {
-    await staff.goto(`/en/admin/workspace/coordinator/${path}`);
-    await expect(staff.locator('main h1')).toBeVisible();
-    await expectNoSeriousA11yViolations(staff);
-  }
+  await openItem(en.admin.nav.myDay);
+  await expect(staff).toHaveURL(/\/en\/admin\/workspace\/my-day$/);
+  await addEntry(staff, 'Order paper for the office');
+  await expect(dayEntry(staff, 'Order paper for the office')).toHaveCount(1);
+  await expectNoSeriousA11yViolations(staff);
   await openItem(en.admin.nav.notifications);
   await expect(staff).toHaveURL(/\/en\/admin\/workspace\/notifications$/);
   await expect(staff.locator('main h1')).toBeVisible();
 
   // Arabic on a phone, without sideways scrolling.
   await staff.setViewportSize({ width: 360, height: 740 });
-  for (const path of ['chat', 'knowledge', 'coordinator']) {
+  for (const path of ['chat', 'knowledge', 'my-day']) {
     await staff.goto(`/ar/admin/workspace/${path}`);
     await expect(staff.locator('main h1')).toBeVisible();
     const overflow = await staff.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);

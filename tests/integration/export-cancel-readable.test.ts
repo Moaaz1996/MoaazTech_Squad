@@ -248,18 +248,22 @@ describe('US-095 readable copies in the export (RULE-087)', () => {
     setContainerForTests(app.container);
     await seedEveryArea(app);
     const a = app.owner.accountId;
-    // Arabic, English and mixed items; a title that looks like a formula; the first note is dated by local time.
-    await app.db.query(
-      `insert into public.note (account_id, body, created_at) values
-         ($1, E'خطة الأسبوع\nاجتماع مع Ahmed في 2026-12-14', '2026-12-01T21:30:00Z'),
-         ($1, 'Plan: call the bank', '2026-12-01T10:00:00Z'),
-         ($1, 'Plan: call the bank', '2026-12-01T10:00:00Z')`,
-      [a],
-    );
-    await app.db.query(
-      `insert into public.note (account_id, body, trashed_at, purge_at) values ($1, 'In the trash', now(), now())`,
-      [a],
-    );
+    // Arabic, English and mixed items; a title that looks like a formula; the first conversation is dated by local time.
+    const chat = async (content: string, createdAt: string, trashed = false) => {
+      const id = randomUUID();
+      await app.db.query(
+        `insert into public.thread (id, account_id, created_at, trashed_at) values ($1, $2, $3, case when $4 then now() end)`,
+        [id, a, createdAt, trashed],
+      );
+      await app.db.query(
+        `insert into public.message (account_id, thread_id, author_type, content, created_at) values ($1, $2, 'owner', $3, $4)`,
+        [a, id, content, createdAt],
+      );
+    };
+    await chat('خطة الأسبوع\nاجتماع مع Ahmed في 2026-12-14', '2026-12-01T21:30:00Z');
+    await chat('Plan: call the bank', '2026-12-01T10:00:00Z');
+    await chat('Plan: call the bank', '2026-12-01T10:00:00Z');
+    await chat('In the trash', '2026-12-01T10:00:00Z', true);
     await app.db.query(
       `insert into public.reminder (account_id, text, due_at, time_zone, advance_notices) values
          ($1, '=HYPERLINK("http://x")', '2026-12-20T07:00:00Z', 'Asia/Riyadh', '{15,60}'),
@@ -302,8 +306,8 @@ describe('US-095 readable copies in the export (RULE-087)', () => {
     expect(csv.some((l) => l.startsWith('"دفع الإيجار, ""الشهر"" القادم",2026-12-21 10:00,'))).toBe(true);
     expect(csv.some((l) => l.startsWith('Pay the rent,'))).toBe(true);
     const tasks = text(files, 'readable/tasks.csv');
-    expect(tasks).toContain("'@SUM(A1:A2) review,,,high,todo,"); // Coordinator tasks only (Q-8): assignee, due empty
-    expect(tasks).toContain('Send the proposal,Sara,');
+    expect(tasks).toContain("'@SUM(A1:A2) review,,,,high,todo,"); // Coordinator tasks only (Q-8): details, assignee, due empty
+    expect(tasks).toContain('Send the proposal,,Sara,');
     expect(tasks).not.toContain('SAMA circulars'); // tracking tasks stay in JSON
     const usage = text(files, 'readable/usage.csv');
     expect(usage.split('\r\n')[0]).toBe('When,Month,Agent,Kind,Model,Tokens in,Tokens out,Cost (USD)');
@@ -318,36 +322,35 @@ describe('US-095 readable copies in the export (RULE-087)', () => {
     expect(toCsv(['a'], [['x']])).toBe('﻿a\r\nx\r\n');
   });
 
-  it('US-095 TC-311 RULE-087 one PDF per note, minutes, report and chat; embedded font; Arabic text; owner time zone', async () => {
+  it('US-095 TC-311 RULE-087 one PDF per minutes, report and chat; embedded font; Arabic text; owner time zone', async () => {
     const { zip, readableFiles } = await build();
     const files = unzipSync(zip);
     const pdfs = Object.keys(files).filter((p) => p.startsWith('readable/') && p.endsWith('.pdf'));
-    // Notes: dated in Riyadh (21:30 UTC on the 1st is the 2nd local), numbered when two are equal, none for the Trash.
-    expect(pdfs).toContain('readable/notes/2026-12-02 خطة الأسبوع.pdf');
-    expect(pdfs).toContain('readable/notes/2026-12-01 Plan call the bank.pdf');
-    expect(pdfs).toContain('readable/notes/2026-12-01 Plan call the bank (2).pdf');
+    // Conversations: dated in Riyadh (21:30 UTC on the 1st is the 2nd local), numbered when two are equal, none for the Trash.
+    expect(pdfs).toContain('readable/chats/2026-12-02 خطة الأسبوع.pdf');
+    expect(pdfs).toContain('readable/chats/2026-12-01 Plan call the bank.pdf');
+    expect(pdfs).toContain('readable/chats/2026-12-01 Plan call the bank (2).pdf');
     expect(pdfs.some((p) => p.includes('In the trash'))).toBe(false);
-    expect(
-      pdfs.some((p) => /^readable\/notes\/\d{4}-\d{2}-\d{2} Call the bank about the loan\.pdf$/.test(p)),
-    ).toBe(true);
+    expect(pdfs.some((p) => p.startsWith('readable/notes/'))).toBe(false); // RULE-192: notes are tasks
     expect(pdfs.filter((p) => p.startsWith('readable/meetings/'))).toEqual([
       expect.stringMatching(/^readable\/meetings\/\d{4}-\d{2}-\d{2} Weekly sync\.pdf$/),
     ]);
     expect(pdfs.filter((p) => p.startsWith('readable/reports/'))).toEqual([
       'readable/reports/2026-11-20 Daily report.pdf',
     ]);
-    expect(pdfs.filter((p) => p.startsWith('readable/chats/'))).toEqual([
+    expect(pdfs.filter((p) => p.startsWith('readable/chats/'))).toHaveLength(4);
+    expect(pdfs).toContainEqual(
       expect.stringMatching(/^readable\/chats\/\d{4}-\d{2}-\d{2} Contract questions\.pdf$/),
-    ]);
+    );
     expect(readableFiles).toBe(pdfs.length + 4); // 3 lists and, since CR-032, what the agents remember
 
-    const arabicNote = files['readable/notes/2026-12-02 خطة الأسبوع.pdf']!;
-    const raw = Buffer.from(arabicNote).toString('latin1');
+    const arabicChat = files['readable/chats/2026-12-02 خطة الأسبوع.pdf']!;
+    const raw = Buffer.from(arabicChat).toString('latin1');
     expect(raw.startsWith('%PDF-')).toBe(true);
     expect(raw).toMatch(/\/FontName \/[A-Z]{6}\+IBMPlexSansArabic-Regular/); // the font is embedded
     // The text can be read back: Arabic letters, the English name and the date in order.
     const { extractText, getDocumentProxy } = await import('unpdf');
-    const read = await extractText(await getDocumentProxy(new Uint8Array(arabicNote)), { mergePages: true });
+    const read = await extractText(await getDocumentProxy(new Uint8Array(arabicChat)), { mergePages: true });
     expect(read.text).toContain('Ahmed');
     expect(read.text).toContain('2026-12-14');
     expect(read.text).toContain('2026-12-02 00:30'); // created 21:30 UTC, shown in the owner's time zone
@@ -429,7 +432,7 @@ describe('US-095 readable copies in the export (RULE-087)', () => {
     // Arabic interface: right-to-left page and Arabic headings.
     const ar = unzipSync((await buildExport(app.db, app.store, app.owner.accountId, meta('ar'))).zip);
     expect(text(ar, 'README.html')).toContain('<html lang="ar" dir="rtl">');
-    expect(text(ar, 'readable/tasks.csv')).toContain('المهمة,المسؤول,الموعد,الأولوية,الحالة,أُنشئت');
+    expect(text(ar, 'readable/tasks.csv')).toContain('المهمة,التفاصيل,المسؤول,الموعد,الأولوية,الحالة,أُنشئت');
   });
 
   it('US-095 TC-313 RULE-087 EC-101 a PDF that cannot be built never fails the export: "not available" in the index and the manifest', async () => {
@@ -439,18 +442,18 @@ describe('US-095 readable copies in the export (RULE-087)', () => {
     };
     const { zip, readableNotAvailable } = await build({ pdf: failing });
     const files = unzipSync(zip);
-    expect(readableNotAvailable).toBe(2); // both notes with that first line
+    expect(readableNotAvailable).toBe(2); // both conversations with that first line
     const manifest = JSON.parse(text(files, 'manifest.json')) as {
       readableNotAvailable: { kind: string; title: string }[];
     };
-    expect(manifest.readableNotAvailable.map((n) => n.kind)).toEqual(['note', 'note']);
+    expect(manifest.readableNotAvailable.map((n) => n.kind)).toEqual(['chat', 'chat']);
     const readme = text(files, 'README.html');
     expect(readme).toContain('Not available');
     expect(readme).toContain('Plan call the bank');
     expect(Object.keys(files).some((p) => p.includes('Plan call the bank'))).toBe(false);
     // The data is still in the JSON, and the other copies are there.
-    expect(text(files, 'notes.json')).toContain('Plan: call the bank');
-    expect(Object.keys(files)).toContain('readable/notes/2026-12-02 خطة الأسبوع.pdf');
+    expect(text(files, 'threads.json')).toContain('Plan: call the bank');
+    expect(Object.keys(files)).toContain('readable/chats/2026-12-02 خطة الأسبوع.pdf');
     // No PDF library at all (null): CSV and the index are still written.
     const none = unzipSync((await build({ pdf: null })).zip);
     expect(Object.keys(none).filter((p) => p.startsWith('readable/') && p.endsWith('.pdf'))).toEqual([]);

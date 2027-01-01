@@ -13,5 +13,5 @@ export const POST = withApi('POST /api/v1/reminders/parse', async (request, ctx)
     rateLimit: { bucket: 'reminder-parse', rule: RATE_LIMITS.parseReminder },
   });
   const body = await parseJsonBody(request, parseReminderSchema, { locale: ctx.locale });
-  return jsonResponse(await container().coordinator.parse(user.accountId, body.text, ctx.locale));
+  return jsonResponse(await container().coordinator.parse(user.accountId, body.text, ctx.locale, body.entry));
 });

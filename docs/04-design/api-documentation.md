@@ -823,7 +823,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 | Rate limit | 3/day per account |
 
 **Request:** No body.  
-**Validation & business rules:** Starts the `privacy.export` job at once. ZIP with one JSON file per area (account, settings, agents, threads, knowledge, documents, notes, tasks, reminders, meetings, reports, tracking, notifications, usage, activity log, privacy), `files/` with original documents, extracted text, meeting transcripts and kept audio, and `manifest.json` (counts and what is not included). Excludes API keys and channel credentials: secret tables are left out and secret / chat-id columns removed (RULE-050, RULE-063). CR-005 (DEV-94): 3 per day per account, counting every accepted request including one answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed. CR-007 (owner decision D-2, 2026-11-28; SEC-006): requires `X-Reauth-Token` from API-007 (valid 5 minutes); without a valid token → `403 REAUTH_REQUIRED`, no export is started and nothing counts towards the daily limit (TD-058). **CR-016 (RULE-087):** the ZIP also holds readable copies beside the JSON: `readable/notes`, `readable/minutes`, `readable/reports` and `readable/chats` (one PDF each), `readable/reminders.csv`, `readable/tasks.csv`, `readable/usage.csv`, and `README.html` at the top linking every file; `manifest.json` lists them and any copy marked "not available" (EC-101). A cancelled request still counts towards the daily limit (RULE-086).  
+**Validation & business rules:** Starts the `privacy.export` job at once. ZIP with one JSON file per area (account, settings, agents, threads, knowledge, documents, notes, tasks, reminders, meetings, reports, tracking, notifications, usage, activity log, privacy), `files/` with original documents, extracted text, meeting transcripts and kept audio, and `manifest.json` (counts and what is not included). Excludes API keys and channel credentials: secret tables are left out and secret / chat-id columns removed (RULE-050, RULE-063). CR-005 (DEV-94): 3 per day per account, counting every accepted request including one answered `409 EXPORT_IN_PROGRESS`; the owner gets a system alert when the export is ready or failed. CR-007 (owner decision D-2, 2026-11-28; SEC-006): requires `X-Reauth-Token` from API-007 (valid 5 minutes); without a valid token → `403 REAUTH_REQUIRED`, no export is started and nothing counts towards the daily limit (TD-058). **CR-016 (RULE-087):** the ZIP also holds readable copies beside the JSON: `readable/minutes`, `readable/reports` and `readable/chats` (one PDF each), `readable/reminders.csv`, `readable/tasks.csv`, `readable/usage.csv`, and `README.html` at the top linking every file; `manifest.json` lists them and any copy marked "not available" (EC-101). A cancelled request still counts towards the daily limit (RULE-086). **CR-043:** notes are tasks, so there are no PDFs of notes any more; `readable/tasks.csv` has the details.  
 **Responses:** `202` Export job started. **Errors:** `401 UNAUTHENTICATED`, `403 REAUTH_REQUIRED` (CR-007), `409 EXPORT_IN_PROGRESS`, `409 IDEMPOTENCY_KEY_REUSED`, `429 RATE_LIMITED`.  
 **Side effects:** Starts the `privacy.export` job at once; owner notified (system alert) when ready or failed; `activity_log` (`export_requested`).  
 
@@ -1772,7 +1772,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 **Side effects:** None.  
 
 
-### 3.14 Reminders, tasks, notes, agenda
+### 3.14 Reminders, tasks, agenda (My day)
 
 #### API-068 — List reminders — `GET /reminders`
 
@@ -1897,7 +1897,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 | Idempotent | Yes (`Idempotency-Key`) |
 | Rate limit | 120/min per session |
 
-**Request:** JSON `CreateTaskRequest`: `title`*, `assignee`, `dueAt`, `priority`, `status` (`*` = required).  
+**Request:** JSON `CreateTaskRequest`: `title`*, `details` (CR-043, up to 20,000 characters), `assignee`, `dueAt`, `priority`, `status`, `calendarConnectionId` (CR-043: also add it to this calendar, RULE-190) (`*` = required).  
 **Validation & business rules:** Defaults: priority medium, status To do (RULE-037). CR-005 (DEV-88): optional `assignee` (1–200 characters).  
 **Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`.  
 **Side effects:** None.  
@@ -1950,67 +1950,36 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 **Responses:** `200` Agenda. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
-#### API-079 — List or search notes — `GET /notes`
+#### API-079 to API-082 — Notes — removed (CR-043, RULE-192)
 
-| Field | Value |
-|---|---|
-| Stories | US-032 |
-| Requirements | FR-032 |
-| Rules | — |
-| Auth | Owner session cookie (+ CSRF header on writes) |
-| Idempotent | Yes (safe read) |
-| Rate limit | 120/min per session |
+`/notes` and `/notes/{noteId}` no longer exist: a note is a task without a date (API-075 with `details`). Notes that were in the Trash can still be read, restored and deleted there until their 30 days end
+(API-106, API-107, API-274, API-276). The numbers are not used again.
 
-**Request:** No body.  
-**Responses:** `200` Page of notes. **Errors:** `401 UNAUTHENTICATED`.  
-**Side effects:** None.  
+#### API-277 — Look into the connected calendars — `POST /agenda/look` (CR-043, RULE-190)
 
-#### API-080 — Create a note (typed or from a confirmed voice transcript) — `POST /notes`
+Signed-in person (+ CSRF header), 120/min per session. No body. My day calls it when it opens: what the person changed in Outlook or Google since the last look is taken over into the linked entries (EC-382, EC-387,
+EC-388). The same look runs as the job `calendar.look`. **Responses:** `200` `CalendarLook`. A calendar that does not answer changes nothing (EC-381).
 
-| Field | Value |
-|---|---|
-| Stories | US-032 |
-| Requirements | FR-032 |
-| Rules | — |
-| Auth | Owner session cookie (+ CSRF header on writes) |
-| Idempotent | Yes (`Idempotency-Key`) |
-| Rate limit | 120/min per session |
+#### API-278 — Try again to save or remove the event of an entry — `POST /agenda/calendar` (CR-043, EC-381)
 
-**Request:** JSON `CreateNoteRequest`: `body`*, `createdVia` (`*` = required).  
-**Responses:** `201` Created. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `409 IDEMPOTENCY_KEY_REUSED`.  
-**Side effects:** None.  
+Signed-in person (+ CSRF header), 120/min per session. **Request:** `CalendarRetry`: the entry (`kind`, `id`). The entry itself is saved already; only its event is made, changed or removed. **Responses:** `200` with `card`
+when Google wants the answer of the person first (DEF-055): answer with API-266 and call this once more. **Errors:** `404 NOT_FOUND`, `409 CONFLICT`, `503 SERVICE_UNAVAILABLE`.
 
-#### API-081 — Edit a note — `PATCH /notes/{noteId}`
+#### API-279 — Make a card to change or delete an event of a connected calendar — `POST /agenda/event` (CR-043, RULE-153)
 
-| Field | Value |
-|---|---|
-| Stories | US-032 |
-| Requirements | FR-032 |
-| Rules | — |
-| Auth | Owner session cookie (+ CSRF header on writes) |
-| Idempotent | No |
-| Rate limit | 120/min per session |
+Signed-in person (+ CSRF header), 120/min per session. **Request:** `AgendaEventRequest`. For events that were not made from an entry. Nothing reaches the calendar before the Confirm of API-266. **Responses:** `201` `AppAction`.
+**Errors:** `404 NOT_FOUND`, `409 CONFLICT`, `503 SERVICE_UNAVAILABLE`.
 
-**Request:** JSON `UpdateNoteRequest`: `body`* (`*` = required).  
-**Responses:** `200` Updated. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
-**Side effects:** None.  
+#### API-280 — Cards of the Coordinator — `GET /day-cards?threadId=`, `GET /day-cards/{cardId}`, `DELETE /day-cards/{cardId}` (CR-043, RULE-191)
 
-#### API-082 — Move a note to Trash — `DELETE /notes/{noteId}`
+Signed-in person (+ CSRF header on DELETE), 120/min per session. The cards for a new, changed, done or deleted entry that the Coordinator prepared in one conversation; only the person's own. DELETE discards an open
+card; a card that has ended stays as it is (EC-389). **Responses:** `200` `DayCardList` or `DayCard`. **Errors:** `404 NOT_FOUND`.
 
-| Field | Value |
-|---|---|
-| Stories | US-032, US-067 |
-| Requirements | FR-032, FR-104 |
-| Rules | RULE-064, RULE-079 |
-| Auth | Owner session cookie (+ CSRF header on writes) |
-| Idempotent | Yes (same result) |
-| Rate limit | 120/min per session |
+#### API-281 — Confirm a card — `POST /day-cards/{cardId}/confirm` (CR-043, RULE-191)
 
-**Request:** No body.  
-**CR-012 (RULE-079):** the toast offers Undo for 6 s, which calls API-107.  
-**Responses:** `204` Moved to Trash. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
-**Side effects:** None.  
-
+Signed-in person (+ CSRF header), 120/min per session. **Request:** `DayCardConfirm`: optional `calendarConnectionId` to add a new entry with a time to that calendar too (RULE-190). Saves once: a second press, also after
+Telegram or Teams, changes nothing and returns the card as it is (EC-384, EC-389). An entry that was changed or deleted meanwhile makes the card `changed`. The buttons in Telegram and Teams use the same step
+with the linked person. **Responses:** `200` `DayCard`. **Errors:** `404 NOT_FOUND`, `409 CONFLICT`.
 
 ### 3.15 Meeting recording, transcript, MoM
 
@@ -4649,10 +4618,7 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-076 | PATCH | `/tasks/{taskId}` | US-034 |
 | API-077 | DELETE | `/tasks/{taskId}` | US-034, US-067 |
 | API-078 | GET | `/agenda/today` | US-034, US-052 |
-| API-079 | GET | `/notes` | US-032 |
-| API-080 | POST | `/notes` | US-032 |
-| API-081 | PATCH | `/notes/{noteId}` | US-032 |
-| API-082 | DELETE | `/notes/{noteId}` | US-032, US-067 |
+| API-079..API-082 | — | `/notes` | Removed (CR-043) |
 | API-083 | POST | `/meetings` | US-035, US-038 |
 | API-084 | POST | `/meetings/{meetingId}/chunks/upload-url` | US-035 |
 | API-085 | POST | `/meetings/{meetingId}/chunks/{seq}/complete` | US-035, US-036 |
@@ -4848,3 +4814,8 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-274 | DELETE | `/trash/{itemType}/{itemId}` | US-177 (CR-038) |
 | API-275 | POST | `/meetings/{meetingId}/people` | US-178 (CR-039) |
 | API-276 | POST | `/trash/delete` | US-179 (CR-040) |
+| API-277 | POST | `/agenda/look` | US-185 (CR-043) |
+| API-278 | POST | `/agenda/calendar` | US-185 (CR-043) |
+| API-279 | POST | `/agenda/event` | US-185 (CR-043) |
+| API-280 | GET, DELETE | `/day-cards`, `/day-cards/{cardId}` | US-184 (CR-043) |
+| API-281 | POST | `/day-cards/{cardId}/confirm` | US-184 (CR-043) |

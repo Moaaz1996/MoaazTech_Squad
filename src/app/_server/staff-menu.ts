@@ -19,7 +19,7 @@ export interface StaffMenuItem {
     | 'settings'
     | 'chat'
     | 'knowledge'
-    | 'coordinator'
+    | 'myDay'
     | 'notifications';
   href: string;
   icon:
@@ -35,7 +35,7 @@ export interface StaffMenuItem {
     | 'settings'
     | 'chat'
     | 'knowledge'
-    | 'coordinator'
+    | 'calendar'
     | 'notifications';
   /** CR-028 (FR-178): "My workspace" of the platform owner; the others are the group "Platform". */
   group?: 'workspace';
@@ -63,7 +63,7 @@ const MENU: readonly (StaffMenuItem & {
     [
       { key: 'chat', href: '/admin/workspace/chat', icon: 'chat' },
       { key: 'knowledge', href: '/admin/workspace/knowledge', icon: 'knowledge' },
-      { key: 'coordinator', href: '/admin/workspace/coordinator', icon: 'coordinator' },
+      { key: 'myDay', href: '/admin/workspace/my-day', icon: 'calendar' },
       { key: 'notifications', href: '/admin/workspace/notifications', icon: 'notifications' },
     ] as const
   ).map((item) => ({ ...item, group: 'workspace' as const, platformOwnerAction: 'workspace.open' as const })),

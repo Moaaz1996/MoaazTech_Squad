@@ -57,6 +57,8 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     // CR-035: which accounts at Microsoft and Google are connected; no key. Calendars are not copied, so there is no more.
     { table: 'public.app_connection', omit: ['external_id', 'secret_id'] },
     { table: 'public.app_recipient', omit: ['address_hash'] },
+    // CR-043: which entries are also in a calendar
+    { table: 'public.calendar_link', omit: ['event_id', 'event_version', 'busy_until'] },
   ],
   'agents.json': [
     // RULE-114, RULE-085: the settings of the account; the agents themselves belong to the platform.
@@ -424,25 +426,6 @@ async function addReadableCopies(
     return g;
   };
 
-  // Notes: a note has no title, its first line names the file.
-  const notesGroup = group(`${t.note} (PDF)`);
-  const notes = await db.query<{ id: string; body: string; created_at: Date }>(
-    `select id, body, created_at from public.note where account_id = $1 and trashed_at is null
-     order by created_at, id`,
-    [accountId],
-  );
-  for (const n of notes) {
-    const title = firstLine(n.body, t.note);
-    await addPdf(notesGroup, 'readable/notes', 'note', n.id, localDate(n.created_at, zone), title, {
-      title,
-      language: lang,
-      blocks: [
-        { kind: 'meta', text: `${t.created}: ${localDateTime(n.created_at, zone)}` },
-        ...lines(n.body),
-      ],
-    });
-  }
-
   // Meeting minutes.
   const minutesGroup = group(`${t.minutes} (PDF)`);
   const minutes = await db.query<{
@@ -619,13 +602,14 @@ async function addReadableCopies(
   );
   const tasks = await db.query<{
     title: string;
+    details: string | null;
     assignee: string | null;
     due_at: Date | null;
     priority: string;
     status: string;
     created_at: Date;
   }>(
-    `select title, assignee, due_at, priority, status, created_at from public.task
+    `select title, details, assignee, due_at, priority, status, created_at from public.task
      where account_id = $1 and trashed_at is null order by created_at, id`,
     [accountId],
   );
@@ -635,6 +619,7 @@ async function addReadableCopies(
       [...t.taskCols],
       tasks.map((k) => [
         k.title,
+        k.details ?? '',
         k.assignee ?? '',
         localDateTime(k.due_at, zone),
         k.priority,

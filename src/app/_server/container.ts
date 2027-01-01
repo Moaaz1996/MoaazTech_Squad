@@ -957,6 +957,7 @@ export function buildContainer(parts: ContainerParts): Container {
     memory: { recall: (...args) => memory.recall(...args), block: memoryBlock },
     apps,
     meetings: { tools: (context) => meetings.tools(context) },
+    day: { tools: (context) => coordinator.cards.tools(context) },
   });
   const engine = new TurnEngine({
     db,

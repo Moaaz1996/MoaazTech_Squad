@@ -79,15 +79,15 @@ test('US-041 TC-130 link Telegram from Settings with a one-time code; both sides
   await expect(page.getByText(en.notificationTemplates.telegramLinked.title).first()).toBeVisible();
 });
 
-test('US-032 TC-103 a note sent on Telegram is in Notes', async () => {
-  await tell('note: call supplier about invoice 552', 'Note saved');
-  await page.goto('/en/coordinator/notes');
+test('US-032 TC-103 RULE-192 a note sent on Telegram is a task without a date', async () => {
+  await tell('note: call supplier about invoice 552', 'Saved as a task without a date');
+  await page.goto('/en/my-day');
   await expect(page.getByText('call supplier about invoice 552')).toBeVisible();
 });
 
 test('US-043 TC-182 "remind me tomorrow 9am call the bank" creates the reminder and confirms it', async () => {
   await tell('remind me tomorrow 9am call the bank', 'Reminder saved: call the bank, Tomorrow 09:00');
-  await page.goto('/en/coordinator/reminders');
+  await page.goto('/en/my-day');
   await expect(page.getByText('call the bank').first()).toBeVisible();
 });
 
