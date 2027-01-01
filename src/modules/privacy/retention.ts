@@ -1,6 +1,6 @@
 import type { Db, SystemDb } from '@/lib/db/types';
 import { logger } from '@/lib/logger';
-import type { ObjectStore } from '@/lib/storage/object-store';
+import { STORAGE_PREFIX, type ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
 
 import * as repo from './repo';
@@ -87,6 +87,10 @@ export class RetentionService {
       await store.delete(chunk.storage_key);
       await repo.clearChunkAudio(db, accountId, chunk.id);
     }
+    // DEF-059: also a part that was uploaded but never reported to us.
+    for (const id of new Set(due.map((chunk) => chunk.meeting_id)))
+      for (const key of await store.list(`${STORAGE_PREFIX.meetingAudio}${accountId}/${id}/`))
+        await store.delete(key);
     return due.length;
   }
 

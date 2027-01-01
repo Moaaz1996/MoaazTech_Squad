@@ -207,14 +207,15 @@ describe('US-174 video of an online meeting (RULE-176)', () => {
     const id = await begin();
     await upload(id, 0, wavBytes(3));
     await upload(id, 0, video(), 'video');
+    await app.store.put(`meeting-audio/${account}/${id}/01-video.webm`, 'x', 'video/webm'); // DEF-059: never reported to us
     await done(id);
     const files = () => [...app.store.objects.keys()].filter((k) => k.startsWith('meeting-audio/'));
-    expect(files()).toHaveLength(2);
+    expect(files()).toHaveLength(3);
     await on(id, patchMeeting, 'PATCH', '', { keepAudio: true });
     app.clock.advance(31 * DAY);
     const night = () => inAccount(() => app.container.retention.nightly(account));
     expect((await night()).failed).toEqual([]);
-    expect(files()).toHaveLength(2);
+    expect(files()).toHaveLength(3);
     await rows(`update public.meeting set keep_audio = false`);
     expect((await night()).failed).toEqual([]);
     expect(files()).toHaveLength(0);

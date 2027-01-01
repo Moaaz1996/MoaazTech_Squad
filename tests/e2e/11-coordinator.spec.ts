@@ -455,7 +455,16 @@ test('US-178 names from the screen: a picture goes to the server after 10 second
   await expect(page.getByTestId('online-rules')).toContainText(en.meetings.rule_people);
   await page.getByTestId('consent').first().check();
   await shareDialog('sound');
-  await page.getByTestId('record').click();
+  // DEF-060: two fast clicks are one meeting. DEF-058: a part is sent again when the connection was away for a moment.
+  let begun = 0;
+  page.on('request', (r) => {
+    if (r.method() === 'POST' && r.url().endsWith('/api/v1/meetings')) begun += 1;
+  });
+  let tries = 0;
+  await page.route('**/chunks/upload-url', (route) =>
+    (tries += 1) === 1 ? route.abort() : route.fallback(),
+  );
+  await page.getByTestId('record').dblclick();
   await expect(page.getByTestId('people-found')).toContainText('Omar Said, Lina', { timeout: 20_000 });
   expect(pictures).toEqual([{ type: 'image/jpeg', head: [0xff, 0xd8, 0xff], bytes: expect.any(Number) }]);
   expect(pictures[0]?.bytes).toBeGreaterThan(500);
@@ -464,6 +473,26 @@ test('US-178 names from the screen: a picture goes to the server after 10 second
     timeout: 30_000,
   });
   await page.unroute('**/api/v1/meetings/*/people');
+  await page.unroute('**/chunks/upload-url');
+  expect({ begun, tries }).toEqual({ begun: 1, tries: 2 });
+});
+
+test('DEF-060 opening another page of the app ends the recording and saves it', async () => {
+  await page.goto('/en/meetings');
+  await page.getByTestId('place-online').check();
+  await page.getByTestId('consent').first().check();
+  await shareDialog('sound');
+  await page.getByTestId('record').click();
+  await expect(page.getByTestId('recording-time')).toContainText('0:00:02', { timeout: 15_000 });
+  const finished = page.waitForResponse((r) => r.url().endsWith('/finish') && r.status() === 202);
+  await page.getByRole('link', { name: en.trash.title }).first().click();
+  await finished;
+  await expect(page).toHaveURL(/\/trash$/);
+  expect(
+    await page.evaluate(() =>
+      (window as unknown as { shared: MediaStream }).shared.getTracks().map((track) => track.readyState),
+    ),
+  ).toEqual(['ended', 'ended']);
 });
 
 test('US-050 Coordinator and meetings in Arabic (RTL), axe clean', async () => {

@@ -389,22 +389,12 @@ export async function idleRecordings(db: Db, accountId: string, before: Date): P
   return rows.map((r) => r.id);
 }
 
-/** RULE-064: meetings 30 days in the Trash, with their storage keys for deletion. */
-export async function purgeExpired(db: Db, accountId: string, now: Date): Promise<{ keys: string[] }> {
-  const rows = await db.query<{ key: string | null }>(
-    `select unnest(array[c.storage_key, c.video_key]) as key from public.meeting_chunk c join public.meeting m
-       on m.id = c.meeting_id and m.account_id = c.account_id
-     where m.account_id = $1 and m.trashed_at is not null and m.purge_at <= $2
-     union all
-     select unnest(array[transcript_key, upload_key]) from public.meeting
-     where account_id = $1 and trashed_at is not null and purge_at <= $2`,
+/** RULE-064: meetings 30 days in the Trash. */
+export async function expiredMeetings(db: Db, accountId: string, now: Date): Promise<{ id: string }[]> {
+  return db.query(
+    `select id from public.meeting where account_id = $1 and trashed_at is not null and purge_at <= $2`,
     [accountId, now],
   );
-  await db.query(
-    `delete from public.meeting where account_id = $1 and trashed_at is not null and purge_at <= $2`,
-    [accountId, now],
-  );
-  return { keys: rows.flatMap((r) => (r.key ? [r.key] : [])) };
 }
 
 /** RULE-181: holds a meeting of the Trash until the end of the transaction and gives its files; null: it is not in the Trash. */

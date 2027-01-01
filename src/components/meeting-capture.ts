@@ -101,7 +101,11 @@ export async function captureOnline(withVideo: boolean): Promise<OnlineCapture> 
     sound: mixed.stream,
     picture: new MediaStream([...shared.getVideoTracks(), ...mixed.stream.getAudioTracks()]),
     screen: shared.getVideoTracks()[0] ?? null,
-    onEnd: (listener) => shared.getTracks().forEach((track) => track.addEventListener('ended', listener)),
+    onEnd: (listener) => {
+      shared.getTracks().forEach((track) => track.addEventListener('ended', listener));
+      // "Stop sharing" was pressed before anybody listened.
+      if (shared.getTracks().some((track) => track.readyState === 'ended')) listener();
+    },
     close: () => {
       stopAll(shared);
       stopAll(microphone);

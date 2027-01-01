@@ -1278,19 +1278,24 @@ export class MeetingService {
 
   /** API-274 (RULE-181): the meeting with its recording, video and transcript, at once. */
   async deleteTrashed(accountId: string, id: string): Promise<void> {
-    await this.deps.db.transaction(async (tx) => {
+    if (!(await this.deleteForGood(accountId, id))) throw new AppError('NOT_FOUND');
+  }
+
+  /** Files first, the row last: an error of the storage leaves the meeting in the Trash. False: it is not there. */
+  private async deleteForGood(accountId: string, id: string): Promise<boolean> {
+    return this.deps.db.transaction(async (tx) => {
       const keys = await repo.lockTrashed(tx, accountId, id);
-      if (!keys) throw new AppError('NOT_FOUND');
-      await deleteNow(this.deps.store, keys);
+      if (!keys) return false;
+      await deleteNow(this.deps.store, keys, `${STORAGE_PREFIX.meetingAudio}${accountId}/${id}/`);
       await repo.deleteTrashed(tx, accountId, id);
+      return true;
     });
   }
 
-  /** RULE-064: 30 days after the Trash the meeting, its audio and transcript are deleted for good. */
+  /** RULE-064: 30 days after the Trash the meeting, its audio and transcript are deleted for good; after an error the next night. */
   async purgeExpired(accountId: string): Promise<void> {
-    const { keys } = await repo.purgeExpired(this.deps.db, accountId, this.deps.clock.now());
-    for (const key of keys)
-      await this.deps.store?.delete(key).catch(() => logger.warn({ event: 'meetings.purge_object_failed' }));
+    for (const { id } of await repo.expiredMeetings(this.deps.db, accountId, this.deps.clock.now()))
+      await this.deleteForGood(accountId, id).catch(() => logger.warn({ event: 'meetings.purge_failed' }));
   }
 }
 
