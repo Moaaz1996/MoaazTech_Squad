@@ -5,6 +5,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vites
 import { withAccountContext } from '@/lib/db/context';
 
 import { DELETE as deleteForGood } from '@/app/api/v1/trash/[itemType]/[itemId]/route';
+import { POST as deleteMany } from '@/app/api/v1/trash/delete/route';
 import { GET as listTrash } from '@/app/api/v1/trash/route';
 import { SESSION_COOKIE } from '@/lib/cookies';
 import { sha256Hex } from '@/lib/crypto/hash';
@@ -24,10 +25,12 @@ const rows = <T extends object = { id: string }>(sql: string, args: unknown[] = 
 const one = async (sql: string, args: unknown[]) => (await rows(sql, args))[0]!.id;
 const count = async (table: string, id: string) =>
   (await rows(`select id from public.${table} where id = $1`, [id])).length;
-const req = (who: string, method: string, path: string) =>
-  apiRequest(method, path, { cookie: cookies.get(who), account: team });
+const req = (who: string, method: string, path: string, body?: unknown) =>
+  apiRequest(method, path, { cookie: cookies.get(who), account: team, body });
 const remove = async (who: string, type: string, id: string) =>
   call(deleteForGood, req(who, 'DELETE', `/trash/${type}/${id}`), { itemType: type, itemId: id });
+const removeMany = async (who: string, items: { type: string; id: string }[]) =>
+  call(deleteMany, req(who, 'POST', '/trash/delete', { items }));
 const listed = async (who: string) =>
   (
     (await (await call(listTrash, req(who, 'GET', '/trash'))).json()) as { items: { id: string }[] }
@@ -219,5 +222,63 @@ describe('US-177 TC-584 delete for good from the Trash (RULE-181)', () => {
     await night();
     expect(await count('meeting', met.id)).toBe(0);
     expect(app.store.objects.size).toBe(0);
+  });
+});
+
+describe('US-179 TC-586 delete several items of the Trash (API-276, RULE-183)', () => {
+  const noteOf = (who: string) =>
+    one(`insert into public.note (account_id, owner_user_id, body) values ($1, $2, 'N') returning id`, [
+      team,
+      who,
+    ]);
+
+  it('EC-370 EC-371 each on its own: one is restored elsewhere, one fails in the storage, a colleague’s stays', async () => {
+    const [note, restored, foreign] = [await noteOf(sara), await noteOf(sara), await noteOf(ali)];
+    const met = await meeting(sara);
+    const file = await document(sara, 'knowledge', null);
+    for (const [table, id] of [
+      ['note', note],
+      ['note', foreign],
+      ['meeting', met.id],
+      ['document', file],
+    ] as const)
+      await trash(table, id);
+    const real = app.store.delete.bind(app.store);
+    const broken = vi.spyOn(app.store, 'delete').mockImplementation(async (key) => {
+      if (key.startsWith('docs/')) throw new Error('STORAGE_DELETE_FAILED_500');
+      return real(key);
+    });
+    const res = await removeMany(sara, [
+      { type: 'document', id: file },
+      { type: 'note', id: note },
+      { type: 'note', id: note },
+      { type: 'note', id: restored },
+      { type: 'note', id: foreign },
+      { type: 'meeting', id: met.id },
+    ]);
+    broken.mockRestore();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      deleted: 2,
+      results: [
+        { type: 'document', id: file, status: 'failed' },
+        { type: 'note', id: note, status: 'deleted' },
+        { type: 'note', id: restored, status: 'not_found' },
+        { type: 'note', id: foreign, status: 'not_found' },
+        { type: 'meeting', id: met.id, status: 'deleted' },
+      ],
+    });
+    expect([await count('note', restored), await count('note', foreign)]).toEqual([1, 1]);
+    expect([await count('note', note), await count('meeting', met.id)]).toEqual([0, 0]);
+    expect(await listed(sara)).toEqual([file]);
+    expect((await removeMany(sara, [{ type: 'document', id: file }])).status).toBe(200);
+    expect(await listed(sara)).toEqual([]);
+    expect(app.store.objects.size).toBe(0);
+  });
+
+  it('US-179 no items, more than 50 and an unknown kind are refused', async () => {
+    const many = Array.from({ length: 51 }, () => ({ type: 'note', id: randomUUID() }));
+    for (const items of [[], many, [{ type: 'agent', id: randomUUID() }]])
+      expect((await removeMany(sara, items)).status).toBe(400);
   });
 });

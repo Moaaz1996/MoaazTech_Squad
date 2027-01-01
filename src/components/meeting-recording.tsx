@@ -21,6 +21,7 @@ interface Part {
   startSeconds: number;
   durationSeconds: number;
   text: string | null;
+  lines: { startSeconds: number; text: string }[] | null;
   audio: RecordingFile | null;
   video: RecordingFile | null;
 }
@@ -33,6 +34,10 @@ type Kind = 'audio' | 'video';
 
 /** One hour of video as one file is about 450 MB in the memory of the browser; longer videos are saved part by part. */
 const MAX_JOINED_VIDEO_PARTS = 12;
+
+/** RULE-184: one row for every minute; a part without times (EC-372) is one row. */
+const rowsOf = (p: Part): { startSeconds: number; text: string | null }[] =>
+  p.lines?.length ? p.lines : [{ startSeconds: p.startSeconds, text: p.text }];
 
 const expired = (r: Recording) => Date.now() > new Date(r.expiresAt).getTime();
 const time = (seconds: number) => clock(seconds * 1000);
@@ -70,6 +75,10 @@ export function RecordingAndTranscript({
   const player = useRef<HTMLVideoElement & HTMLAudioElement>(null);
   const play = useRef(false);
   const measuring = useRef(false);
+  /** Where in the part the next start begins. */
+  const offset = useRef(0);
+  /** The start of the row that is heard. */
+  const [heard, setHeard] = useState<number | null>(null);
 
   const load = useCallback(async () => {
     const res = await api<Recording>(locale, `/meetings/${meeting.id}/recording`);
@@ -96,18 +105,25 @@ export function RecordingAndTranscript({
   const file = fileOf(parts[index]);
 
   const label = (p: Part) => `${time(p.startSeconds)}–${time(p.startSeconds + p.durationSeconds)}`;
-  /** Plays part `from`, or the next one that is there, and names those that are not. */
-  function playFrom(from: number, missing = broken) {
+  /** Plays part `from` (from `seconds` after its start), or the next one that is there, and names those that are not. */
+  function playFrom(from: number, seconds = 0, missing = broken) {
     const there = (p: Part) => p[kind] !== null && !missing.includes(`${p.seq}${kind}`);
     const next = parts.findIndex((p, i) => i >= from && there(p));
     const skipped = parts.slice(from, next < 0 ? undefined : next);
     setNotice(skipped.length > 0 ? t('partMissing', { parts: skipped.map(label).join(', ') }) : null);
     if (next < 0) return;
     play.current = true;
+    offset.current = next === from ? seconds : 0;
     if (next === index && player.current) {
-      player.current.currentTime = 0;
+      if (measuring.current) return; // `seeked` goes on from here
+      goToOffset();
       void player.current.play().catch(() => undefined);
     } else setCurrent(next);
+  }
+
+  function goToOffset() {
+    if (player.current) player.current.currentTime = offset.current;
+    offset.current = 0;
   }
 
   async function failed() {
@@ -117,7 +133,7 @@ export function RecordingAndTranscript({
     if (expired(recording) && (await load())) return;
     const missing = [...broken, `${part.seq}${kind}`];
     setBroken(missing);
-    if (play.current) playFrom(index, missing);
+    if (play.current) playFrom(index, 0, missing);
     else setNotice(t('partMissing', { parts: label(part) }));
   }
 
@@ -130,6 +146,7 @@ export function RecordingAndTranscript({
       el.currentTime = 1e10;
       return;
     }
+    if (offset.current > 0) goToOffset();
     start();
   }
   function start() {
@@ -138,7 +155,7 @@ export function RecordingAndTranscript({
   function seeked() {
     if (!measuring.current || !player.current) return;
     measuring.current = false;
-    player.current.currentTime = 0;
+    goToOffset();
     start();
   }
 
@@ -166,9 +183,22 @@ export function RecordingAndTranscript({
     }
   }
 
+  function heardNow() {
+    const part = parts[index];
+    if (!part || !player.current || measuring.current) return;
+    const now = part.startSeconds + player.current.currentTime;
+    setHeard(rowsOf(part).findLast((r) => r.startSeconds <= now)?.startSeconds ?? null);
+  }
+
   const transcript = () =>
     parts.length > 0
-      ? parts.map((p) => `[${time(p.startSeconds)}]\n${p.text ?? t('notTranscribed')}`).join('\n\n')
+      ? parts
+          .flatMap(rowsOf)
+          .map(
+            (r) =>
+              `[${time(r.startSeconds)}]\n${r.text === null ? t('notTranscribed') : r.text || t('noSpeechPart')}`,
+          )
+          .join('\n\n')
       : (meeting.transcript ?? '');
   const media = {
     ref: player,
@@ -180,6 +210,7 @@ export function RecordingAndTranscript({
     onPlay: () => {
       if (!measuring.current) play.current = true;
     },
+    onTimeUpdate: heardNow,
     onEnded: () => {
       if (!measuring.current && index + 1 < parts.length) playFrom(index + 1);
       else play.current = false;
@@ -321,38 +352,43 @@ export function RecordingAndTranscript({
                 {p}
               </p>
             ))
-          : parts.map((p, i) => (
-              <div
-                key={p.seq}
-                className="flex items-start gap-3"
-                aria-current={file && i === index ? 'true' : undefined}
-              >
-                {fileOf(p) ? (
-                  <button
-                    type="button"
-                    className={secondary}
-                    onClick={() => playFrom(i)}
-                    aria-label={t('playFrom', { time: time(p.startSeconds) })}
-                    data-testid="play-from"
+          : parts.flatMap((p, i) =>
+              rowsOf(p).map((row) => {
+                const now = Boolean(file) && i === index && row.startSeconds === heard;
+                return (
+                  <div
+                    key={`${p.seq}-${row.startSeconds}`}
+                    className={`flex items-start gap-3 rounded-control ${now ? 'bg-accent-soft' : ''}`}
+                    aria-current={now ? 'true' : undefined}
                   >
-                    <bdi dir="ltr">{time(p.startSeconds)}</bdi>
-                  </button>
-                ) : (
-                  <bdi dir="ltr" className="px-3 py-1.5 text-sm text-mute">
-                    {time(p.startSeconds)}
-                  </bdi>
-                )}
-                {p.text ? (
-                  <p dir="auto" className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1">
-                    {p.text}
-                  </p>
-                ) : (
-                  <p className="min-w-0 flex-1 py-1 text-mute">
-                    {t(p.text === '' ? 'noSpeechPart' : 'notTranscribed')}
-                  </p>
-                )}
-              </div>
-            ))}
+                    {fileOf(p) ? (
+                      <button
+                        type="button"
+                        className={secondary}
+                        onClick={() => playFrom(i, row.startSeconds - p.startSeconds)}
+                        aria-label={t('playFrom', { time: time(row.startSeconds) })}
+                        data-testid="play-from"
+                      >
+                        <bdi dir="ltr">{time(row.startSeconds)}</bdi>
+                      </button>
+                    ) : (
+                      <bdi dir="ltr" className="px-3 py-1.5 text-sm text-mute">
+                        {time(row.startSeconds)}
+                      </bdi>
+                    )}
+                    {row.text ? (
+                      <p dir="auto" className="min-w-0 flex-1 whitespace-pre-wrap break-words py-1">
+                        {row.text}
+                      </p>
+                    ) : (
+                      <p className="min-w-0 flex-1 py-1 text-mute">
+                        {t(row.text === '' ? 'noSpeechPart' : 'notTranscribed')}
+                      </p>
+                    )}
+                  </div>
+                );
+              }),
+            )}
       </div>
     </section>
   );

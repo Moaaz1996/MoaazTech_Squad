@@ -54,6 +54,7 @@
 | 0.48 | 2026-12-30 | developer (CR-035) | `public.app_recipient`, `app_connection.mail_paused_since`, kinds `mail` / `reply` of `app_action`, kind `mail` of `message_citation`, event `app_mail_sent` (§2.12.1). Migration `20270124000000_wave_c_app_mail.sql` |
 | 0.49 | 2026-12-31 | developer (CR-037) | `meeting_chunk.video_key`, `meeting_chunk.video_bytes`, `account.storage_notice`, function `app.note_storage_use()`, kind `meeting` of `message_citation`; `meeting_chunk.size_bytes` is all stored bytes of a part. Transcripts and minutes stay until the user deletes them (owner, 2026-12-31). Migration `20270125000000_wave_c_online_meetings.sql` |
 | 0.50 | 2026-12-31 | developer (CR-039) | `meeting.people` (names read from the screen, at most 100), `meeting.people_pictures` (at most 40), `meeting.people_problem` (`no_model`, `none_read`). The pictures are not stored. Migration `20270126000000_wave_c_meeting_people.sql` |
+| 0.51 | 2027-01-01 | developer (CR-041) | `meeting_chunk.transcript_lines` (jsonb object with `lines`: seconds from the start of the part and text, one for every minute; null for older parts). Migration `20270127000000_wave_c_transcript_lines.sql` |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -510,6 +511,7 @@ erDiagram
     int duration_seconds "max 300"
     text status
     text transcript_text
+    jsonb transcript_lines "CR-041: text with a time for every minute"
     bigint size_bytes "CR-005; CR-037: sound and video"
     text mime_type "CR-005, read from the bytes"
     text error_code "CR-005"

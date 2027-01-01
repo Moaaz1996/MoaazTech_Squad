@@ -31,7 +31,7 @@ const ALLOWED_LTR = new Set([
   // CR-037: times and time ranges of a recording (clocks, not dates).
   "components/meeting-recording.tsx: {parts[index] ? label(parts[index]) : ''}",
   'components/meeting-recording.tsx: {label(p)}',
-  'components/meeting-recording.tsx: {time(p.startSeconds)}',
+  'components/meeting-recording.tsx: {time(row.startSeconds)}',
   'components/meeting-screens.tsx: {clock(meeting.durationSeconds * 1000)}',
   'components/meeting-screens.tsx: {item.dueDate}',
   'components/message-extras.tsx: [{label}]',

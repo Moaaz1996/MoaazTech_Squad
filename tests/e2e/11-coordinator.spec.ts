@@ -435,6 +435,28 @@ test('US-173/US-174/US-175 an online meeting with video: sharing ends, it is sav
   const saved = page.waitForEvent('download');
   await page.getByTestId('download-transcript').click();
   expect((await saved).suggestedFilename()).toBe('Budget review.txt');
+
+  // US-180 (RULE-184): a row for each time; pressing one plays from there and marks it. This recording is short, so the times are 0 and 1.
+  await page.route('**/recording', async (route) => {
+    const res = await route.fetch();
+    const body = (await res.json()) as { parts: Record<string, unknown>[] };
+    const lines = [
+      { startSeconds: 0, text: 'The budget first.' },
+      { startSeconds: 1, text: '' },
+    ];
+    await route.fulfill({
+      response: res,
+      json: { ...body, parts: body.parts.map((p) => ({ ...p, lines })) },
+    });
+  });
+  await page.reload();
+  const transcript = page.getByTestId('transcript');
+  await expect(transcript).toContainText('The budget first.');
+  await expect(transcript).toContainText(en.meetings.noSpeechPart);
+  await page.getByRole('button', { name: 'Play from 0:00:01' }).click();
+  await expect.poll(() => player.evaluate((v: HTMLMediaElement) => v.currentTime)).toBeGreaterThan(1);
+  await expect(transcript.locator('[aria-current="true"]')).toContainText('0:00:01');
+  await page.unroute('**/recording');
   await expect(page.getByTestId('download-recording')).toBeVisible();
   await expectNoSeriousA11yViolations(page);
 });

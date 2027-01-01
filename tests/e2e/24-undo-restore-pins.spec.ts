@@ -1,7 +1,9 @@
 import { expect, test, type BrowserContext, type Page, type Request } from '@playwright/test';
+import postgres from 'postgres';
 
 import ar from '../../messages/ar.json' with { type: 'json' };
 import en from '../../messages/en.json' with { type: 'json' };
+import { E2E } from './support/config';
 import { confirmInDialog, expectNoSeriousA11yViolations, signedInContext } from './support/helpers';
 
 /**
@@ -414,7 +416,7 @@ test('US-177 TC-584 delete one item for good: Cancel keeps it, the question name
   for (const id of [first, second]) await api(page, `/notes/${id}`, { method: 'DELETE' });
   await page.goto('/en/trash');
   const list = page.getByTestId('trash-list');
-  const button = (title: string) => page.getByRole('button', { name: `Delete for good: ${title}` });
+  const button = (title: string) => page.getByRole('button', { name: `Delete ${title}` });
   const dialog = page.getByTestId('confirm-dialog');
   await button('For good 1').click();
   await expect(dialog).toContainText('For good 1 and its files are deleted at once. This cannot be undone.');
@@ -422,16 +424,80 @@ test('US-177 TC-584 delete one item for good: Cancel keeps it, the question name
   await expect(list).toContainText('For good 1');
   await button('For good 1').click();
   await expectNoSeriousA11yViolations(page);
-  await dialog.getByRole('button', { name: en.trash.deleteForGood }).click();
-  await expect(page.getByText('Deleted for good: For good 1')).toBeVisible();
+  await dialog.getByRole('button', { name: en.trash.delete }).click();
+  await expect(page.getByText('Deleted: For good 1')).toBeVisible();
   await expect(list).not.toContainText('For good 1');
   expect((await api(page, `/trash/note/${first}/restore`, { method: 'POST' })).status).toBe(404);
   await api(page, `/trash/note/${second}/restore`, { method: 'POST' }); // in another window
   await button('For good 2').click();
-  await dialog.getByRole('button', { name: en.trash.deleteForGood }).click();
+  await dialog.getByRole('button', { name: en.trash.delete }).click();
   await expect(page.getByText(en.trash.deleteGone.replace('{title}', 'For good 2'))).toBeVisible();
   await expect(list).not.toContainText('For good 2');
   await api(page, `/notes/${second}`, { method: 'DELETE' });
+});
+
+test('US-179 TC-586 delete the ticked items, then empty the Trash with more items than one page shows', async () => {
+  const names = ['Several 1', 'Several 2', 'Several 3'];
+  const ids: string[] = [];
+  for (const name of names) ids.push(await newNote(name));
+  for (const id of ids) await api(page, `/notes/${id}`, { method: 'DELETE' });
+  await page.goto('/en/trash');
+  const list = page.getByTestId('trash-list');
+  const bar = page.getByTestId('trash-selection-bar');
+  const dialog = page.getByTestId('confirm-dialog');
+  await expect(bar.getByRole('button', { name: 'Delete selected (0)' })).toBeDisabled();
+  for (const name of names.slice(0, 2)) await page.getByRole('checkbox', { name: `Select ${name}` }).check();
+  await bar.getByRole('button', { name: 'Delete selected (2)' }).click();
+  await expect(dialog).toContainText('Delete 2 items?');
+  await dialog.getByRole('button', { name: en.ui.cancel }).click();
+  await expect(list).toContainText('Several 1');
+  await bar.getByRole('button', { name: 'Delete selected (2)' }).click();
+  await expectNoSeriousA11yViolations(page);
+  await dialog.getByRole('button', { name: en.trash.delete }).click();
+  await expect(toast(page).getByRole('status')).toHaveText('2 items deleted');
+  await expect(list).not.toContainText('Several 1');
+  await expect(list).toContainText('Several 3');
+
+  // 52 more, seeded directly: as many API calls would reach the limit of requests per minute.
+  const sql = postgres(`postgres://postgres:postgres@127.0.0.1:${E2E.dbPort}/postgres`, { max: 1 });
+  try {
+    await sql`insert into public.note (account_id, owner_user_id, body, trashed_at)
+      select account_id, owner_user_id, 'Many ' || g, trashed_at from public.note, generate_series(1, 52) g
+      where id = ${ids[2]!}`;
+  } finally {
+    await sql.end();
+  }
+  await page.reload();
+  const shown = await list.locator('li').count();
+  const answer = await api<{ items: unknown[] }>(page, '/trash?limit=100');
+  const total = answer.body.items.length;
+  expect(total).toBeGreaterThan(shown);
+  const empty = page.getByRole('button', { name: en.trash.emptyTrash });
+  await empty.click();
+  await expect(dialog).toContainText(`All ${total} items and their files are deleted at once.`);
+  // EC-371: the storage fails for one item; it stays and is named, and the next try works.
+  await page.route('**/api/v1/trash/delete', async (route) => {
+    const res = await route.fetch({
+      postData: {
+        items: (route.request().postDataJSON() as { items: { id: string }[] }).items.filter(
+          (i) => i.id !== ids[2],
+        ),
+      },
+    });
+    const body = (await res.json()) as { results: unknown[] };
+    const sent = (route.request().postDataJSON() as { items: { type: string; id: string }[] }).items;
+    const failed = sent.filter((i) => i.id === ids[2]).map((i) => ({ ...i, status: 'failed' }));
+    await route.fulfill({ response: res, json: { ...body, results: [...body.results, ...failed] } });
+  });
+  await dialog.getByRole('button', { name: en.trash.emptyTrash }).click();
+  await expect(page.getByTestId('not-deleted')).toContainText('Several 3');
+  await expect(list.locator('li')).toHaveCount(1);
+  await page.unroute('**/api/v1/trash/delete');
+  await empty.click();
+  await dialog.getByRole('button', { name: en.trash.emptyTrash }).click();
+  await expect(page.getByText(en.trash.empty)).toBeVisible();
+  await expect(empty).toHaveCount(0);
+  expect((await api<{ items: unknown[] }>(page, '/trash')).body.items).toEqual([]);
 });
 
 test('US-068 NFR-009 TC-266 select all on this page; the header box is mixed; Arabic and phone width pass axe', async ({

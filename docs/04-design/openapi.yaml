@@ -8241,6 +8241,60 @@ paths:
           content:
             application/problem+json:
               schema: {$ref: '#/components/schemas/Problem'}
+  /trash/delete:
+    post:
+      tags: [privacy]
+      operationId: deleteTrashItems
+      summary: Delete several Trash items for good in one action (CR-040)
+      x-id: API-276
+      x-stories: [US-179]
+      x-requirements: [FR-200, FR-198, FR-006]
+      x-rules: [RULE-183, RULE-181, RULE-064, RULE-075, RULE-158]
+      x-rate-limit: 120/min per session
+      x-idempotent: true
+      description: >-
+        CR-040 (RULE-183). Up to 50 items of any Trash type; a repeated item counts once. Each item is deleted on its own as API-274, so one failure does
+        not stop the others. Per-item `status`: `deleted`; `not_found` (unknown, another account's, or no longer in the Trash, EC-370); `failed` (the file
+        storage did not answer: the item stays in the Trash, EC-371). The response is `200` whenever the request was valid. "Empty Trash" in the page
+        reads all items with API-106 and sends them here in groups of 20.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/BulkRestoreRequest'}
+      responses:
+        '200':
+          description: One result per distinct item, in request order
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/BulkDeleteResult'}
+        '400':
+          description: 'Problem details. Codes: VALIDATION_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '401':
+          description: 'Problem details. Codes: SESSION_IDLE_TIMEOUT, UNAUTHENTICATED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '403':
+          description: 'Problem details. Codes: CSRF_CHECK_FAILED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+        '429':
+          description: 'Problem details. Codes: RATE_LIMITED'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
+          headers:
+            Retry-After: {$ref: '#/components/headers/RetryAfter'}
+        '500':
+          description: 'Problem details. Codes: INTERNAL_ERROR'
+          content:
+            application/problem+json:
+              schema: {$ref: '#/components/schemas/Problem'}
   /trash/{itemType}/{itemId}:
     delete:
       tags: [privacy]
@@ -17466,7 +17520,7 @@ components:
           maxItems: 36
           items:
             type: object
-            required: [seq, startSeconds, durationSeconds, text, audio, video]
+            required: [seq, startSeconds, durationSeconds, text, lines, audio, video]
             properties:
               seq: {type: integer, minimum: 0, maximum: 35}
               startSeconds: {type: integer, minimum: 0}
@@ -17474,6 +17528,16 @@ components:
               text:
                 type: [string, 'null']
                 description: 'null: not transcribed; empty: nobody spoke'
+              lines:
+                type: [array, 'null']
+                maxItems: 6
+                description: 'CR-041 (RULE-184): the text with a time of the meeting for every minute; an empty text: no speech was understood from there on. null: no times were saved (EC-372)'
+                items:
+                  type: object
+                  required: [startSeconds, text]
+                  properties:
+                    startSeconds: {type: integer, minimum: 0}
+                    text: {type: string}
               audio:
                 oneOf:
                 - {$ref: '#/components/schemas/RecordingFile'}
@@ -17845,6 +17909,25 @@ components:
                 properties:
                   id: {type: string, format: uuid}
                   name: {type: string}
+    BulkDeleteResult:
+      type: object
+      required: [deleted, results]
+      properties:
+        deleted: {type: integer, minimum: 0, maximum: 50, description: Number of items deleted}
+        results:
+          type: array
+          maxItems: 50
+          items:
+            type: object
+            required: [type, id, status]
+            properties:
+              type:
+                type: string
+                enum: [thread, kb_item, document, note, task, meeting]
+              id: {type: string, format: uuid}
+              status:
+                type: string
+                enum: [deleted, not_found, failed]
     TrashItem:
       type: object
       required: [type, id, title, trashedAt, purgeAt]

@@ -48,6 +48,8 @@ export interface ChunkRow {
   duration_seconds: number | null;
   status: ChunkStatus;
   transcript_text: string | null;
+  /** RULE-184: times in seconds from the start of the part. */
+  transcript_lines: { lines: { at: number; text: string }[] } | null;
   size_bytes: number | null;
   mime_type: string | null;
   error_code: string | null;
@@ -56,7 +58,7 @@ export interface ChunkRow {
   updated_at: Date;
 }
 
-const CHUNK_COLUMNS = `id, seq, storage_key, duration_seconds, status, transcript_text, size_bytes, mime_type, error_code,
+const CHUNK_COLUMNS = `id, seq, storage_key, duration_seconds, status, transcript_text, transcript_lines, size_bytes, mime_type, error_code,
   video_key, updated_at`;
 
 export interface MomRow {
@@ -294,7 +296,7 @@ export async function upsertChunk(
      on conflict (meeting_id, seq) do update set storage_key = excluded.storage_key,
        duration_seconds = coalesce(excluded.duration_seconds, meeting_chunk.duration_seconds),
        size_bytes = nullif(coalesce(excluded.size_bytes, 0) + coalesce(meeting_chunk.video_bytes, 0), 0), mime_type = coalesce(excluded.mime_type, meeting_chunk.mime_type),
-       status = 'uploaded', transcript_text = null, error_code = null, updated_at = excluded.updated_at
+       status = 'uploaded', transcript_text = null, transcript_lines = null, error_code = null, updated_at = excluded.updated_at
      returning ${CHUNK_COLUMNS}`,
     [c.accountId, c.meetingId, c.seq, c.storageKey, c.durationSeconds, c.sizeBytes, c.mimeType, c.now],
   );
@@ -322,6 +324,7 @@ export async function updateChunk(
   set: {
     status: ChunkStatus;
     transcript?: string | null;
+    lines?: { at: number; text: string }[] | null;
     durationSeconds?: number | null;
     errorCode?: string | null;
     mimeType?: string;
@@ -331,6 +334,7 @@ export async function updateChunk(
   await db.query(
     `update public.meeting_chunk set status = $3,
        transcript_text = case when $4::boolean then $5 else transcript_text end,
+       transcript_lines = case when $4::boolean then $10::jsonb else transcript_lines end,
        duration_seconds = coalesce($6, duration_seconds),
        error_code = $7, updated_at = $8, mime_type = coalesce($9, mime_type)
      where account_id = $1 and id = $2`,
@@ -344,6 +348,7 @@ export async function updateChunk(
       set.errorCode ?? null,
       now,
       set.mimeType ?? null,
+      set.lines ? jsonParam({ lines: set.lines }) : null,
     ],
   );
 }

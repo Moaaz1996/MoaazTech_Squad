@@ -919,6 +919,12 @@ Signed-in person (+ CSRF header). `itemType`: `thread`, `kb_item`, `document`, `
 from it stays. For those who can restore it (RULE-158). **Responses:** `204`. **Errors:** `404 NOT_FOUND` when the item is not in the Trash or not visible (nothing is deleted, EC-365);
 `503 SERVICE_UNAVAILABLE` when the file storage does not answer (the item stays in the Trash, EC-366).
 
+#### API-276 — Delete several items of the Trash for good — `POST /trash/delete` (CR-040, RULE-183)
+
+Signed-in person (+ CSRF header), 120/min per session. **Request:** the same body as API-115: `items`* = 1–50 of `{type, id}`; a repeated item counts once. Each item is deleted on its own as
+API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one result per item with `status` `deleted`, `not_found` (no longer in the Trash or not visible, EC-370) or `failed`
+(the file storage did not answer, the item stays, EC-371). **Errors:** `400 VALIDATION_FAILED`. "Empty Trash" reads all items with API-106 and sends them here in groups of 20.
+
 #### API-107 — Restore a KB item, document, note, task or meeting from Trash — `POST /trash/{itemType}/{itemId}/restore`
 
 | Field | Value |
@@ -4838,3 +4844,4 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-273 | POST | `/meetings/{meetingId}/mom/retry` | US-176 (CR-037) |
 | API-274 | DELETE | `/trash/{itemType}/{itemId}` | US-177 (CR-038) |
 | API-275 | POST | `/meetings/{meetingId}/people` | US-178 (CR-039) |
+| API-276 | POST | `/trash/delete` | US-179 (CR-040) |

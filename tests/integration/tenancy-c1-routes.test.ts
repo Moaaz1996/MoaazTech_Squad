@@ -326,6 +326,7 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
     // account A in the answer" and "account A unchanged".
     const cases: [string, string, string, unknown?][] = [
       ['/trash/restore', 'POST', '/trash/restore', { items: [{ type: 'thread', id: thread }] }],
+      ['/trash/delete', 'POST', '/trash/delete', { items: [{ type: 'thread', id: thread }] }],
       ['/kb/items/from-document', 'POST', '/kb/items/from-document', { documentId: document }],
       [
         '/kb/proposals/bulk-decision',
@@ -347,6 +348,8 @@ describe('US-119 TC-444 two-account sweep over every customer API route (NFR-032
       expect(status, `${method} ${url}`).not.toBe(500);
       if (route === '/trash/restore')
         expect(JSON.parse(text)).toMatchObject({ restored: 0, results: [{ status: 'not_found' }] });
+      if (route === '/trash/delete')
+        expect(JSON.parse(text)).toMatchObject({ deleted: 0, results: [{ status: 'not_found' }] });
     }
     expect(await snapshot()).toEqual(before);
   });
