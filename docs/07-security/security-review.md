@@ -2134,3 +2134,6 @@ Also checked: "Delete for good" works only for an item that is in the Trash and 
 found" (tested for every route). The question names the item, and the wrong time (restored meanwhile) deletes nothing. There is no way to delete several at once.
 **Accepted (R-56):** a picture can show more than names (slides, faces, a chat). The rules on the page say before the start that pictures are sent; the lawyer reads this text with the others before
 production. **Not proved:** a real model and a real meeting.
+
+**Review of 2027-01-01** (all code since CR-037): no new finding of the kind SEC. Two privacy defects were found and fixed: DEF-059 (files that stayed after a deletion) and DEF-060 (a recording that went on
+without its page), see the code review report.
