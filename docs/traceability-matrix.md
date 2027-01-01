@@ -378,6 +378,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-016 | FR-202 (CR-042) | RULE-185, EC-373, EC-374 | — | US-181 | — (server-rendered page) | — | — | TC-588 | Pass (local) | | CR-042 |
 | BR-018 | FR-203 (CR-042) | RULE-186, RULE-181, RULE-183, EC-375 | UC-021 | US-182 | API-037, API-038, API-039, API-274, API-276 | — | — | TC-589 | Pass (local) | | CR-042 |
 | BR-016 | FR-204 (CR-042) | RULE-187, RULE-188, EC-376..EC-378 | UC-021 | US-182 | API-034, API-094, API-106 | — | — | TC-590 | Pass (local) | | CR-042 |
+| BR-010 | FR-205 (CR-043) | RULE-189, RULE-037, EC-379, EC-380, EC-386 | UC-014 | US-183 | API-068..API-078 | ADR-052 | — | TC-591 | Not run | | CR-043 |
+| BR-010 | FR-206 (CR-043) | RULE-190, RULE-153, EC-381, EC-382, EC-387, EC-388 | UC-014 | US-185 | with the build | ADR-052, ADR-049 | — | TC-592 | Not run | | CR-043 |
+| BR-010 | FR-207 (CR-043) | RULE-191, RULE-032, EC-383, EC-384, EC-389 | UC-014 | US-184 | with the build | ADR-052 | SEC-110 | TC-593 | Not run | | CR-043 |
+| BR-010 | FR-208 (CR-043) | RULE-192, EC-385 | UC-014 | US-183 | API-079..API-082 | ADR-052 | — | TC-594 | Not run | | CR-043 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
@@ -761,6 +765,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-186 | Actions on the conversation card (CR-042) | FR-203 | TC-589 | Pass (local) |
 | RULE-187 | Agents of a conversation (CR-042) | FR-204 | TC-590 | Pass (local) |
 | RULE-188 | Numbered pages (CR-042) | FR-204 | TC-590 | Pass (local) |
+| RULE-189 | My day (CR-043) | FR-205 | TC-591 | Not run |
+| RULE-190 | My day and the connected calendar stay the same (CR-043) | FR-206 | TC-592 | Not run |
+| RULE-191 | The Coordinator knows the day (CR-043) | FR-207 | TC-593 | Not run |
+| RULE-192 | No notes any more (CR-043) | FR-208 | TC-594 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -970,6 +978,17 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-376 | Former agent (CR-042) | FR-204 | TC-590 | Pass (local) |
 | EC-377 | Page that does not exist (CR-042) | FR-204 | TC-590 | Pass (local) |
 | EC-378 | Order changes while turning pages (CR-042) | FR-204 | TC-590 | Pass (local) |
+| EC-379 | No clear time, or a past time (CR-043) | FR-205 | TC-591 | Not run |
+| EC-380 | Very many entries in a month (CR-043) | FR-205 | TC-591 | Not run |
+| EC-381 | The calendar does not answer (CR-043) | FR-206 | TC-592 | Not run |
+| EC-382 | Event deleted at the provider, or disconnected (CR-043) | FR-206 | TC-592 | Not run |
+| EC-383 | A text that gives orders (CR-043) | FR-207 | TC-593 | Not run |
+| EC-384 | Confirmed twice, or changed meanwhile (CR-043) | FR-207 | TC-593 | Not run |
+| EC-385 | Long note (CR-043) | FR-208 | TC-594 | Not run |
+| EC-386 | Old links (CR-043) | FR-205 | TC-591 | Not run |
+| EC-387 | Changed in both places (CR-043) | FR-206 | TC-592 | Not run |
+| EC-388 | Event in the past, all day or repeated (CR-043) | FR-206 | TC-592 | Not run |
+| EC-389 | Card confirmed in another place (CR-043) | FR-207 | TC-593 | Not run |
 
 ## 3. Phase 03 coverage check
 
@@ -1298,6 +1317,7 @@ Source: [openapi.yaml](04-design/openapi.yaml) (`x-id`, `x-stories`, `x-requirem
 | ADR-049 | App links: Microsoft Graph and Google's service for agents behind one adapter; fixed list of operations; confirm cards as own rows | Proposed (CR-035, 2026-12-30); accepted when CR-035 is merged | [ADR-049-app-links.md](04-design/adr/ADR-049-app-links.md) |
 | ADR-050 | Microsoft Teams as a second chat channel with an own small client; WhatsApp not built | Proposed (CR-036, 2026-12-30); accepted when CR-036 is merged | [ADR-050-microsoft-teams.md](04-design/adr/ADR-050-microsoft-teams.md) |
 | ADR-051 | Online meetings recorded in the browser; video as own parts beside the sound | Accepted (CR-037, 2026-12-31) | [ADR-051-record-online-meetings.md](04-design/adr/ADR-051-record-online-meetings.md) |
+| ADR-052 | My day: one page over tasks and reminders; cards in the chat; notes become tasks | Accepted when CR-043 is merged | [ADR-052-my-day.md](04-design/adr/ADR-052-my-day.md) |
 
 ## 6. Phase 04 coverage check
 
