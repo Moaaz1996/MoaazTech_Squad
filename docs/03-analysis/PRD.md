@@ -45,6 +45,7 @@
 | 0.38 | 2027-01-01 | business-analyst (CR-043) | Owner (2027-01-01, chat and card) | **FR-205** My day; **FR-206** reminders in the connected calendar; **FR-207** the Coordinator knows the day; **FR-208** notes become tasks; FR-032 and FR-034 noted |
 | 0.39 | 2027-01-01 | business-analyst (CR-044) | Owner (2027-01-01 22:52 UTC, chat) | **FR-209** tidy reports page with a Settings tab; **FR-210** export reports; **FR-211** delete reports |
 | 0.40 | 2027-01-01 | business-analyst (CR-045) | Owner (2027-01-01 23:00 UTC, chat) | **FR-212** tidy Knowledge page with a Trash tab; **FR-213** closed knowledge items; **FR-214** pages with a choice of rows in every list |
+| 0.41 | 2027-01-02 | business-analyst (CR-046) | Owner (2027-01-02 14:36 to 14:47 UTC, chat) | **FR-215** designed report; **FR-216** designed e-mails; **FR-217** export by dates; **FR-218** one Trash |
 
 > Related: [Idea Brief](../01-idea/idea-brief.md) · [Market Research](../02-research/market-research.md) ·
 > [BRD](BRD.md) (BR, RULE, EC) · [Use cases](use-cases.md) · [User stories](user-stories.md) ·
@@ -327,6 +328,10 @@ FR-080, FR-081, FR-086, FR-087, FR-091, FR-092 and FR-094 (§5.2). Technology-ne
 | FR-212 | (CR-045, owner wish of 2027-01-01) The system shall show knowledge files and items as short cards with a **label for each agent**, and the deleted ones in an **own tab Trash** | BR-007, BR-041 | Should | RULE-196, RULE-187, RULE-181, RULE-183, EC-394 | After Wave C |
 | FR-213 | (CR-045, owner wish of 2027-01-01) The system shall show knowledge items **closed**, open the full text when pressed, and filter them by agent and by file | BR-007 | Should | RULE-197, EC-396 | After Wave C |
 | FR-214 | (CR-045, owner wish of 2027-01-01) The system shall show **numbered pages** with a choice of 10, 20, 50 or 100 rows in every long list of the customer app and the admin portal | BR-016 | Should | RULE-198, RULE-188, EC-394, EC-395 | After Wave C |
+| FR-215 | (CR-046, owner decision of 2027-01-02) The system shall export daily reports in the **chosen brand design** with logo, in Arabic and English | BR-008, BR-016 | Should | RULE-199, EC-397, EC-398 | After Wave C |
+| FR-216 | (CR-046, owner decision of 2027-01-02) The system shall send **all e-mails** in the chosen brand design, with unchanged content and a plain text part | BR-012, BR-016 | Should | RULE-200, EC-399 | After Wave C |
+| FR-217 | (CR-046, owner wish of 2027-01-02) The system shall export the daily reports **from a date to a date** as one PDF file | BR-008 | Should | RULE-201, EC-400, EC-401 | After Wave C |
+| FR-218 | (CR-046, owner decision of 2027-01-02) The system shall have **one Trash** for everything, with a filter by kind and a link from each page | BR-018 | Should | RULE-202, RULE-181, RULE-183, EC-402 | After Wave C |
 
 ### 5.4 App links (CR-025, Release: App links; CR-035: built now, before online payment)
 Technology-neutral; the design is a separate change request before the build.
