@@ -1,9 +1,10 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
+import type { MouseEvent } from 'react';
 
 import { LOCALES, type Locale } from '@/lib/i18n/config';
-import { Link, usePathname } from '@/lib/i18n/navigation';
+import { Link, usePathname, useRouter } from '@/lib/i18n/navigation';
 import { UI_THEMES, type UiTheme } from '@/lib/theme';
 
 import { ThemeDot } from './theme-swatch';
@@ -74,12 +75,29 @@ export function AppearanceChoice({
   );
 }
 
-/** The same page in the other language (FR-057), as a row of the profile menu. */
-export function LanguageChoice({ onNavigate }: { onNavigate: () => void }) {
+/**
+ * The same page in the other language (FR-057), as a row of the profile menu. With `onChoose` the choice is saved first
+ * (DEF-063), so the next sign-in opens in it; the page changes also when saving fails.
+ */
+export function LanguageChoice({
+  onNavigate,
+  onChoose,
+}: {
+  onNavigate: () => void;
+  onChoose?: (language: Locale) => Promise<unknown>;
+}) {
   const t = useTranslations();
   const locale = useLocale() as Locale;
   const pathname = usePathname();
+  const router = useRouter();
   const label = t('profileMenu.language');
+  const choose = (event: MouseEvent, value: Locale) => {
+    onNavigate();
+    if (!onChoose || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault();
+    const open = () => router.push(pathname, { locale: value });
+    onChoose(value).then(open, open);
+  };
   return (
     <div role="none" data-menu-entry="language" className={ROW}>
       <span aria-hidden="true" className={NAME}>
@@ -98,7 +116,7 @@ export function LanguageChoice({ onNavigate }: { onNavigate: () => void }) {
             aria-checked={value === locale}
             tabIndex={-1}
             className={menuSegmentClasses(value === locale)}
-            onClick={onNavigate}
+            onClick={(event) => choose(event, value)}
           >
             {t(`languageSwitch.${value}`)}
           </Link>

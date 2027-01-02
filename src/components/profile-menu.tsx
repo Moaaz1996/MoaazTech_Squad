@@ -206,7 +206,10 @@ function ProfileItems({
           {themeError}
         </p>
       ) : null}
-      <LanguageChoice onNavigate={leave} />
+      <LanguageChoice
+        onNavigate={leave}
+        onChoose={(uiLanguage) => api(locale, '/settings', { method: 'PATCH', body: { uiLanguage } })}
+      />
       <MenuSeparator />
       <button
         type="button"

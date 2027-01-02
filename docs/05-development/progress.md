@@ -74,6 +74,7 @@
 | 1.60 | 2027-01-02 | developer | DEF-061: events of a connected calendar after the seventh day were missing in the list of My day, and an open page did not look again (§3cf). No migration |
 | 1.61 | 2027-01-02 | developer | CR-044: list of reports by month, Settings tab, export as PDF, Trash (US-186). CR-045, first part: Knowledge with agent labels, closed items, filter by file and a Trash tab (US-187), rows on a page in the lists of these pages, conversations, Trash and notifications (US-188) (§3cg, DEV-283). Migration `20270129000000_wave_c_report_trash.sql` |
 | 1.62 | 2027-01-02 | developer | CR-045, second part: numbered pages with a choice of rows in all other long lists of the app and of the admin portal (US-188, rest of DEF-062) (§3ch, DEV-284). Migration `20270130000000_wave_c_knowledge_pages.sql` |
+| 1.63 | 2027-01-02 | developer | DEF-063: the language chosen in the profile menu was not saved, so the next sign-in opened in the older one (§3ci). No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3747,3 +3748,11 @@ entries and not the one of the page. This ends **DEF-062**: meetings after the 5
 
 Tests: `list-pages.test.ts` (each list: every entry once, in order, last page, limits), `24-undo-restore-pins.spec.ts`, `25-usage-activity-tables-chart.spec.ts`, `33-admin.spec.ts`. Found by them and fixed before the merge: the
 address of the security activity did not pass on the number of pages.
+
+## 3ci. The chosen language is kept (DEF-063, US-050), 2027-01-02
+
+**DEF-063 (Medium, fixed, found by the owner on staging).** The language switch in the profile menu only opened the page in the other language. The sign-in goes to the **saved** language, so a person who had chosen English there
+came back to Arabic. The switch now saves the choice first, as the theme always did, and then changes the page. If saving fails, the page still changes. As with the choice in Settings, messages to this person use the same language.
+The admin portal stays in the language of its sign-in page, as before.
+
+Test: `20-app-shell.spec.ts` (TC-156).
