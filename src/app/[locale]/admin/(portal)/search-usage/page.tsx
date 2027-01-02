@@ -1,21 +1,20 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { staffPage } from '@/app/_server/staff-pages';
-import { CursorPages } from '@/components/admin/cursor-pages';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
+import { AddressPages } from '@/components/ui/address-pages';
 import { CARD, PageHeader } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
 import { FilterBar } from '@/components/ui/filter-bar';
 import { Table } from '@/components/ui/table';
-import { isAppError } from '@/lib/errors';
 import { intlLocaleOf, toLocale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { searchUsageQuerySchema } from '@/modules/staff';
 import { staffCan } from '@/modules/staff-auth';
 
-const PAGE_SIZE = 50;
 const MONTHS_BACK = 12;
 const SHARES = ['50', '80', '100'];
 
@@ -35,18 +34,14 @@ export default async function SearchUsagePage({
 
   // A filter the page cannot use is left out.
   const search = await searchParams;
-  const query = searchUsageQuerySchema.parse({ limit: PAGE_SIZE });
+  const { page: wantedPage, rows } = await listPage('search-usage', search);
+  const query = searchUsageQuerySchema.parse({ page: wantedPage, limit: rows });
   for (const key of ['month', 'atLeastPercent'] as const) {
     const one = searchUsageQuerySchema.safeParse({ [key]: search[key] || undefined });
     if (one.success) Object.assign(query, { [key]: one.data[key] });
   }
-  const cursor = typeof search.cursor === 'string' ? search.cursor : undefined;
   const { staff, clock } = container();
-  const read = (at: string | undefined) => staff.searchUsage(page.call, { ...query, cursor: at });
-  const usage = await read(cursor).catch((error: unknown) => {
-    if (isAppError(error) && error.code === 'VALIDATION_FAILED') return read(undefined);
-    throw error;
-  });
+  const usage = await staff.searchUsage(page.call, query);
 
   const number = new Intl.NumberFormat(intlLocaleOf(locale));
   const monthName = new Intl.DateTimeFormat(intlLocaleOf(locale), {
@@ -77,8 +72,8 @@ export default async function SearchUsagePage({
         <FilterBar
           label={t('filters')}
           testId="search-usage-filters"
-          resultText={t('count', { count: usage.items.length })}
-          resetParams={['cursor']}
+          resultText={t('count', { count: usage.paging?.total ?? 0 })}
+          resetParams={['page']}
           fields={[
             {
               type: 'select',
@@ -151,15 +146,7 @@ export default async function SearchUsagePage({
           },
         ]}
       />
-      <CursorPages
-        pathname="/admin/search-usage"
-        query={{
-          ...(query.month ? { month: query.month } : {}),
-          ...(query.atLeastPercent === undefined ? {} : { atLeastPercent: String(query.atLeastPercent) }),
-        }}
-        cursor={cursor}
-        nextCursor={usage.nextCursor}
-      />
+      <AddressPages list="search-usage" name={t('title')} paging={usage.paging} rows={rows} />
     </>
   );
 }

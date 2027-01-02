@@ -1,10 +1,11 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { platformOwnerPage } from '@/app/_server/staff-pages';
 import { auditChanges } from '@/components/admin/audit-changes';
-import { CursorPages } from '@/components/admin/cursor-pages';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
+import { AddressPages } from '@/components/ui/address-pages';
 import { PageHeader } from '@/components/ui/card';
 import { Chip } from '@/components/ui/chip';
 import { LINK } from '@/components/ui/field';
@@ -17,7 +18,6 @@ import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { auditListQuerySchema, STAFF_AUDIT_ACTIONS } from '@/modules/staff-auth';
 
 const DATE = /^[0-9]{4}-[0-9]{2}-[0-9]{2}$/;
-const PAGE_SIZE = 50;
 
 /** US-117 (API-184; RULE-117): what the staff did, newest first. Platform owner only, and only to read. */
 export default async function AuditLogPage({
@@ -38,8 +38,9 @@ export default async function AuditLogPage({
     const value = search[key];
     return typeof value === 'string' && value !== '' ? value : undefined;
   };
-  const query = auditListQuerySchema.parse({ limit: PAGE_SIZE });
-  for (const key of ['actor', 'accountId', 'action', 'outcome', 'cursor'] as const) {
+  const { page, rows } = await listPage('audit-log', search);
+  const query = auditListQuerySchema.parse({ page, limit: rows });
+  for (const key of ['actor', 'accountId', 'action', 'outcome'] as const) {
     const parsed = auditListQuerySchema.safeParse({ [key]: one(key) });
     if (parsed.success) Object.assign(query, { [key]: parsed.data[key] });
   }
@@ -54,17 +55,12 @@ export default async function AuditLogPage({
   }
 
   const { staffTeam, staff } = container();
-  const [log, actors] = await Promise.all([
-    staffTeam.audit(query).catch(() => staffTeam.audit({ ...query, cursor: undefined })),
-    staffTeam.auditActors(),
-  ]);
+  const [log, actors] = await Promise.all([staffTeam.audit(query), staffTeam.auditActors()]);
   const accounts = await staff.accountNames([
     ...new Set(log.items.flatMap((i) => (i.accountId ? [i.accountId] : []))),
   ]);
   const { actor, accountId, action, outcome } = query;
-  const filters = Object.fromEntries(
-    Object.entries({ actor, accountId, action, outcome, from, to }).filter(([, value]) => value),
-  ) as Record<string, string>;
+  const filtered = [actor, accountId, action, outcome, from, to].some(Boolean);
   const actionName = (name: string) => {
     const key = `action_${name.replace('.', '_')}` as 'action_staff_sign_in';
     return t.has(key) ? t(key) : name;
@@ -81,9 +77,9 @@ export default async function AuditLogPage({
         <FilterBar
           label={t('filters')}
           testId="audit-filters"
-          resultText={t('count', { count: log.items.length })}
+          resultText={t('count', { count: log.paging?.total ?? 0 })}
           rangeError={t('rangeError')}
-          resetParams={['cursor']}
+          resetParams={['page']}
           fields={[
             {
               type: 'select',
@@ -120,7 +116,7 @@ export default async function AuditLogPage({
         testId="audit-log"
         rows={log.items}
         rowKey={(i) => i.id}
-        empty={Object.keys(filters).length > 0 ? t('emptyFiltered') : t('empty')}
+        empty={filtered ? t('emptyFiltered') : t('empty')}
         columns={[
           {
             key: 'at',
@@ -182,12 +178,7 @@ export default async function AuditLogPage({
           },
         ]}
       />
-      <CursorPages
-        pathname="/admin/audit-log"
-        query={filters}
-        cursor={query.cursor}
-        nextCursor={log.nextCursor}
-      />
+      <AddressPages list="audit-log" name={t('title')} paging={log.paging} rows={rows} />
     </>
   );
 }

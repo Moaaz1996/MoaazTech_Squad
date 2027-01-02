@@ -93,7 +93,7 @@ export const EXPORT_SECTIONS: Record<string, Part[]> = {
     { table: 'public.meeting_chunk', omit: ['storage_key', 'video_key'] },
     { table: 'public.mom' },
   ],
-  'reports.json': [{ table: 'public.daily_report' }],
+  'reports.json': [{ table: 'public.daily_report', where: 't.erased_at is null' }],
   'tracking.json': [
     { table: 'public.scheduled_task' },
     { table: 'public.task_run' },
@@ -492,7 +492,7 @@ async function addReadableCopies(
     covers_to: Date;
   }>(
     `select id, report_date::text as report_date, content, language, covers_from, covers_to
-     from public.daily_report where account_id = $1 order by report_date, created_at, id`,
+     from public.daily_report where account_id = $1 and trashed_at is null order by report_date, created_at, id`,
     [accountId],
   );
   for (const r of reports) {

@@ -12,6 +12,7 @@ const TABS = [
   ['/knowledge/items', 'tabItems', 'tab-items'],
   ['/knowledge/suggestions', 'tabSuggestions', 'tab-suggestions'],
   ['/knowledge/memory', 'tabMemory', 'tab-memory'],
+  ['/knowledge/trash', 'tabTrash', 'tab-trash'],
 ] as const;
 
 /**

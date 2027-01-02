@@ -6,6 +6,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
 import { pageOf } from '@/lib/page-numbers';
+import type { Rows } from '@/lib/rows';
 
 import { AgentLabels, type AgentColourMap } from './agent-labels';
 import { api } from './api-client';
@@ -25,6 +26,7 @@ import { SkeletonList } from './ui/skeleton';
 import { TabTrack, tabItemClasses } from './ui/tabs';
 import { useToast, useUndo } from './ui/toast';
 import { useAddress } from './ui/use-address';
+import { useRows } from './ui/use-rows';
 import { deleteFromTrash, readTrash } from './trash-delete';
 import { announceTrashChange, useTrashChange } from './trash-events';
 import { useAppPath } from './use-app-path';
@@ -51,8 +53,8 @@ interface Loaded {
 }
 
 /** One numbered page of conversations, or of the conversations in the Trash (RULE-186, RULE-188). */
-async function fetchPage(locale: Locale, tab: Tab, q: string, page: number): Promise<Loaded> {
-  const params = new URLSearchParams({ page: String(page) });
+async function fetchPage(locale: Locale, tab: Tab, q: string, page: number, rows: Rows): Promise<Loaded> {
+  const params = new URLSearchParams({ page: String(page), limit: String(rows) });
   if (tab === 'trashed') {
     params.set('type', 'thread');
     const res = await api<PageView<TrashItemView> & { paging: PagingView }>(
@@ -79,7 +81,13 @@ async function fetchPage(locale: Locale, tab: Tab, q: string, page: number): Pro
  * every card has its actions (RULE-186) and the labels of its agents (RULE-187); numbered pages, with tab, search and page in the
  * address (RULE-188).
  */
-export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMap }) {
+export function ThreadList({
+  agentColours = {},
+  rows: initialRows,
+}: {
+  agentColours?: AgentColourMap;
+  rows: Rows;
+}) {
   const t = useTranslations('chat');
   const tu = useTranslations('ui');
   const tt = useTranslations('trash');
@@ -91,6 +99,7 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
   const tab = TABS.find((x) => x === address.get('tab')) ?? 'active';
   const submitted = tab === 'trashed' ? '' : (address.get('q') ?? '').slice(0, 200);
   const page = pageOf(address.get('page'));
+  const [rows, setRows] = useRows('conversations', initialRows);
   const [query, setQuery] = useState(submitted);
   const [items, setItems] = useState<ThreadView[]>([]);
   const [trash, setTrash] = useState<TrashItemView[]>([]);
@@ -105,7 +114,7 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
 
   const load = useCallback(() => {
     const mine = ++newest.current;
-    return fetchPage(locale, tab, submitted, page).then((next) => {
+    return fetchPage(locale, tab, submitted, page, rows).then((next) => {
       if (mine !== newest.current) return; // another tab, search or page was chosen meanwhile
       if (next.error) setMessage({ kind: 'error', text: next.error });
       setItems(next.threads);
@@ -116,7 +125,7 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
       if (next.paging && next.paging.page !== page)
         go({ page: next.paging.page > 1 ? String(next.paging.page) : null });
     });
-  }, [go, locale, page, submitted, tab]);
+  }, [go, locale, page, rows, submitted, tab]);
 
   useEffect(() => {
     void load();
@@ -506,6 +515,11 @@ export function ThreadList({ agentColours = {} }: { agentColours?: AgentColourMa
         onPage={(to) => {
           open({ page: to > 1 ? String(to) : null });
           document.getElementById('chat-title')?.scrollIntoView({ block: 'nearest' });
+        }}
+        rows={rows}
+        onRows={(next, to) => {
+          setRows(next);
+          open({ page: to > 1 ? String(to) : null, rows: null });
         }}
       />
       {confirmElement}

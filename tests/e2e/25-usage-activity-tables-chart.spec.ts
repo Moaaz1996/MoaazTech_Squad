@@ -346,15 +346,18 @@ test('US-071 FR-105 TC-273 Security activity: event and dates, paging keeps the 
     await expect(page.getByTestId('activity-log').locator('[data-event]')).toHaveText(
       Array(3).fill(en.activity.event_sign_in_failed),
     );
-    await expect(page.getByTestId('activity-filters-count')).toHaveText('3 entries on this page');
+    await expect(page.getByTestId('activity-filters-count')).toHaveText('3 entries');
 
     // Sign-ins of the three weeks: 58, so two pages; the second page keeps the filters.
     await filters.getByLabel(en.activity.event).selectOption({ label: en.activity.event_sign_in });
     await filters.getByLabel(en.activity.to, { exact: true }).fill('2026-09-21');
     await expect(page).toHaveURL(/to=2026-09-21/);
+    await expect(page.getByTestId('activity-filters-count')).toHaveText('58 entries');
+    await expect(rows).toHaveCount(20);
+    await page.getByTestId('rows-per-page').selectOption('50');
     await expect(rows).toHaveCount(50);
-    await page.getByTestId('activity-next').click();
-    await expect(page).toHaveURL(/cursor=/);
+    await page.getByRole('button', { name: 'Page 2', exact: true }).click();
+    await expect(page).toHaveURL(/page=2/);
     await expect(page).toHaveURL(/event=sign_in(&|$)/);
     await expect(rows).toHaveCount(8);
     await expect(page.getByTestId('activity-log').locator('[data-event]')).toHaveText(
@@ -367,11 +370,11 @@ test('US-071 FR-105 TC-273 Security activity: event and dates, paging keeps the 
     await expect(when).toHaveAttribute('aria-sort', 'descending');
     await page.getByTestId('activity-log-sort-when').click();
     await expect(page).toHaveURL(/order=asc/);
-    await expect(page).not.toHaveURL(/cursor=/);
+    await expect(page).not.toHaveURL(/page=/);
     await expect(when).toHaveAttribute('aria-sort', 'ascending');
     await expect(rows).toHaveCount(50);
     await expect(rows.first()).toContainText(/1 Sept? 2026/);
-    await expect(page.getByTestId('activity-next')).toHaveText(en.activity.newer);
+    await expect(page.getByRole('button', { name: 'Page 2', exact: true })).toBeVisible();
     await expectNoSeriousA11yViolations(page);
 
     // "From" after "To": an error, nothing changes.

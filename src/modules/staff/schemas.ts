@@ -4,12 +4,14 @@ import { PLATFORM_CURRENCY } from '@/lib/currency';
 import type { BillingPeriod } from '@/lib/price';
 import { parseReference } from '@/lib/error-reference';
 import { LOCALES } from '@/lib/i18n/config';
+import { pageNumberSchema } from '@/lib/pagination';
 
 import { DAILY_SUMMARY_TOPICS } from './daily-summary';
 
 const accountState = z.enum(['read_only', 'active', 'deactivated', 'deleting']);
 const cursor = z.string().max(400).optional();
 const limit = z.coerce.number().int().min(1).max(100).default(20);
+const page = pageNumberSchema;
 
 /** API-167 query. */
 export const accountListQuerySchema = z.object({
@@ -17,12 +19,13 @@ export const accountListQuerySchema = z.object({
   state: accountState.optional(),
   type: z.enum(['individual', 'organization']).optional(),
   cursor,
+  page,
   limit,
 });
 export type AccountListQuery = z.output<typeof accountListQuerySchema>;
 
 /** API-170 query. */
-export const memberListQuerySchema = z.object({ cursor, limit });
+export const memberListQuerySchema = z.object({ cursor, page, limit });
 export type MemberListQuery = z.output<typeof memberListQuerySchema>;
 
 /** API-204 query. */
@@ -272,7 +275,7 @@ export type LoginStateChange = z.output<typeof loginStateChangeSchema>;
 /** API-174 `KnowledgeAccessRequest`. */
 export const knowledgeAccessSchema = z.strictObject({ accountId: z.uuid(), reason });
 /** API-175 query. */
-export const knowledgeListQuerySchema = z.object({ grantId: z.uuid(), cursor, limit });
+export const knowledgeListQuerySchema = z.object({ grantId: z.uuid(), cursor, page, limit });
 export type KnowledgeListQuery = z.output<typeof knowledgeListQuerySchema>;
 /** API-176, API-177 query. */
 export const knowledgeGrantQuerySchema = z.object({ grantId: z.uuid() });
@@ -304,7 +307,8 @@ export const errorLogQuerySchema = z.object({
   from: isoInstant.optional(),
   to: isoInstant.optional(),
   cursor,
-  limit: z.coerce.number().int().min(1).max(50).default(50),
+  page,
+  limit: z.coerce.number().int().min(1).max(100).default(50),
 });
 export type ErrorLogQuery = z.output<typeof errorLogQuerySchema>;
 
@@ -313,13 +317,14 @@ export const searchUsageQuerySchema = z.object({
   month: z.iso.date().regex(/-01$/u, 'The first day of a month.').optional(),
   atLeastPercent: z.coerce.number().int().min(0).max(100).optional(),
   cursor,
+  page,
   limit,
 });
 export type SearchUsageQuery = z.output<typeof searchUsageQuerySchema>;
 
 /** API-171 query: whole days; without them the last 30 days. */
 export const agentUsageQuerySchema = z
-  .object({ from: z.iso.date().optional(), to: z.iso.date().optional(), cursor, limit })
+  .object({ from: z.iso.date().optional(), to: z.iso.date().optional(), cursor, page, limit })
   .refine(({ from, to }) => !from || !to || from <= to, {
     path: ['to'],
     message: 'The end is before the start.',

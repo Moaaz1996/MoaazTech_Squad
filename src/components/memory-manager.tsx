@@ -4,6 +4,8 @@ import { useFormatter, useLocale, useTranslations } from 'next-intl';
 import { useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import { pageOf, pagingOf } from '@/lib/page-numbers';
+import type { Rows } from '@/lib/rows';
 
 import { api } from './api-client';
 import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
@@ -14,8 +16,11 @@ import { Chip } from './ui/chip';
 import { useConfirm } from './ui/dialog';
 import { EmptyState } from './ui/empty-state';
 import { INPUT } from './ui/field';
+import { Pagination } from './ui/pagination';
 import { useToast } from './ui/toast';
 import { Toggle } from './ui/toggle';
+import { useAddress } from './ui/use-address';
+import { useRows } from './ui/use-rows';
 
 /** API `AgentMemory` (API-251). */
 interface MemoryView {
@@ -34,12 +39,14 @@ export interface MemoriesView {
 const MAX_CHARS = 300;
 
 /** US-162 (RULE-165): what each agent remembers about this person: read, correct, delete, switch off. */
-export function MemoryManager({ initial }: { initial: MemoriesView }) {
+export function MemoryManager({ initial, rows: initialRows }: { initial: MemoriesView; rows: Rows }) {
   const t = useTranslations('memory');
   const locale = useLocale() as Locale;
   const format = useFormatter();
   const toast = useToast();
   const [data, setData] = useState(initial);
+  const [address, go] = useAddress();
+  const [rows, setRows] = useRows('memory', initialRows);
   const [editing, setEditing] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -100,6 +107,15 @@ export function MemoryManager({ initial }: { initial: MemoriesView }) {
     toast(t('deleted'));
   }
 
+  // RULE-198: all memories are here already, so the pages are made in the browser; an agent can go on over two pages.
+  const all = data.agents.flatMap((a) => a.memories.map((m) => m.id));
+  const paging = pagingOf(pageOf(address.get('page')), rows, all.length);
+  const onPage = new Set(all.slice((paging.page - 1) * rows, paging.page * rows));
+  const open = (page: number) => go({ page: page > 1 ? String(page) : null, rows: null });
+  const shown = data.agents
+    .map((a) => ({ ...a, memories: a.memories.filter((m) => onPage.has(m.id)) }))
+    .filter((a) => a.memories.length > 0);
+
   return (
     <div className="grid gap-5" data-testid="agent-memory">
       <Card>
@@ -119,7 +135,7 @@ export function MemoryManager({ initial }: { initial: MemoriesView }) {
           {t(data.enabled ? 'empty' : 'emptyOff')}
         </EmptyState>
       ) : null}
-      {data.agents.map((agent) => {
+      {shown.map((agent) => {
         const name = locale === 'ar' ? agent.nameAr : agent.nameEn;
         return (
           <Card key={agent.agentId} as="section" aria-label={name} data-testid="memory-agent">
@@ -196,6 +212,16 @@ export function MemoryManager({ initial }: { initial: MemoriesView }) {
           </Card>
         );
       })}
+      <Pagination
+        paging={paging}
+        label={t('pagesLabel')}
+        onPage={open}
+        rows={rows}
+        onRows={(next, to) => {
+          setRows(next);
+          open(to);
+        }}
+      />
       {confirmElement}
     </div>
   );

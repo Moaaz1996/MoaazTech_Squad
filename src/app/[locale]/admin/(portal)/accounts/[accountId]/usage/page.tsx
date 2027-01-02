@@ -2,9 +2,10 @@ import { getTranslations, setRequestLocale } from 'next-intl/server';
 import { notFound } from 'next/navigation';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { staffPage } from '@/app/_server/staff-pages';
-import { CursorPages } from '@/components/admin/cursor-pages';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
+import { AddressPages } from '@/components/ui/address-pages';
 import { PageHeader } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
 import { FilterBar } from '@/components/ui/filter-bar';
@@ -15,8 +16,6 @@ import { Link } from '@/lib/i18n/navigation';
 import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import { agentUsageQuerySchema, staffAccountIdSchema } from '@/modules/staff';
 import { staffCan } from '@/modules/staff-auth';
-
-const PAGE_SIZE = 50;
 
 /**
  * US-122 (API-171; RULE-129, EC-230): which member uses which agent, how often and when last. Counts and dates only; opening
@@ -40,19 +39,19 @@ export default async function AgentUsagePage({
   const search = await searchParams;
   const { from, to } = search;
   const dates = agentUsageQuerySchema.safeParse({ from: from || undefined, to: to || undefined });
+  const { page: wantedPage, rows } = await listPage('agent-usage', search);
   const query = {
     ...(dates.success ? dates.data : agentUsageQuerySchema.parse({})),
-    limit: PAGE_SIZE,
+    page: wantedPage,
+    limit: rows,
   };
-  const cursor = typeof search.cursor === 'string' ? search.cursor : undefined;
   const { staff } = container();
-  const read = (at: string | undefined) =>
-    staff.agentUsage(page.call, accountId, { ...query, cursor: at }, DEFAULT_TIME_ZONE);
-  const usage = await read(cursor).catch((error: unknown) => {
-    if (isAppError(error) && error.code === 'NOT_FOUND') notFound();
-    if (isAppError(error) && error.code === 'VALIDATION_FAILED') return read(undefined);
-    throw error;
-  });
+  const usage = await staff
+    .agentUsage(page.call, accountId, query, DEFAULT_TIME_ZONE)
+    .catch((error: unknown) => {
+      if (isAppError(error) && error.code === 'NOT_FOUND') notFound();
+      throw error;
+    });
   const mayOpenAccount = staffCan(page.user, 'accounts.view');
   // The address of a person needs its own permission (RULE-115); without it the list shows the id.
   const people = staffCan(page.user, 'members.view')
@@ -60,7 +59,6 @@ export default async function AgentUsagePage({
     : new Map<string, string>();
   const name = (await staff.accountNames([accountId])).get(accountId) ?? accountId;
   const number = new Intl.NumberFormat(intlLocaleOf(locale));
-  const wanted = { ...(query.from ? { from: query.from } : {}), ...(query.to ? { to: query.to } : {}) };
 
   return (
     <>
@@ -76,9 +74,9 @@ export default async function AgentUsagePage({
         <FilterBar
           label={t('filters')}
           testId="usage-filters"
-          resultText={t('count', { count: usage.items.length })}
+          resultText={t('count', { count: usage.paging?.total ?? 0 })}
           rangeError={t('rangeError')}
-          resetParams={['cursor']}
+          resetParams={['page']}
           fields={[
             { type: 'date', name: 'from', label: t('from'), value: query.from ?? '' },
             { type: 'date', name: 'to', label: t('to'), value: query.to ?? '' },
@@ -114,12 +112,7 @@ export default async function AgentUsagePage({
           },
         ]}
       />
-      <CursorPages
-        pathname={`/admin/accounts/${accountId}/usage`}
-        query={wanted}
-        cursor={cursor}
-        nextCursor={usage.nextCursor}
-      />
+      <AddressPages list="agent-usage" name={t('title')} paging={usage.paging} rows={rows} />
     </>
   );
 }

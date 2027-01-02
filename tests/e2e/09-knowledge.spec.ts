@@ -36,8 +36,28 @@ async function send(text: string) {
 const lastReply = () => page.getByTestId('agent-message').last();
 
 async function addKbItem(body: string) {
-  await page.getByTestId('kb-body').fill(body);
+  const form = page.getByTestId('kb-body');
+  if (!(await form.isVisible())) await page.getByTestId('kb-add-open').click();
+  await form.fill(body);
   await page.getByRole('button', { name: en.kb.add, exact: true }).click();
+}
+
+/** API-052 from the page itself, with its account and headers. */
+async function createItem(body: Record<string, unknown>): Promise<number> {
+  await page.waitForLoadState('networkidle');
+  return page.evaluate(async (data) => {
+    const res = await fetch('/api/v1/kb/items', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-account-id': document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
+        'x-requested-with': 'msq',
+        'idempotency-key': crypto.randomUUID(),
+      },
+      body: JSON.stringify(data),
+    });
+    return res.status;
+  }, body);
 }
 
 test('US-058 TC-213 one Knowledge menu item, its tabs, one upload action; old links redirect', async () => {
@@ -54,6 +74,7 @@ test('US-058 TC-213 one Knowledge menu item, its tabs, one upload action; old li
     en.knowledge.tabItems,
     en.knowledge.tabSuggestions,
     en.knowledge.tabMemory,
+    en.knowledge.tabTrash,
   ]) {
     await expect(tabs.getByRole('link', { name, exact: true })).toBeVisible();
   }
@@ -229,7 +250,7 @@ test('US-046 TC-147 US-059 TC-220 a knowledge file for HR only becomes HR items 
   await expect(file.getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
   await expect(file.getByTestId('file-access')).toContainText('HR');
   await page.reload();
-  await expect(file.getByTestId('file-items')).toHaveText('1 knowledge item');
+  await expect(file.getByTestId('file-items')).toContainText('1 knowledge item');
   await expectNoSeriousA11yViolations(page);
 
   await page.goto('/en/knowledge/items');
@@ -241,11 +262,17 @@ test('US-046 TC-147 US-059 TC-220 a knowledge file for HR only becomes HR items 
   await page.goto('/en/knowledge');
   await file.getByRole('button', { name: en.knowledgeFiles.delete }).click();
   await confirmInDialog(page, en.knowledgeFiles.delete);
-  await expect(page.getByTestId('documents-trash')).toContainText('HR policy.txt');
+  await expect(page.getByTestId('documents')).not.toContainText('HR policy.txt');
   await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).toContainText('Annual leave for employees');
+  // US-187 TC-598 RULE-196: the tab Trash has only files and items of the knowledge.
+  await page.getByTestId('tab-trash').click();
+  await expect(page).toHaveURL(/\/en\/knowledge\/trash$/);
+  const trashed = page.getByTestId('trash-list').locator('li', { hasText: 'HR policy.txt' });
+  await expectNoSeriousA11yViolations(page);
+  await trashed.getByRole('button', { name: en.trash.restore }).click();
+  await expect(trashed).toHaveCount(0);
   await page.goto('/en/knowledge');
-  await page.getByTestId('documents-trash').getByRole('button', { name: en.knowledgeFiles.restore }).click();
   await expect(page.getByTestId('documents')).toContainText('HR policy.txt');
 });
 
@@ -301,9 +328,85 @@ test('US-022 TC-073 a deleted KB item goes to the Trash and can be restored', as
   await item.getByRole('button', { name: en.kb.delete }).click();
   await confirmInDialog(page, en.kb.delete);
   await expect(page.getByTestId('kb-items')).not.toContainText('VAT in KSA is 15%');
-  await expect(page.getByTestId('kb-trash')).toContainText('VAT in KSA is 15%');
-  await page.getByTestId('kb-trash').getByRole('button', { name: en.kb.restore }).first().click();
+  await page.goto('/en/knowledge/trash');
+  await page
+    .getByTestId('trash-list')
+    .locator('li', { hasText: 'VAT in KSA is 15%' })
+    .getByRole('button', { name: en.trash.restore })
+    .click();
+  await page.goto('/en/knowledge/items');
   await expect(page.getByTestId('kb-items')).toContainText('VAT in KSA is 15%');
+});
+
+test('US-187 TC-599 items are closed cards with their agents; the filters by file and agent stay in the address', async () => {
+  expect(
+    await createItem({
+      title: 'Opening hours TC-599',
+      body: '## Week\n- Sunday to Thursday\n- **Nine** to five',
+      scope: 'shared',
+    }),
+  ).toBe(201);
+  await page.goto('/en/knowledge/items');
+  await expect(page.getByTestId('kb-body')).toBeHidden();
+  const item = page.getByTestId('kb-items').locator('li', { hasText: 'Opening hours TC-599' });
+  await expect(item.getByTestId('item-agents')).toBeVisible();
+  const open = item.getByTestId('item-open');
+  await expect(open).toHaveAttribute('aria-expanded', 'false');
+  await expect(item.getByTestId('item-text')).toHaveCount(0);
+  await open.click();
+  await expect(open).toHaveAttribute('aria-expanded', 'true');
+  await expect(item.getByTestId('item-text')).toContainText('Sunday to Thursday');
+  await expect(item.getByTestId('item-text').getByRole('listitem')).toHaveCount(2);
+  await expectNoSeriousA11yViolations(page);
+
+  // From the number of items of a file to those items.
+  await page.goto('/en/knowledge');
+  await page
+    .getByTestId('documents')
+    .locator('li', { hasText: 'HR policy.txt' })
+    .getByTestId('file-items')
+    .getByRole('link')
+    .click();
+  await expect(page).toHaveURL(/\/en\/knowledge\/items\?file=[0-9a-f-]{36}$/);
+  await expect(page.getByTestId('kb-items').getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByTestId('list-total')).toHaveText('1 item');
+  await page.reload();
+  await expect(page.getByTestId('filter-file').locator('option:checked')).toHaveText('HR policy.txt');
+  await page.getByRole('button', { name: en.ui.clearFilters }).click();
+  await page.getByTestId('filter-agent').selectOption('shared');
+  await expect(page).toHaveURL(/agent=shared/);
+  await expect(item).toHaveCount(1);
+  await expect(page.getByTestId('kb-items')).not.toContainText('Annual leave for employees');
+});
+
+test('US-188 TC-600 the number of rows is chosen, remembered, and keeps the place', async () => {
+  for (let i = 1; i <= 12; i += 1) {
+    expect(
+      await createItem({
+        body: `Shelf number ${i} holds box ${i * 7}`,
+        scope: 'shared',
+        resolution: { action: 'keep_both' },
+      }),
+    ).toBe(201);
+  }
+  await page.goto('/en/knowledge/items');
+  const list = page.getByTestId('kb-items').locator(':scope > li');
+  const rows = page.getByTestId('rows-per-page');
+  await expect(rows).toHaveValue('20');
+  await rows.selectOption('10');
+  await expect(list).toHaveCount(10);
+  await page.getByTestId('pagination').getByRole('button', { name: 'Page 2', exact: true }).click();
+  await expect(page).toHaveURL(/page=2/);
+  await page.reload();
+  await expect(rows).toHaveValue('10');
+  await expect(
+    page.getByTestId('pagination').getByRole('button', { name: 'Page 2', exact: true }),
+  ).toHaveAttribute('aria-current', 'page');
+  await expectNoSeriousA11yViolations(page);
+  await rows.selectOption('100');
+  await expect(page.getByTestId('pagination').getByRole('button')).toHaveCount(0);
+  await expect(page.getByTestId('kb-items')).toContainText('Shelf number 1 holds');
+  await rows.selectOption('20');
 });
 
 test('US-050 US-058 the Knowledge page and its tabs in Arabic (RTL)', async () => {
@@ -311,6 +414,7 @@ test('US-050 US-058 the Knowledge page and its tabs in Arabic (RTL)', async () =
     ['/ar/knowledge', ar.knowledge.tabFiles],
     ['/ar/knowledge/items', ar.knowledge.tabItems],
     ['/ar/knowledge/suggestions', ar.knowledge.tabSuggestions],
+    ['/ar/knowledge/trash', ar.knowledge.tabTrash],
   ] as const) {
     await page.goto(path);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');

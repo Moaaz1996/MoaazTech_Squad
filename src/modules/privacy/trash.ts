@@ -5,10 +5,10 @@ import type { Clock } from '@/lib/time/clock';
 
 /**
  * The Trash (API-106, API-107; RULE-008, RULE-064): threads (slice 3), Knowledge Base items and documents
- * (slice 4); notes, tasks and meetings (slice 6). Items stay 30 days, then are deleted for good.
+ * (slice 4); notes, tasks and meetings (slice 6); daily reports (CR-044). Items stay 30 days, then are deleted for good.
  */
-export type TrashType = 'thread' | 'kb_item' | 'document' | 'note' | 'task' | 'meeting';
-export type RestorableType = 'kb_item' | 'document' | 'note' | 'task' | 'meeting';
+export type TrashType = 'thread' | RestorableType;
+export type RestorableType = 'kb_item' | 'document' | 'note' | 'task' | 'meeting' | 'report';
 
 export interface TrashItem {
   type: TrashType;
@@ -89,7 +89,13 @@ const IN_TRASH = `
     where account_id = $1 and trashed_at is not null
   union all
   select 'meeting', id, coalesce(title, ''), trashed_at, purge_at from public.meeting
-    where account_id = $1 and trashed_at is not null`;
+    where account_id = $1 and trashed_at is not null
+  union all
+  select 'report', id, report_date::text, trashed_at, purge_at from public.daily_report
+    where account_id = $1 and trashed_at is not null and erased_at is null`;
+
+/** RULE-196: the Trash of the page Knowledge has the files and the items. */
+const KNOWLEDGE: readonly TrashType[] = ['kb_item', 'document'];
 
 export class TrashService {
   constructor(private readonly deps: TrashDeps) {}
@@ -101,7 +107,7 @@ export class TrashService {
 
   async list(
     accountId: string,
-    query: { type?: TrashType; cursor?: string; page?: number; limit: number },
+    query: { type?: TrashType | 'knowledge'; cursor?: string; page?: number; limit: number },
   ): Promise<{ items: TrashItem[]; nextCursor: string | null; paging?: Paging }> {
     refuseBoth(query);
     const { db, clock } = this.deps;
@@ -117,12 +123,12 @@ export class TrashService {
       after = { at, id };
     }
     const now = clock.now();
-    const type = query.type ?? null;
+    const types = query.type === 'knowledge' ? KNOWLEDGE : query.type ? [query.type] : null;
     let paging: Paging | undefined;
     if (query.page !== undefined) {
       const [row] = await db.query<{ n: unknown }>(
-        `select count(*) as n from (${IN_TRASH}) t where purge_at > $2 and ($3::text is null or type = $3)`,
-        [accountId, now, type],
+        `select count(*) as n from (${IN_TRASH}) t where purge_at > $2 and ($3::text[] is null or type = any($3))`,
+        [accountId, now, types],
       );
       paging = pagingOf(query.page, query.limit, toNumber(row?.n));
     }
@@ -134,13 +140,13 @@ export class TrashService {
       purge_at: Date;
     }>(
       `select * from (${IN_TRASH}) t
-       where purge_at > $2 and ($3::text is null or type = $3)
+       where purge_at > $2 and ($3::text[] is null or type = any($3))
          and ($4::timestamptz is null or (trashed_at, id) < ($4::timestamptz, $5::uuid))
        order by trashed_at desc, id desc limit $6 offset $7`,
       [
         accountId,
         now,
-        type,
+        types,
         after?.at ?? null,
         after?.id ?? null,
         query.limit + 1,

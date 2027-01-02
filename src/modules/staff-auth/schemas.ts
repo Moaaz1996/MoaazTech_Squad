@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { CODE_OR_BACKUP_CODE } from '@/lib/backup-codes';
+import { pageNumberSchema } from '@/lib/pagination';
 
 import { STAFF_PERMISSIONS } from './types';
 
@@ -96,6 +97,7 @@ export const auditListQuerySchema = z.object({
   from: z.iso.datetime({ offset: true }).optional(),
   to: z.iso.datetime({ offset: true }).optional(),
   cursor: z.string().max(400).optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 export type AuditListQuery = z.output<typeof auditListQuerySchema>;

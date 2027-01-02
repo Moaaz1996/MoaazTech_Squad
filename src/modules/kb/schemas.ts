@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { pageNumberSchema } from '@/lib/pagination';
+
 /** KbItem.body / Proposal.text: 1..8,000 characters (data-model.md kb_item.body). */
 export const MAX_KB_BODY = 8_000;
 export const KB_TOP_K = 6;
@@ -61,7 +63,10 @@ export const listKbQuerySchema = z.strictObject({
     .enum(['true', 'false'])
     .transform((v) => v === 'true')
     .optional(),
+  /** RULE-197: the items taken from this knowledge file. */
+  documentId: z.uuid().optional(),
   cursor: z.string().optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 
@@ -77,6 +82,7 @@ export const listProposalsQuerySchema = z.strictObject({
   status: z.enum(['pending', 'accepted', 'rejected', 'expired']).default('pending'),
   dailyReportId: z.uuid().optional(),
   cursor: z.string().optional(),
+  page: pageNumberSchema,
   limit: z.coerce.number().int().min(1).max(100).default(20),
 });
 

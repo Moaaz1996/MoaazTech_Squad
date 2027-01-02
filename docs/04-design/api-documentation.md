@@ -893,6 +893,7 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body.  
 **Validation & business rules:** Entries are permanently deleted 365 days after they are recorded (RULE-072, CR-003). Newest first, IP addresses as hashes only. CR-005 (DEV-95): includes `agent_deleted`; metadata values that are not strings, numbers or booleans are left out.  
 **CR-012 (FR-105, D-11):** optional query `event` (repeat for several kinds), `from` and `to` (local dates in the owner's time zone, inclusive) and `order` (`desc` default, `asc`); the cursor carries the filters and order, so every page of the whole log uses them; `from` after `to`, or a cursor used with other filters → `400 VALIDATION_FAILED`. The page sorts only by time (clicking "When"). **To be built.**  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of entries. **Errors:** `400 VALIDATION_FAILED` (CR-012 filters), `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -910,13 +911,14 @@ One section per endpoint, grouped by area. Full schemas are in `openapi.yaml`.
 **Request:** No body.  
 **Validation & business rules:** Every trashed item type, newest first, with its purge date (RULE-064). CR-005 (DEV-32, DEV-43): threads are listed here and restored with API-039.  
 **CR-042 (RULE-186, RULE-188):** `type` gives only one kind of item. `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one (EC-377).  
+**CR-044, CR-045 (RULE-195, RULE-196):** new type `report`, titled with its day; the filter `type=knowledge` gives the files and the items of the knowledge.  
 **CR-012 (FR-107):** the Trash page adds tick boxes and "Restore selected" (API-115) for the items of the page (≤ 50).  
 **Responses:** `200` Page of trashed items. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
 #### API-274 — Delete one item of the Trash for good — `DELETE /trash/{itemType}/{itemId}` (CR-038, RULE-181)
 
-Signed-in person (+ CSRF header). `itemType`: `thread`, `kb_item`, `document`, `note`, `task`, `meeting`. The same as after 30 days, at once: the item with its files, recording and video; knowledge taken
+Signed-in person (+ CSRF header). `itemType`: `thread`, `kb_item`, `document`, `note`, `task`, `meeting`, `report` (CR-044). The same as after 30 days, at once: the item with its files, recording and video; knowledge taken
 from it stays. For those who can restore it (RULE-158). **Responses:** `204`. **Errors:** `404 NOT_FOUND` when the item is not in the Trash or not visible (nothing is deleted, EC-365);
 `503 SERVICE_UNAVAILABLE` when the file storage does not answer (the item stays in the Trash, EC-366).
 
@@ -1416,6 +1418,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** Query `purpose` (`knowledge` default, or `context`), `threadId` (required with `context`), `cursor`, `limit` (CR-009).  
 **Validation & business rules:** CR-009 (FR-095): the Files tab of the Knowledge page lists knowledge files with their access and number of items; chat attachments are listed only per thread.  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of documents. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1485,6 +1488,8 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Search (full text in simple/English/Arabic plus substring), scope and stale filters (RULE-017, RULE-019). CR-005 (DEV-42): `agentId` returns the items assigned to that agent; shared items have their own filter (`scope=shared`).  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
+**CR-045 (RULE-197):** `documentId` gives only the items taken from that knowledge file.  
 **Responses:** `200` Page of KB items. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1582,6 +1587,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Decided proposals are deleted 90 days after the decision; KB items created from them stay (RULE-072, EC-063, CR-003). CR-009 (FR-095): this is the **Suggestions** tab of the Knowledge page; it also lists knowledge-file sections (`origin = upload`) and unanswered in-chat questions (`origin = chat`, RULE-078, EC-076).  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of proposals. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -1652,8 +1658,21 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Newest first. CR-005 (DEV-71): `status` (`sent` / `partially_sent`) and `deliveredChannels` are read from the deliveries of the report's notification.  
-**Responses:** `200` Page of reports. **Errors:** `401 UNAUTHENTICATED`.  
+**CR-044 (RULE-193):** numbered pages as in API-049 (`page`, `paging`). Each report has `conversations` (how many it is about); in the list also `waiting` (suggestions that wait for a decision). Reports in the Trash are not listed, and API-061 answers `404` for them (EC-391).  
+**Responses:** `200` Page of reports. **Errors:** `400 VALIDATION_FAILED`, `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
+
+#### API-282 — Export daily reports as one PDF — `GET /daily-reports/export?ids=` (CR-044, RULE-194)
+
+Signed-in person, 20/min per person. `ids`*: 1–31 report ids with commas between them. The file has the reports from the oldest to the newest, each on a new page, in the language they were written in; it is made at once and
+not stored. **Responses:** `200` `application/pdf`, as `daily-report-<day>.pdf` or `daily-reports.pdf`; the header `X-Missing-Reports` says how many of the ids are not there any more (EC-392). **Errors:**
+`400 VALIDATION_FAILED`, `404 NOT_FOUND` when none of them is there.
+
+#### API-283 — Move daily reports to the Trash — `POST /daily-reports/trash` (CR-044, RULE-195)
+
+Signed-in person (+ CSRF header), 120/min per session. **Request:** `ids`*, 1–50 report ids. **Responses:** `200` `{trashed}`, the ids that were moved now; others are left as they are (EC-392). **Errors:**
+`400 VALIDATION_FAILED`, `404 NOT_FOUND` when none was moved. They come back with API-107 or API-115. API-274 and API-276 delete the text at once; the emptied row keeps only the day and the period until a later report exists,
+so that the next report does not repeat them (EC-390). Suggestions of the report stay.
 
 #### API-061 — Get one daily report with its proposals — `GET /daily-reports/{reportId}`
 
@@ -1768,6 +1787,7 @@ API-274. **Responses:** `200` `BulkDeleteResult`: `deleted` (count) and one resu
 
 **Request:** No body.  
 **Validation & business rules:** Newest first. CR-005 (DEV-71, DEV-74): `finishedAt` is set when a run ends; `errorCode` says why a run failed or was skipped. A failed run is retried 3 times, 10 minutes apart (RULE-028).  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of runs. **Errors:** `401 UNAUTHENTICATED`, `404 NOT_FOUND`.  
 **Side effects:** None.  
 
@@ -2064,6 +2084,7 @@ with the linked person. **Responses:** `200` `DayCard`. **Errors:** `404 NOT_FOU
 | Rate limit | 120/min per session |
 
 **Request:** No body.  
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Page of meetings. **Errors:** `401 UNAUTHENTICATED`.  
 **Side effects:** None.  
 
@@ -3228,6 +3249,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `q`, `state`, `type`, `cursor`, `limit`.\
 **Validation & business rules:** From `staff_view.account_summary` (ids, type, state, plan and subscription status, trial end, dates, name). Opening the list is not audited; opening one account is (API-169). No content (RULE-116). Staff session on the admin host (`staffCookieAuth`); `platform.staff` is re-read and the permission checked on every call (ADR-027, ADR-038 §3).\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Accounts from the global directory. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3264,6 +3286,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `accountId` (path), `cursor`, `limit`.\
 **Validation & business rules:** Name, e-mail, role, state, last sign-in, authenticator on or off (from `identity.login`). Audited (`members.view`) before answering.\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Members. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3282,6 +3305,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `accountId` (path), `from`, `to`, `cursor`, `limit`.\
 **Validation & business rules:** From `staff_view.agent_usage` (counts from `ai_usage` and message counts, no text, no titles, no file names; EC-230). Audited (`agent_usage.view`) before answering.\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Member, agent, message count, last used. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3354,6 +3378,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `grantId`, `cursor`, `limit`.\
 **Validation & business rules:** Through `staff_view.knowledge_read(grant, user, account, 'list')` only (ADR-028 §1.3): every knowledge item and knowledge file of the account, private and shared (D-W4). Audit `knowledge.list` written before answering; no grant row, expired grant, a grant of another staff session, other user or not the configured platform owner → `403 FORBIDDEN` (logged).\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Titles of knowledge items and names of knowledge files. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `404 NOT_FOUND`, `429 RATE_LIMITED`, `503 SERVICE_UNAVAILABLE`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-knowledge-access](api-sequence-diagrams.md#wave-c-knowledge-access)
@@ -3516,6 +3541,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `actor`, `accountId`, `action`, `outcome`, `from`, `to`, `cursor`, `limit`.\
 **Validation & business rules:** Only the platform owner (sub-admins → `403 FORBIDDEN`, logged). Knowledge-access entries are therefore visible only to him (RULE-130). Read-only: there is no endpoint to change or delete entries (NFR-035). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Entries, newest first. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-staff-pages](api-sequence-diagrams.md#wave-c-staff-pages)
@@ -3534,6 +3560,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `reference`, `accountId`, `userId`, `action`, `code`, `from`, `to`, `cursor`, `limit`.\
 **Validation & business rules:** From `platform.error_log` (ADR-033): one row per group with count, first and last time; search by reference finds its group (EC-220). Kept 90 days (P). A filter on one account is audited (`errors.view`). Staff session on the admin host (`staffCookieAuth`, ADR-038 §3); `platform.staff` is re-read and the permission checked on every call (ADR-027).\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Error groups, newest first, 50 per page. **Errors:** `400 VALIDATION_FAILED`, `401 SESSION_IDLE_TIMEOUT`, `401 UNAUTHENTICATED`, `403 FORBIDDEN`, `429 RATE_LIMITED`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-logs](api-sequence-diagrams.md#wave-c-logs)
@@ -4200,6 +4227,7 @@ Staff sign in on the admin host only, with their own session cookie; the custome
 
 **Request:** No body; parameters `month`, `atLeastPercent`, `cursor`, `limit`.\
 **Validation & business rules:** Permission `usage.view` (the platform owner always). Per account: platform searches used and the limit, add-on searches left (until the plan period end), provider searches (counted, billed to the customer), and the share of the limit used; totals for the month (for the Tavily cost). Counts only: no queries, no results (RULE-116). Sorted by share used, highest first. ADR-041 §4.\
+**CR-045 (RULE-198):** `page` (from 1, not together with `cursor`) gives a numbered page with `paging` (`page`, `pages`, `total`); a page after the last one gives the last one. `limit` is 1–100.  
 **Responses:** `200` Usage per account. **Errors:** `401 UNAUTHENTICATED`, `403 FORBIDDEN`.\
 **Side effects:** Staff audit entry (append-only, ADR-027), written in the same database transaction; for views it is written before the answer and the call fails closed when it cannot be written.\
 **Sequence diagram:** [api-sequence-diagrams.md#wave-c-web-search](api-sequence-diagrams.md#wave-c-web-search)
@@ -4819,3 +4847,5 @@ always makes a new secret and a new code set, on both hosts (EC-250).
 | API-279 | POST | `/agenda/event` | US-185 (CR-043) |
 | API-280 | GET, DELETE | `/day-cards`, `/day-cards/{cardId}` | US-184 (CR-043) |
 | API-281 | POST | `/day-cards/{cardId}/confirm` | US-184 (CR-043) |
+| API-282 | GET | `/daily-reports/export` | US-186 (CR-044) |
+| API-283 | POST | `/daily-reports/trash` | US-186 (CR-044) |

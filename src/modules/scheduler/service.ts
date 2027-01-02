@@ -7,7 +7,7 @@ import { AppError } from '@/lib/errors';
 import { messagesFor } from '@/lib/i18n/messages';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, numberedPage, type Paging } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { isoDate, localParts } from '@/lib/time/local';
 import { nextOccurrence, scheduleProblem, type Schedule } from '@/lib/time/schedule';
@@ -386,7 +386,7 @@ export class SchedulerService {
     accountId: string,
     taskId: string,
     query: ListTaskRunsQuery,
-  ): Promise<{ items: TaskRunApi[]; nextCursor: string | null }> {
+  ): Promise<{ items: TaskRunApi[]; nextCursor: string | null; paging?: Paging }> {
     if (!(await repo.findTask(this.deps.db, accountId, taskId))) throw new AppError('NOT_FOUND');
     let after: { at: string; id: string } | null = null;
     if (query.cursor !== undefined) {
@@ -398,10 +398,23 @@ export class SchedulerService {
       }
       after = { at, id };
     }
-    const rows = await repo.runsPage(this.deps.db, { accountId, taskId, after, limit: query.limit + 1 });
+    const { offset, paged } = await numberedPage(query, () =>
+      repo.countRuns(this.deps.db, accountId, taskId),
+    );
+    const rows = await repo.runsPage(this.deps.db, {
+      accountId,
+      taskId,
+      after,
+      limit: query.limit + 1,
+      offset,
+    });
     const items = rows.slice(0, query.limit).map(runToApi);
     const last = rows.length > query.limit ? items[query.limit - 1] : undefined;
-    return { items, nextCursor: last ? encodeCursor({ at: last.scheduledFor, id: last.id }) : null };
+    return {
+      items,
+      nextCursor: last ? encodeCursor({ at: last.scheduledFor, id: last.id }) : null,
+      ...paged,
+    };
   }
 
   /** EC-027: after a change of time zone every active task keeps its local time in the new zone. */

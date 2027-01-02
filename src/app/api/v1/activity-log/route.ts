@@ -15,6 +15,6 @@ export const GET = withApi('GET /api/v1/activity-log', async (request, ctx) => {
     searchParamsObject(new URL(request.url), ['event']),
     ctx.locale,
   );
-  const { items, nextCursor } = await container().activityLog.list(user.accountId, query);
-  return jsonResponse({ items, nextCursor });
+  const { items, nextCursor, paging } = await container().activityLog.list(user.accountId, query);
+  return jsonResponse({ items, nextCursor, ...(paging ? { paging } : {}) });
 });

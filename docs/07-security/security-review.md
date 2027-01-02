@@ -2148,3 +2148,11 @@ Also checked: `calendar_link` has the row rules of the person alone, also in a t
 run. The cards and the new routes answer "not found" for another customer and for a colleague (tested for every route). In the portal the new addresses are on the closed list of the workspace; the calendar ones are not.
 **Accepted:** the Coordinator sends the titles and details of the entries it reads to the connected AI provider, as it does with the calendar and the minutes; the data notice says so.
 **Not proved:** the real Outlook and Google.
+
+## 24. Export and Trash of the daily reports, pages in lists (CR-044, CR-045), 2027-01-02
+
+No finding. Checked: API-282 and API-283 read and change only reports of the signed-in person; for another customer and for a colleague they answer "not found" (`tenancy-c1-routes.test.ts`, `reports-trash.test.ts`). The PDF is
+made on request, limited to 31 reports and 20 requests a minute, sent with `no-store` and not kept; its file name holds only the day. "Delete for good" removes the text at once; the row that stays has the day and the period and no
+content. Numbers of rows and pages from the address are checked (at most 100 rows). The cookie `msq_rows` holds names of lists and numbers and is read only for the length of a page. The closed list of the portal's workspace got the
+three addresses of the Trash that its new tab needs (`host-guard.test.ts`). The list of a customer's knowledge in numbered pages (migration `20270130000000`) uses the same function with the same checks: entry in the audit log of the last
+minute, open grant of this staff session, platform owner; each page that is opened is one more entry in the audit log.

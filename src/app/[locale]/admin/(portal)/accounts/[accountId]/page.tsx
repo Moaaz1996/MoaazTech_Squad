@@ -2,6 +2,7 @@ import { notFound } from 'next/navigation';
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { staffPage, type StaffPage } from '@/app/_server/staff-pages';
 import { AccountAddOns } from '@/components/admin/account-add-ons';
 import { AccountAgents } from '@/components/admin/account-agents';
@@ -13,6 +14,7 @@ import { AccountStatusChip } from '@/components/admin/account-status-chip';
 import { DiscountPanel } from '@/components/admin/discount-panel';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { PriceTag } from '@/components/price-tag';
+import { AddressPages } from '@/components/ui/address-pages';
 import { buttonClasses } from '@/components/ui/button';
 import { CARD, PageHeader, SectionTitle } from '@/components/ui/card';
 import { LINK } from '@/components/ui/field';
@@ -26,7 +28,6 @@ import { DEFAULT_TIME_ZONE, formatDateTime } from '@/lib/time/zones';
 import {
   ADD_ON_MAX,
   ADD_ON_SUB_ADMIN_MAX,
-  memberListQuerySchema,
   staffAccountIdSchema,
   type PriceNow,
   type StaffAccountDetails,
@@ -123,7 +124,7 @@ export default async function StaffAccountPage({
         />
       ) : null}
       {staffCan(user, 'members.view') ? (
-        <Members page={page} accountId={account.id} cursor={(await searchParams).cursor} />
+        <Members page={page} accountId={account.id} list={await listPage('account-members', searchParams)} />
       ) : null}
     </>
   );
@@ -297,24 +298,16 @@ function FactList({
 async function Members({
   page: { call },
   accountId,
-  cursor,
+  list: { page, rows },
 }: {
   page: StaffPage;
   accountId: string;
-  cursor: string | string[] | undefined;
+  list: Awaited<ReturnType<typeof listPage>>;
 }) {
   const t = await getTranslations('admin.members');
   const roles = await getTranslations('accounts.role');
   const { staff } = container();
-  const query = memberListQuerySchema.parse({});
-  const asked = memberListQuerySchema.safeParse({ cursor });
-  const members = await staff
-    .members(call, accountId, asked.success ? asked.data : query)
-    .catch((error: unknown) => {
-      if (isAppError(error) && error.code === 'VALIDATION_FAILED')
-        return staff.members(call, accountId, query);
-      throw error;
-    });
+  const members = await staff.members(call, accountId, { page, limit: rows });
   return (
     <section className="mt-8" aria-labelledby="members-title">
       <SectionTitle id="members-title">{t('title')}</SectionTitle>
@@ -354,15 +347,7 @@ async function Members({
           ]}
         />
       </div>
-      {members.nextCursor ? (
-        <Link
-          href={{ pathname: `/admin/accounts/${accountId}`, query: { cursor: members.nextCursor } }}
-          prefetch={false}
-          className={`mt-4 ${buttonClasses('secondary', 'sm')}`}
-        >
-          {t('next')}
-        </Link>
-      ) : null}
+      <AddressPages list="account-members" name={t('title')} paging={members.paging} rows={rows} />
     </section>
   );
 }

@@ -1,6 +1,7 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { coordinatorUser } from '@/app/_server/session';
 import { MyDay, type DayAddress } from '@/components/my-day';
 import { PageHeader } from '@/components/ui/card';
@@ -44,6 +45,7 @@ export default async function MyDayPage({
       <MyDay
         data={data}
         address={address}
+        rows={(await listPage('my-day', query)).rows}
         restore={gone?.[2] ? { kind: gone[1] === 'task' ? 'task' : 'reminder', id: gone[2] } : null}
       />
     </>

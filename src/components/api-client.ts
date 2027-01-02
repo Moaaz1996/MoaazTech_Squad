@@ -73,6 +73,30 @@ export async function api<T>(
   if (res.status === 204) return { ok: true, status: 204, data: undefined as T };
   const json: unknown = await res.json().catch(() => null);
   if (res.ok) return { ok: true, status: res.status, data: json as T };
+  return refused(locale, res, json);
+}
+
+/** A file that the API makes now (API-282): the same rules and errors as `api`, the answer as a file. */
+export async function apiFile(
+  locale: Locale,
+  path: string,
+): Promise<ApiResult<{ blob: Blob; name: string; headers: Headers }>> {
+  const res = await fetch(`/api/v1${path}`, {
+    headers: { 'X-Requested-With': 'msq', 'Accept-Language': locale, ...accountHeader() },
+    credentials: 'same-origin',
+    cache: 'no-store',
+  });
+  if (!res.ok) return refused(locale, res, await res.json().catch(() => null));
+  noteActivity();
+  const name = /filename="([^"]+)"/u.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? 'file';
+  return { ok: true, status: res.status, data: { blob: await res.blob(), name, headers: res.headers } };
+}
+
+function refused(
+  locale: Locale,
+  res: Response,
+  json: unknown,
+): { ok: false; status: number; problem: Problem } {
   const problem = (json ?? {}) as Partial<Problem> & { reference?: string };
   if (problem.code === 'ACCOUNT_SWITCHED') window.dispatchEvent(new Event(ACCOUNT_SWITCHED_EVENT));
   if (problem.code === 'MEMBERSHIP_ENDED') window.dispatchEvent(new Event(MEMBERSHIP_ENDED_EVENT));

@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { pageNumberSchema } from '@/lib/pagination';
+
 export const documentIdSchema = z.uuid();
 
 /** CR-009 (RULE-076): the agents a knowledge file is for; `agents` names 1..20 agents. */
@@ -53,6 +55,7 @@ export const listDocumentsQuerySchema = z
     purpose: z.enum(['knowledge', 'context']).default('knowledge'),
     threadId: z.uuid().optional(),
     cursor: z.string().optional(),
+    page: pageNumberSchema,
     limit: z.coerce.number().int().min(1).max(100).default(20),
   })
   .refine((v) => v.purpose !== 'context' || v.threadId !== undefined, {

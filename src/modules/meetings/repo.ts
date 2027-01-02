@@ -114,15 +114,23 @@ export async function findMeeting(db: Db, accountId: string, id: string): Promis
 
 export async function listMeetings(
   db: Db,
-  q: { accountId: string; after: { at: string; id: string } | null; limit: number },
+  q: { accountId: string; after: { at: string; id: string } | null; limit: number; offset: number },
 ): Promise<MeetingRow[]> {
   return db.query<MeetingRow>(
     `select ${MEETING_COLUMNS} from public.meeting
      where account_id = $1 and trashed_at is null
        and ($2::timestamptz is null or (created_at, id) < ($2::timestamptz, $3::uuid))
-     order by created_at desc, id desc limit $4`,
-    [q.accountId, q.after?.at ?? null, q.after?.id ?? null, q.limit],
+     order by created_at desc, id desc limit $4 offset $5`,
+    [q.accountId, q.after?.at ?? null, q.after?.id ?? null, q.limit, q.offset],
   );
+}
+
+export async function countMeetings(db: Db, accountId: string): Promise<number> {
+  const [row] = await db.query<{ n: number }>(
+    `select count(*)::int as n from public.meeting where account_id = $1 and trashed_at is null`,
+    [accountId],
+  );
+  return row?.n ?? 0;
 }
 
 /** RULE-180: the person's meetings of some days (their local dates), newest first; the Trash is never in it. */

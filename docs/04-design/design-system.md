@@ -387,3 +387,13 @@ agents are missing, and the last three conversations. More than five agents on a
 | View | A switch List, Day, Week, Month that answers at once; the list follows when it has loaded |
 | Month | Every day is one link, read as the full date with the number of entries. At most 3 entries, then "+n"; on a phone dots and the number. Weeks are one column on a phone |
 | Card of the Coordinator | Same look as the card of an event: what will be saved, "Nothing is saved before you press Confirm", Confirm, Discard; the result stays readable |
+
+## 15. Reports, Knowledge and rows on a page (CR-044, CR-045, FR-209..FR-214)
+
+| Part | Rule |
+|---|---|
+| Rows on a page (`Pagination` with `rows`) | A small list "Rows per page" with 10, 20, 50 and 100 beside the page numbers, shown when there are more than 10 entries. The choice is remembered for each list in the browser; the first entry that was in sight stays in sight |
+| Report list | Entries below the name of their month: day, number of conversations, and a chip only when suggestions wait. A tick box before each entry; Export and Delete appear when one is ticked. On a phone the list and the report are one after the other, with "All reports" to go back |
+| Closed card | The whole heading is one button with `aria-expanded` and a chevron; below it at most two lines of the text. Open, the text has its headings, lists and bold words |
+| Agent labels on knowledge (`AccessLabels`) | The chips of §13 under "Used by", or one chip "All agents" |
+| Trash of the knowledge | The same list as the page Trash, with its own tab beside the other parts of Knowledge |

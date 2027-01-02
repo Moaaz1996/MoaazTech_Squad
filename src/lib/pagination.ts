@@ -1,6 +1,7 @@
 import { z } from 'zod';
 
 import { AppError } from './errors';
+import { pagingOf, type Paging } from './page-numbers';
 
 /**
  * Opaque cursors for `nextCursor` / `cursor` (openapi.yaml Cursor parameter): base64url JSON. The content is
@@ -37,17 +38,7 @@ export function decodeIntCursor(cursor: string | undefined, key: string): number
 /** RULE-188: the numbered page of a list that the person asks for (`page`, from 1); not together with a cursor. */
 export const pageNumberSchema = z.coerce.number().int().min(1).max(1_000_000).optional();
 
-export interface Paging {
-  page: number;
-  pages: number;
-  total: number;
-}
-
-/** RULE-188, EC-377: a page that does not exist becomes the last one that does. `rows`: what is divided into pages, if not the total. */
-export function pagingOf(page: number, limit: number, total: number, rows = total): Paging {
-  const pages = Math.max(1, Math.ceil(rows / limit));
-  return { page: Math.min(page, pages), pages, total };
-}
+export { pagingOf, type Paging };
 
 /** A list is read by page number or by cursor. */
 export function refuseBoth(query: { page?: number; cursor?: string }): void {
@@ -55,4 +46,15 @@ export function refuseBoth(query: { page?: number; cursor?: string }): void {
     throw new AppError('VALIDATION_FAILED', {
       fieldErrors: [{ field: 'page', message: 'Use page or cursor, not both.' }],
     });
+}
+
+/** RULE-198: where the numbered page that is asked for starts, and its `paging` for the answer; without `page` a list as before. */
+export async function numberedPage(
+  query: { page?: number; cursor?: string; limit: number },
+  count: () => Promise<number>,
+): Promise<{ offset: number; paged: { paging?: Paging } }> {
+  refuseBoth(query);
+  if (query.page === undefined) return { offset: 0, paged: {} };
+  const paging = pagingOf(query.page, query.limit, await count());
+  return { offset: (paging.page - 1) * query.limit, paged: { paging } };
 }

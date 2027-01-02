@@ -145,7 +145,7 @@ test('US-067 FR-104 TC-257 Undo after Move to Trash for a task and a knowledge i
   expect(created.status).toBe(201);
   await page.goto('/en/knowledge/items');
   const item = page.locator('li', { hasText: 'Undo item TC-257' });
-  await item.getByRole('button', { name: en.kb.delete, exact: true }).click();
+  await item.getByRole('button', { name: en.kb.delete }).click();
   await confirmInDialog(page, en.kb.delete);
   await expect(toast(page).getByRole('status')).toHaveText(en.kb.deleted);
   await undoButton(page).click();
@@ -153,6 +153,30 @@ test('US-067 FR-104 TC-257 Undo after Move to Trash for a task and a knowledge i
   const live = await api<{ items: { id: string }[] }>(page, '/kb/items?limit=100');
   expect(live.body.items.map((i) => i.id)).toContain(created.body.id);
   await api(page, `/kb/items/${created.body.id}`, { method: 'DELETE' });
+});
+
+test('US-188 TC-600 a list that the browser holds as a whole: pages, rows and the address', async () => {
+  const before = (await api<unknown[]>(page, '/scheduled-tasks')).body.length;
+  const ids: string[] = [];
+  while (before + ids.length < 12) ids.push(await newTrackingTask(`Page ${ids.length + 1}`));
+  await page.goto('/en/scheduled-tasks');
+  const items = page.getByTestId('tracking-item');
+  const rows = page.getByTestId('rows-per-page');
+  await expect(rows).toHaveValue('20');
+  await expect(items).toHaveCount(before + ids.length);
+  await rows.selectOption('10');
+  await expect(items).toHaveCount(10);
+  const second = page.getByTestId('pagination').getByRole('button', { name: 'Page 2', exact: true });
+  await second.click();
+  await expect(page).toHaveURL(/page=2/);
+  await expect(items).toHaveCount(before + ids.length - 10);
+  await page.reload();
+  await expect(rows).toHaveValue('10');
+  await expect(second).toHaveAttribute('aria-current', 'page');
+  await expectNoSeriousA11yViolations(page);
+  await rows.selectOption('20');
+  await expect(items).toHaveCount(before + ids.length);
+  for (const id of ids) await api(page, `/scheduled-tasks/${id}`, { method: 'DELETE' });
 });
 
 test('US-067 TC-258 Undo of a permanent delete sends nothing: the tracking task and its schedule are unchanged', async () => {
@@ -290,7 +314,7 @@ test('US-067 EC-080 TC-262 Undo of a knowledge file whose name was taken asks Re
   const rows = (p: Page) => p.getByTestId('documents').locator('li', { hasText: name });
   await upload(page, 'First version.');
   await expect(rows(page).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
-  await rows(page).getByRole('button', { name: en.knowledgeFiles.delete, exact: true }).click();
+  await rows(page).getByRole('button', { name: en.knowledgeFiles.delete }).click();
   await confirmInDialog(page, en.knowledgeFiles.delete);
   await undoButton(page).focus(); // focus keeps the toast open (WCAG 2.2.1)
 
@@ -306,10 +330,10 @@ test('US-067 EC-080 TC-262 Undo of a knowledge file whose name was taken asks Re
   const dialog = page.getByTestId('name-conflict');
   await expect(dialog).toBeVisible();
   await dialog.getByRole('button', { name: en.nameConflict.cancel }).click();
-  await expect(page.getByTestId('documents-trash')).toContainText(name); // Cancel leaves it in the Trash
   await page.reload(); // the file uploaded in the second tab
   await expect(rows(page)).toHaveCount(1);
-  await expect(page.getByTestId('documents-trash')).toContainText(name);
+  await page.goto('/en/knowledge/trash');
+  await expect(page.getByTestId('trash-list')).toContainText(name); // Cancel leaves it in the Trash
 });
 
 test('US-067 NFR-009 TC-263 the Undo toast: keyboard, announced, paused while focused, axe in both themes', async () => {

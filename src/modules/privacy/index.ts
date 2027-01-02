@@ -46,4 +46,5 @@ export {
   SPLIT_TABLES,
   type DeleteCategory,
 } from './account-data';
+export { renderPdf, type PdfBlock, type PdfRenderer } from './export-pdf';
 export { EXPORT_EXCLUDED, EXPORT_MAX_BYTES, EXPORT_SECTIONS } from './export';

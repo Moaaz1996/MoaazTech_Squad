@@ -41,6 +41,7 @@ export interface AccountFilter {
   state: string | null;
   type: string | null;
   after: { waiting: boolean; createdAt: string; id: string } | null;
+  offset: number;
   limit: number;
 }
 
@@ -70,6 +71,15 @@ export function memberNames(
 
 const likePattern = (text: string) => `%${text.replace(/[\\%_]/gu, '\\$&')}%`;
 
+const ACCOUNT_MATCHES = `($1::text is null or state = $1) and ($2::text is null or type = $2)
+       and ($3::text is null or account_id::text = lower($4) or name ilike $3 or owner_email ilike $3)`;
+const matching = (f: Pick<AccountFilter, 'q' | 'state' | 'type'>) => [
+  f.state,
+  f.type,
+  f.q ? likePattern(f.q) : null,
+  f.q,
+];
+
 export async function listAccounts(
   db: StaffDb,
   f: AccountFilter,
@@ -77,22 +87,31 @@ export async function listAccounts(
   return db.query(
     `select ${ACCOUNT}, ${WAITING} as waiting, created_at::text as position
      from staff_view.account_summary
-     where ($1::text is null or state = $1) and ($2::text is null or type = $2)
-       and ($3::text is null or account_id::text = lower($4) or name ilike $3 or owner_email ilike $3)
+     where ${ACCOUNT_MATCHES}
        and ($5::boolean is null or (${WAITING}, created_at, account_id) < ($5::boolean, $6::timestamptz, $7::uuid))
      order by ${WAITING} desc, created_at desc, account_id desc
-     limit $8`,
+     limit $8 offset $9`,
     [
-      f.state,
-      f.type,
-      f.q ? likePattern(f.q) : null,
-      f.q,
+      ...matching(f),
       f.after?.waiting ?? null,
       f.after?.createdAt ?? null,
       f.after?.id ?? null,
       f.limit,
+      f.offset,
     ],
   );
+}
+
+export async function countAccounts(
+  db: StaffDb,
+  f: Pick<AccountFilter, 'q' | 'state' | 'type'>,
+): Promise<number> {
+  return one(
+    await db.query<{ n: number }>(
+      `select count(*)::int as n from staff_view.account_summary where ${ACCOUNT_MATCHES}`,
+      matching(f),
+    ),
+  ).n;
 }
 
 export async function countWaiting(db: StaffDb): Promise<number> {
@@ -154,14 +173,24 @@ export async function listMembers(
   accountId: string,
   after: { joinedAt: string; userId: string } | null,
   limit: number,
+  offset = 0,
 ): Promise<MemberRow[]> {
   return db.query<MemberRow>(
     `select user_id, email, display_name, role, state, joined_at::text as position, last_sign_in_at, totp_enabled
      from staff_view.member_list
      where account_id = $1 and ($2::timestamptz is null or (joined_at, user_id) > ($2::timestamptz, $3::uuid))
-     order by joined_at, user_id limit $4`,
-    [accountId, after?.joinedAt ?? null, after?.userId ?? null, limit],
+     order by joined_at, user_id limit $4 offset $5`,
+    [accountId, after?.joinedAt ?? null, after?.userId ?? null, limit, offset],
   );
+}
+
+export async function countMembers(db: StaffDb, accountId: string): Promise<number> {
+  return one(
+    await db.query<{ n: number }>(
+      `select count(*)::int as n from staff_view.member_list where account_id = $1`,
+      [accountId],
+    ),
+  ).n;
 }
 
 /** RULE-160: the days are `YYYY-MM-DD` in Riyadh. */
@@ -554,14 +583,22 @@ export function errorLog(
   filter: ErrorLogFilter,
   after: { at: string; id: string } | null,
   limit: number,
+  offset = 0,
 ): Promise<ErrorLogRow[]> {
-  return db.query<ErrorLogRow>(`select * from staff_view.error_log($1, $2::jsonb, $3::timestamptz, $4, $5)`, [
-    staffId,
-    filter,
-    after?.at ?? null,
-    after?.id ?? null,
-    limit,
-  ]);
+  return db.query<ErrorLogRow>(
+    `select * from staff_view.error_log($1, $2::jsonb, $3::timestamptz, $4, $5) offset $6`,
+    [staffId, filter, after?.at ?? null, after?.id ?? null, limit + offset, offset],
+  );
+}
+
+/** The functions of the database have no numbered pages: without a limit they give the whole list in its order, and this counts it. */
+export async function countErrors(db: StaffDb, staffId: string, filter: ErrorLogFilter): Promise<number> {
+  return one(
+    await db.query<{ n: number }>(
+      `select count(*)::int as n from staff_view.error_log($1, $2::jsonb, null, null, null)`,
+      [staffId, filter],
+    ),
+  ).n;
 }
 
 export async function errorLogFilters(
@@ -603,14 +640,26 @@ export function searchUsage(
   atLeast: number | undefined,
   after: SearchUsagePosition | null,
   limit: number,
+  offset = 0,
 ): Promise<SearchUsageRow[]> {
-  return db.query<SearchUsageRow>(`select * from staff_view.search_usage($1, $2::date, $3, $4::jsonb, $5)`, [
-    staffId,
-    month,
-    atLeast ?? null,
-    after,
-    limit,
-  ]);
+  return db.query<SearchUsageRow>(
+    `select * from staff_view.search_usage($1, $2::date, $3, $4::jsonb, $5) offset $6`,
+    [staffId, month, atLeast ?? null, after, limit + offset, offset],
+  );
+}
+
+export async function countSearchUsage(
+  db: StaffDb,
+  staffId: string,
+  month: string,
+  atLeast: number | undefined,
+): Promise<number> {
+  return one(
+    await db.query<{ n: number }>(
+      `select count(*)::int as n from staff_view.search_usage($1, $2::date, $3, null, null)`,
+      [staffId, month, atLeast ?? null],
+    ),
+  ).n;
 }
 
 export interface SearchUsageTotals {
@@ -654,15 +703,26 @@ export function agentUsage(
   range: { from: Date; to: Date },
   after: AgentUsagePosition | null,
   limit: number,
+  offset = 0,
 ): Promise<AgentUsageRow[]> {
-  return db.query<AgentUsageRow>(`select * from staff_view.agent_usage($1, $2, $3, $4, $5::jsonb, $6)`, [
-    staffId,
-    accountId,
-    range.from,
-    range.to,
-    after,
-    limit,
-  ]);
+  return db.query<AgentUsageRow>(
+    `select * from staff_view.agent_usage($1, $2, $3, $4, $5::jsonb, $6) offset $7`,
+    [staffId, accountId, range.from, range.to, after, limit + offset, offset],
+  );
+}
+
+export async function countAgentUsage(
+  db: StaffDb,
+  staffId: string,
+  accountId: string,
+  range: { from: Date; to: Date },
+): Promise<number> {
+  return one(
+    await db.query<{ n: number }>(
+      `select count(*)::int as n from staff_view.agent_usage($1, $2, $3, $4, null, null)`,
+      [staffId, accountId, range.from, range.to],
+    ),
+  ).n;
 }
 
 // --- Limits, logins (API-173, API-178, API-179) ---------------------------------------------------------------
@@ -952,6 +1012,22 @@ export async function readKnowledge<T>(
     await db.query<{ found: T | null }>(
       `select staff_view.knowledge_read($1, $2, $3, $4::timestamptz, $5, $6) as found`,
       [staffId, sessionId, entryId, after?.at ?? null, after?.id ?? null, limit],
+    ),
+  ).found;
+}
+
+/** A numbered page of the list (RULE-198), and how many items and files there are. */
+export async function readKnowledgePage(
+  db: StaffDb,
+  { staffId, sessionId }: KnowledgeCaller,
+  entryId: string,
+  offset: number,
+  limit: number,
+): Promise<{ items: KnowledgeListRow[]; total: number }> {
+  return one(
+    await db.query<{ found: { items: KnowledgeListRow[]; total: number } }>(
+      `select staff_view.knowledge_read($1, $2, $3, null, null, $4, $5) as found`,
+      [staffId, sessionId, entryId, limit, offset],
     ),
   ).found;
 }

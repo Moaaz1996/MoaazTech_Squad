@@ -4,6 +4,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useState } from 'react';
 
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
+import type { Rows } from '@/lib/rows';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
@@ -19,7 +20,10 @@ import { buttonClasses } from './ui/button';
 import { CARD, PageHeader, SECTION_TITLE } from './ui/card';
 import { useConfirm } from './ui/dialog';
 import { EmptyState } from './ui/empty-state';
+import { Pagination, type PagingView } from './ui/pagination';
 import { useFormMessage, usePendingDeletes, useUndo } from './ui/toast';
+import { usePages } from './ui/use-pages';
+import { useRows } from './ui/use-rows';
 
 /** API ScheduledTask and TaskRun (openapi.yaml). */
 export interface TaskView {
@@ -90,6 +94,8 @@ const EMPTY: TrackingDraft = {
  */
 export function TrackingScreen({
   initial,
+  rows,
+  runRows,
   agents,
   timeZone,
   telegramLinked,
@@ -97,6 +103,9 @@ export function TrackingScreen({
   maxActive,
 }: {
   initial: TaskView[];
+  /** How many tasks, and how many runs of a task, a page shows. */
+  rows: Rows;
+  runRows: Rows;
   agents: TrackingAgent[];
   timeZone: string;
   telegramLinked: boolean;
@@ -111,6 +120,7 @@ export function TrackingScreen({
   const undo = useUndo();
   // CR-012 (ADR-021): a task whose delete can still be undone is hidden at once.
   const tasks = allTasks.filter((x) => !pending.has(pendingKey(x.id)));
+  const [shown, pages] = usePages('tracking', t('listTitle'), tasks, rows);
   const [draft, setDraft] = useState<TrackingDraft>(EMPTY);
   const [message, setMessage] = useFormMessage<NonNullable<Msg>>();
   const [confirmAction, confirmElement] = useConfirm();
@@ -240,10 +250,11 @@ export function TrackingScreen({
         </h2>
         {tasks.length === 0 ? <EmptyState icon="clock">{t('empty')}</EmptyState> : null}
         <ul className="mt-2 space-y-2" data-testid="tracking-list">
-          {tasks.map((task) => (
+          {shown.map((task) => (
             <TaskItem
               key={task.id}
               task={task}
+              runRows={runRows}
               agent={agentName(task.agentId)}
               schedule={scheduleText(task)}
               when={when}
@@ -253,6 +264,7 @@ export function TrackingScreen({
             />
           ))}
         </ul>
+        {pages}
       </section>
       {confirmElement}
     </div>
@@ -261,6 +273,7 @@ export function TrackingScreen({
 
 function TaskItem({
   task,
+  runRows,
   agent,
   schedule,
   when,
@@ -269,6 +282,7 @@ function TaskItem({
   onDelete,
 }: {
   task: TaskView;
+  runRows: Rows;
   agent: string;
   schedule: string;
   when: (iso: string) => string;
@@ -278,13 +292,22 @@ function TaskItem({
 }) {
   const t = useTranslations('tracking');
   const locale = useLocale() as Locale;
-  const [runs, setRuns] = useState<RunView[] | null>(null);
+  const ui = useTranslations('ui');
+  const [history, setHistory] = useState<{ items: RunView[]; paging: PagingView | null } | null>(null);
+  const [rows, setRows] = useRows('tracking-runs', runRows);
+  const [busy, setBusy] = useState(false);
+  const runs = history?.items ?? null;
 
-  async function toggleHistory() {
-    if (runs) return setRuns(null);
-    const res = await api<{ items: RunView[] }>(locale, `/scheduled-tasks/${task.id}/runs?limit=20`);
-    setRuns(res.ok ? res.data.items : []);
+  async function load(page: number, limit = rows) {
+    setBusy(true);
+    const res = await api<{ items: RunView[]; paging: PagingView }>(
+      locale,
+      `/scheduled-tasks/${task.id}/runs?page=${page}&limit=${limit}`,
+    );
+    setBusy(false);
+    setHistory((before) => (res.ok ? res.data : (before ?? { items: [], paging: null })));
   }
+  const toggleHistory = () => (history ? setHistory(null) : void load(1));
 
   const reason = (code: string | null | undefined) =>
     code ? t('reasonLabel', { reason: REASONS.has(code) ? t(`reason_${code}`) : code }) : '';
@@ -324,7 +347,7 @@ function TaskItem({
         )}
         <button
           type="button"
-          onClick={() => void toggleHistory()}
+          onClick={toggleHistory}
           aria-expanded={runs !== null}
           className={buttonClasses('secondary', 'xs')}
         >
@@ -348,6 +371,19 @@ function TaskItem({
             ))}
           </ul>
         )
+      ) : null}
+      {history ? (
+        <Pagination
+          paging={history.paging}
+          label={ui('pagesOf', { list: t('history') })}
+          busy={busy}
+          onPage={(page) => void load(page)}
+          rows={rows}
+          onRows={(next, page) => {
+            setRows(next);
+            void load(page, next);
+          }}
+        />
       ) : null}
     </li>
   );

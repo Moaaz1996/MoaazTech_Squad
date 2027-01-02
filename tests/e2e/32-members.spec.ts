@@ -214,6 +214,7 @@ test('US-155 TC-538 RULE-158 knowledge is for its owner alone until it is shared
   const items = (page: Page) => page.getByTestId('kb-items').getByRole('listitem');
   const fee = (page: Page) => items(page).filter({ hasText: 'The bank fee is 25 SAR.' });
   await ali.goto('/en/knowledge/items');
+  await ali.getByTestId('kb-add-open').click();
   const add = ali.getByTestId('item-sharing');
   await expect(add.getByRole('radio', { name: en.sharing.private })).toBeChecked();
   await ali.getByTestId('kb-body').fill('The bank fee is 25 SAR.');
@@ -241,7 +242,7 @@ test('US-155 TC-538 RULE-158 knowledge is for its owner alone until it is shared
   // The owner of the team sees whose it is, cannot edit it, and can stop it.
   await huda.reload();
   await expect(fee(huda).getByTestId('sharing-chip')).toContainText('From');
-  await expect(fee(huda).getByRole('button', { name: en.kb.edit, exact: true })).toHaveCount(0);
+  await expect(fee(huda).getByRole('button', { name: en.kb.edit })).toHaveCount(0);
   await fee(huda).getByRole('button', { name: en.sharing.stop }).click();
   await expect(huda.getByTestId('sharing-dialog')).toContainText(en.sharing.stopHelp);
   await expectNoSeriousA11yViolations(huda);
@@ -253,6 +254,7 @@ test('US-155 TC-538 RULE-158 knowledge is for its owner alone until it is shared
   await ali.setViewportSize({ width: 360, height: 740 });
   for (const path of ['/ar/knowledge', '/ar/knowledge/items']) {
     await ali.goto(path);
+    if (path.endsWith('items')) await ali.getByTestId('kb-add-open').click();
     await expect(ali.getByRole('radio', { name: ar.sharing.private })).toBeChecked();
     const overflow = await ali.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     expect(overflow, path).toBeLessThanOrEqual(0);

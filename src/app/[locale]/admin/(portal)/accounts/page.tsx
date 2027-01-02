@@ -1,9 +1,11 @@
 import { getTranslations, setRequestLocale } from 'next-intl/server';
 
 import { container } from '@/app/_server/container';
+import { listPage } from '@/app/_server/rows';
 import { staffPage } from '@/app/_server/staff-pages';
 import { NoStaffPermission } from '@/components/admin/no-staff-permission';
 import { nonCredentialFormProps, nonCredentialInputProps } from '@/components/form-fields';
+import { AddressPages } from '@/components/ui/address-pages';
 import { Button, buttonClasses } from '@/components/ui/button';
 import { PageHeader } from '@/components/ui/card';
 import { FilterBar } from '@/components/ui/filter-bar';
@@ -36,26 +38,19 @@ export default async function StaffAccountsPage({
 
   // A filter the page cannot use is left out.
   const search = await searchParams;
-  const query = accountListQuerySchema.parse({});
-  for (const key of ['q', 'state', 'type', 'cursor'] as const) {
+  const { page: wantedPage, rows } = await listPage('accounts', search);
+  const query = accountListQuerySchema.parse({ page: wantedPage, limit: rows });
+  for (const key of ['q', 'state', 'type'] as const) {
     const one = accountListQuerySchema.safeParse({ [key]: search[key] || undefined });
     if (one.success) Object.assign(query, { [key]: one.data[key] });
   }
   const { staff } = container();
-  const [accounts, waiting] = await Promise.all([
-    staff.accounts(query, locale).catch(() => staff.accounts({ ...query, cursor: undefined }, locale)),
-    staff.waitingCount(),
-  ]);
+  const [accounts, waiting] = await Promise.all([staff.accounts(query, locale), staff.waitingCount()]);
   const day = new Intl.DateTimeFormat(intlLocaleOf(locale), {
     dateStyle: 'medium',
     timeZone: DEFAULT_TIME_ZONE,
   });
-  const filters = {
-    ...(query.q ? { q: query.q } : {}),
-    ...(query.state ? { state: query.state } : {}),
-    ...(query.type ? { type: query.type } : {}),
-  };
-  const filtered = Object.keys(filters).length > 0;
+  const filtered = Boolean(query.q || query.state || query.type);
 
   return (
     <>
@@ -103,8 +98,8 @@ export default async function StaffAccountsPage({
         <FilterBar
           label={t('filters')}
           testId="account-filters"
-          resultText={t('count', { count: accounts.items.length })}
-          resetParams={['cursor']}
+          resultText={t('count', { count: accounts.paging?.total ?? 0 })}
+          resetParams={['page']}
           fields={[
             {
               type: 'select',
@@ -160,28 +155,7 @@ export default async function StaffAccountsPage({
           },
         ]}
       />
-      {query.cursor || accounts.nextCursor ? (
-        <nav aria-label={t('pages')} className="mt-4 flex flex-wrap gap-2">
-          {query.cursor ? (
-            <Link
-              href={{ pathname: '/admin/accounts', query: filters }}
-              prefetch={false}
-              className={buttonClasses('secondary', 'sm')}
-            >
-              {t('first')}
-            </Link>
-          ) : null}
-          {accounts.nextCursor ? (
-            <Link
-              href={{ pathname: '/admin/accounts', query: { ...filters, cursor: accounts.nextCursor } }}
-              prefetch={false}
-              className={buttonClasses('secondary', 'sm')}
-            >
-              {t('next')}
-            </Link>
-          ) : null}
-        </nav>
-      ) : null}
+      <AddressPages list="accounts" name={t('title')} paging={accounts.paging} rows={rows} />
     </>
   );
 }

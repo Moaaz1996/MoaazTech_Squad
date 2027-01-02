@@ -5,6 +5,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
+import type { Rows } from '@/lib/rows';
 
 import { api } from './api-client';
 import { FormMessage } from './form-message';
@@ -18,6 +19,7 @@ import { CHECK, LINK } from './ui/field';
 import { Icon } from './ui/icons';
 import { Pagination, type PagingView } from './ui/pagination';
 import { useAddress } from './ui/use-address';
+import { useRows } from './ui/use-rows';
 import { useAppPath } from './use-app-path';
 
 export interface NotificationView {
@@ -42,13 +44,22 @@ const FAILED = new Set(['failed', 'fallback_used']);
  * US-039 notification centre (API-094..096, FR-041): newest first, unread marked, delivery failures shown per
  * channel (RULE-044, RULE-046), mark one or all read, unread filter, older pages. History is kept 90 days.
  */
-export function NotificationCentre({ initial, timeZone }: { initial: PageView; timeZone: string }) {
+export function NotificationCentre({
+  initial,
+  rows: initialRows,
+  timeZone,
+}: {
+  initial: PageView;
+  rows: Rows;
+  timeZone: string;
+}) {
   const path = useAppPath();
   const t = useTranslations('notifications');
   const locale = useLocale() as Locale;
   const [items, setItems] = useState(initial.items);
   const [paging, setPaging] = useState(initial.paging ?? null);
   const [, go] = useAddress();
+  const [rows, setRows] = useRows('notifications', initialRows);
   const [unreadOnly, setUnreadOnly] = useState(false);
   const { revision, setUnread, refresh } = useNotificationState();
   const seenRevision = useRef(revision);
@@ -62,34 +73,34 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
 
   /** RULE-188: one numbered page; `quiet`: a refresh in the background shows no error. */
   const show = useCallback(
-    async (unread: boolean, page: number, quiet = false) => {
-      const query = new URLSearchParams({ page: String(page) });
+    async (unread: boolean, page: number, limit: Rows, quiet = false) => {
+      const query = new URLSearchParams({ page: String(page), limit: String(limit) });
       if (unread) query.set('unread', 'true');
       const res = await api<PageView>(locale, `/notifications?${query.toString()}`);
       if (!res.ok) return quiet ? undefined : setError(res.problem.title);
       setItems(res.data.items);
       setPaging(res.data.paging ?? null);
       const shown = res.data.paging?.page ?? 1;
-      go({ page: shown > 1 ? String(shown) : null });
+      go({ page: shown > 1 ? String(shown) : null, rows: null });
     },
     [go, locale],
   );
   const page = paging?.page ?? 1;
-  const view = useRef({ unreadOnly, page });
+  const view = useRef({ unreadOnly, page, rows });
   useEffect(() => {
-    view.current = { unreadOnly, page };
-  }, [unreadOnly, page]);
+    view.current = { unreadOnly, page, rows };
+  }, [unreadOnly, page, rows]);
 
   // FR-113, NFR-023: after a new notification (live event or refresh) the open page shows how the list is now.
   useEffect(() => {
     if (revision === seenRevision.current) return;
     seenRevision.current = revision;
-    void show(view.current.unreadOnly, view.current.page, true);
+    void show(view.current.unreadOnly, view.current.page, view.current.rows, true);
   }, [revision, show]);
 
   async function toggleUnread(next: boolean) {
     setUnreadOnly(next);
-    await show(next, 1);
+    await show(next, 1, rows);
   }
 
   async function read(id: string) {
@@ -203,8 +214,13 @@ export function NotificationCentre({ initial, timeZone }: { initial: PageView; t
         paging={paging}
         label={t('pagesLabel')}
         onPage={(to) => {
-          void show(unreadOnly, to);
+          void show(unreadOnly, to, rows);
           document.getElementById('centre-title')?.scrollIntoView({ block: 'nearest' });
+        }}
+        rows={rows}
+        onRows={(next, to) => {
+          setRows(next);
+          void show(unreadOnly, to, next);
         }}
       />
     </section>

@@ -5,6 +5,7 @@ import { useLocale, useTranslations } from 'next-intl';
 import { useId, useState, type FormEvent } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
+import type { Rows } from '@/lib/rows';
 
 import { api } from '../api-client';
 import { nonCredentialFormProps, nonCredentialInputProps } from '../form-fields';
@@ -14,6 +15,7 @@ import { Chip, type ChipTone } from '../ui/chip';
 import { Dialog } from '../ui/dialog';
 import { CHECK, HINT, INPUT, LABEL, SELECT } from '../ui/field';
 import { Table } from '../ui/table';
+import { usePages } from '../ui/use-pages';
 import { ReasonDialog, ReasonField, reasonOf, type StaffStep } from './reason-dialog';
 import { StaffReauthForm } from './staff-reauth-form';
 
@@ -57,10 +59,13 @@ const keyOf = (p: Permission) => `can_${p.replace('.', '_')}` as `can_${'account
 /** CR-020 C3 (US-117, US-131; API-181..API-183, API-218): invite, change, reset and remove sub-admins. */
 export function StaffTeam({
   members,
+  rows,
   allPermissions,
   rolePermissions,
 }: {
   members: TeamMember[];
+  /** How many people a page shows. */
+  rows: Rows;
   allPermissions: readonly Permission[];
   rolePermissions: Record<SubAdminRole, readonly Permission[]>;
 }) {
@@ -69,6 +74,7 @@ export function StaffTeam({
   const [form, setForm] = useState<TeamMember | 'new' | null>(null);
   const [step, setStep] = useState<StaffStep | null>(null);
   const [done, setDone] = useState<string | null>(null);
+  const [shown, pages] = usePages('staff', t('title'), members, rows);
 
   function finish(text: string) {
     setDone(text);
@@ -107,7 +113,7 @@ export function StaffTeam({
         caption={t('title')}
         captionHidden
         testId="staff-team"
-        rows={members}
+        rows={shown}
         rowKey={(m) => m.staffId ?? m.email}
         rowHeader
         columns={[
@@ -171,6 +177,7 @@ export function StaffTeam({
           },
         ]}
       />
+      {pages}
       {form ? (
         <MemberDialog
           member={form === 'new' ? null : form}

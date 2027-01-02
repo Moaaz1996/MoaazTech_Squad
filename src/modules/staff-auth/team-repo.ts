@@ -154,10 +154,33 @@ export interface AuditRow {
   after: Record<string, unknown> | null;
 }
 
+const AUDIT_MATCHES = `($1::uuid is null or a.actor_staff_id = $1)
+       and ($2::uuid is null or a.target_account_id = $2)
+       and ($3::text is null or a.action = $3)
+       and ($4::text is null or a.outcome = $4)
+       and ($5::timestamptz is null or a.at >= $5)
+       and ($6::timestamptz is null or a.at < $6)`;
+const matching = (f: AuditFilter) => [
+  f.actor ?? null,
+  f.accountId ?? null,
+  f.action ?? null,
+  f.outcome ?? null,
+  f.from ?? null,
+  f.to ?? null,
+];
+
+export async function countAuditEntries(db: Db, f: AuditFilter): Promise<number> {
+  const [row] = await db.query<{ n: number }>(
+    `select count(*)::int as n from platform.staff_audit a where ${AUDIT_MATCHES}`,
+    matching(f),
+  );
+  return row?.n ?? 0;
+}
+
 /** Newest first. */
 export function auditEntries(
   db: Db,
-  f: AuditFilter & { after: { at: string; id: string } | null; limit: number },
+  f: AuditFilter & { after: { at: string; id: string } | null; limit: number; offset: number },
 ): Promise<AuditRow[]> {
   return db.query<AuditRow>(
     `select a.id, a.at, a.at::text as position, a.actor_staff_id, a.actor_role, s.email_norm as actor_email, a.action,
@@ -166,26 +189,11 @@ export function auditEntries(
      from platform.staff_audit a
      left join platform.staff s on s.id = a.actor_staff_id
      left join platform.staff t on t.id = a.target_staff_id
-     where ($1::uuid is null or a.actor_staff_id = $1)
-       and ($2::uuid is null or a.target_account_id = $2)
-       and ($3::text is null or a.action = $3)
-       and ($4::text is null or a.outcome = $4)
-       and ($5::timestamptz is null or a.at >= $5)
-       and ($6::timestamptz is null or a.at < $6)
+     where ${AUDIT_MATCHES}
        and ($7::timestamptz is null or (a.at, a.id) < ($7, $8::uuid))
      order by a.at desc, a.id desc
-     limit $9`,
-    [
-      f.actor ?? null,
-      f.accountId ?? null,
-      f.action ?? null,
-      f.outcome ?? null,
-      f.from ?? null,
-      f.to ?? null,
-      f.after?.at ?? null,
-      f.after?.id ?? null,
-      f.limit,
-    ],
+     limit $9 offset $10`,
+    [...matching(f), f.after?.at ?? null, f.after?.id ?? null, f.limit, f.offset],
   );
 }
 

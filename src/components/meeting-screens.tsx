@@ -5,6 +5,7 @@ import { useEffect, useId, useState } from 'react';
 
 import type { Locale } from '@/lib/i18n/config';
 import { Link, useRouter } from '@/lib/i18n/navigation';
+import type { Rows } from '@/lib/rows';
 
 import { useHasCoordinator } from './account-role';
 import { api } from './api-client';
@@ -27,9 +28,11 @@ import {
 import { Recorder, type StorageView } from './meeting-recorder';
 import { RecordingAndTranscript } from './meeting-recording';
 import { nonCredentialInputProps } from './form-fields';
+import { AddressPages } from './ui/address-pages';
 import { chipClasses } from './ui/chip';
 import { PAGE_TITLE, PageHeader, SECTION_TITLE } from './ui/card';
 import { EmptyState } from './ui/empty-state';
+import type { PagingView } from './ui/pagination';
 import { useToast, useUndo } from './ui/toast';
 
 /** Duration from the file's own metadata, read by the browser before upload (API-083). */
@@ -159,10 +162,12 @@ function Uploader() {
 /** US-035..US-038: recorder, upload and the list of meetings. */
 export function MeetingsScreen({
   initial,
+  rows,
   storage,
   timeZone,
 }: {
-  initial: { items: MeetingView[] };
+  initial: { items: MeetingView[]; paging?: PagingView };
+  rows: Rows;
   storage: StorageView;
   timeZone: string;
 }) {
@@ -197,6 +202,7 @@ export function MeetingsScreen({
           ))}
         </ul>
       )}
+      <AddressPages list="meetings" name={t('listTitle')} paging={initial.paging} rows={rows} />
       <p className="mt-3 text-sm text-mute">
         {t.rich('inTrash', {
           trash: (chunks) => (

@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { toNumber, type StaffDb } from '@/lib/db/types';
 import { AppError, isAppError, databaseRefusal } from '@/lib/errors';
 import type { Locale } from '@/lib/i18n/config';
-import { encodeCursor } from '@/lib/pagination';
+import { encodeCursor, numberedPage, refuseBoth } from '@/lib/pagination';
 import { placeOf } from '@/lib/places';
 import { agreedPriceOf, type GivenPeriod } from '@/lib/price';
 import type { Clock } from '@/lib/time/clock';
@@ -230,10 +230,11 @@ export class StaffService {
   /** API-167: accounts that wait for activation first, then the newest. Opening the list is not audited. */
   async accounts(query: AccountListQuery, locale: Locale) {
     const at = readCursor(accountPosition, query.cursor);
+    const filter = { q: query.q || null, state: query.state ?? null, type: query.type ?? null };
+    const { offset, paged } = await numberedPage(query, () => repo.countAccounts(this.db, filter));
     const rows = await repo.listAccounts(this.db, {
-      q: query.q || null,
-      state: query.state ?? null,
-      type: query.type ?? null,
+      ...filter,
+      offset,
       after: at && { waiting: at.w === 1, createdAt: at.c, id: at.i },
       limit: query.limit + 1,
     });
@@ -254,6 +255,7 @@ export class StaffService {
         rows.length > page.length && last
           ? encodeCursor({ w: last.waiting ? 1 : 0, c: last.position, i: last.account_id })
           : null,
+      ...paged,
     };
   }
 
@@ -294,12 +296,15 @@ export class StaffService {
   /** API-170. */
   async members(call: StaffCall, accountId: string, query: MemberListQuery) {
     const at = readCursor(memberPosition, query.cursor);
+    refuseBoth(query);
     await this.audited(call, 'members.view', accountId);
+    const { offset, paged } = await numberedPage(query, () => repo.countMembers(this.db, accountId));
     const rows = await repo.listMembers(
       this.db,
       accountId,
       at && { joinedAt: at.j, userId: at.u },
       query.limit + 1,
+      offset,
     );
     const page = rows.slice(0, query.limit);
     const last = page.at(-1);
@@ -315,6 +320,7 @@ export class StaffService {
       })),
       nextCursor:
         rows.length > page.length && last ? encodeCursor({ j: last.position, u: last.user_id }) : null,
+      ...paged,
     };
   }
 
@@ -322,10 +328,14 @@ export class StaffService {
    * API-185 (RULE-125): errors in groups, newest first; ids and codes only. Looking at the log of one account goes to the
    * audit log first.
    */
-  async errorLog(call: StaffCall, { cursor, limit, ...filter }: ErrorLogQuery) {
+  async errorLog(call: StaffCall, { cursor, page: wanted, limit, ...filter }: ErrorLogQuery) {
     const after = readCursor(errorPosition, cursor);
+    refuseBoth({ page: wanted, cursor });
     if (filter.accountId) await this.audited(call, 'errors.view', filter.accountId);
-    const rows = await repo.errorLog(this.db, call.staffId, filter, after, limit + 1);
+    const { offset, paged } = await numberedPage({ page: wanted, cursor, limit }, () =>
+      repo.countErrors(this.db, call.staffId, filter),
+    );
+    const rows = await repo.errorLog(this.db, call.staffId, filter, after, limit + 1, offset);
     const page = rows.slice(0, limit);
     const last = page.at(-1);
     return {
@@ -345,6 +355,7 @@ export class StaffService {
       })),
       nextCursor:
         rows.length > page.length && last ? encodeCursor({ at: last.cursor_at, id: last.id }) : null,
+      ...paged,
     };
   }
 
@@ -357,8 +368,11 @@ export class StaffService {
   async searchUsage({ staffId, locale }: StaffCall, query: SearchUsageQuery) {
     const after = readCursor(searchPosition, query.cursor);
     const periodStart = query.month ?? `${this.deps.clock.now().toISOString().slice(0, 7)}-01`;
+    const { offset, paged } = await numberedPage(query, () =>
+      repo.countSearchUsage(this.db, staffId, periodStart, query.atLeastPercent),
+    );
     const [rows, totals] = await Promise.all([
-      repo.searchUsage(this.db, staffId, periodStart, query.atLeastPercent, after, query.limit + 1),
+      repo.searchUsage(this.db, staffId, periodStart, query.atLeastPercent, after, query.limit + 1, offset),
       repo.searchUsageTotals(this.db, staffId, periodStart),
     ]);
     const page = rows.slice(0, query.limit);
@@ -385,6 +399,7 @@ export class StaffService {
         rows.length > page.length && last
           ? encodeCursor({ s: last.share, n: last.platform_used, a: last.account_id })
           : null,
+      ...paged,
     };
   }
 
@@ -394,7 +409,11 @@ export class StaffService {
     const { start, end } = localDateRange(query.from, query.to, timeZone);
     const to = end ?? localDayBounds(this.deps.clock.now(), timeZone).end;
     const from = start ?? new Date(to.getTime() - USAGE_RANGE_MS);
+    refuseBoth(query);
     await this.audited(call, 'agent_usage.view', accountId);
+    const { offset, paged } = await numberedPage(query, () =>
+      repo.countAgentUsage(this.db, call.staffId, accountId, { from, to }),
+    );
     const rows = await repo.agentUsage(
       this.db,
       call.staffId,
@@ -402,6 +421,7 @@ export class StaffService {
       { from, to },
       after,
       query.limit + 1,
+      offset,
     );
     const page = rows.slice(0, query.limit);
     const last = page.at(-1);
@@ -418,6 +438,7 @@ export class StaffService {
         rows.length > page.length && last
           ? encodeCursor({ n: last.messages, u: last.user_id, a: last.agent_id })
           : null,
+      ...paged,
     };
   }
 

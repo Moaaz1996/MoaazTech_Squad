@@ -46,9 +46,11 @@ export type IconName =
   | 'sortAscending'
   | 'sortDescending'
   | 'sortNone'
-  | 'pin';
+  | 'pin'
+  | 'download';
 
 const PATHS: Record<IconName, ReactNode> = {
+  download: <path d="M12 4v11M7.5 11 12 15.5l4.5-4.5M5 19.5h14" />,
   home: <path d="M4 11.5 12 5l8 6.5M6.5 10v9.5h11V10M10 19.5v-5h4v5" />,
   chat: <path d="M4 5h16v11H8l-4 4z" />,
   coordinator: (

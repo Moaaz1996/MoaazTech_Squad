@@ -13,3 +13,15 @@ export function pageNumbers(page: number, pages: number): (number | null)[] {
 export function pageOf(value: string | string[] | null | undefined): number {
   return typeof value === 'string' && /^[1-9][0-9]{0,5}$/.test(value) ? Number(value) : 1;
 }
+
+export interface Paging {
+  page: number;
+  pages: number;
+  total: number;
+}
+
+/** RULE-188, EC-377: a page that does not exist becomes the last one that does. `rows`: what is divided into pages, if not the total. */
+export function pagingOf(page: number, limit: number, total: number, rows = total): Paging {
+  const pages = Math.max(1, Math.ceil(rows / limit));
+  return { page: Math.min(page, pages), pages, total };
+}

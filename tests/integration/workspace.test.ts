@@ -303,7 +303,7 @@ describe('US-158 the workspace is closed and separate', () => {
     const served = routesOf().filter(({ method, route }) =>
       isWorkspaceRoute(method, `/api/v1${route.replaceAll(/\[[^\]]+\]/gu, 'x')}`),
     );
-    expect(served).toHaveLength(54);
+    expect(served).toHaveLength(57);
     for (const { method, route, file } of served) {
       await app.db.query('delete from ops.rate_limit_bucket');
       const mod = (await import(file)) as Record<string, Handler>;

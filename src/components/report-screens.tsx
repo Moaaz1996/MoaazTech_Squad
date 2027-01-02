@@ -1,20 +1,27 @@
 'use client';
 
 import { useLocale, useTranslations } from 'next-intl';
-import { useCallback, useEffect, useId, useState } from 'react';
+import { useCallback, useEffect, useId, useRef, useState } from 'react';
 
 import { intlLocaleOf, type Locale } from '@/lib/i18n/config';
 import { Link } from '@/lib/i18n/navigation';
+import type { Rows } from '@/lib/rows';
 
-import { api } from './api-client';
+import { api, apiFile } from './api-client';
+import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
 import { FormMessage } from './form-message';
 import { MessageText } from './message-text';
-import { nonCredentialFormProps, nonCredentialInputProps } from './form-fields';
-import { INPUT, INPUT_INLINE } from './ui/field';
-import { chipClasses } from './ui/chip';
-import { buttonClasses } from './ui/button';
+import { useNotificationState } from './notification-state';
+import { Button, buttonClasses } from './ui/button';
 import { PageHeader, SECTION_TITLE } from './ui/card';
+import { chipClasses } from './ui/chip';
 import { EmptyState } from './ui/empty-state';
+import { CHECK, INPUT } from './ui/field';
+import { Icon } from './ui/icons';
+import { Pagination, type PagingView } from './ui/pagination';
+import { useToast, useUndo } from './ui/toast';
+import { useAddress } from './ui/use-address';
+import { useRows } from './ui/use-rows';
 
 /** API DailyReport and Proposal (openapi.yaml). */
 export interface ReportView {
@@ -27,6 +34,9 @@ export interface ReportView {
   language: 'ar' | 'en';
   aiUsed: boolean;
   content: string;
+  conversations: number;
+  /** In the list: suggestions that wait. */
+  waiting?: number;
   deliveredChannels: ('in_app' | 'email' | 'telegram' | 'teams')[];
   proposals?: ProposalView[];
 }
@@ -48,162 +58,425 @@ export interface ReportAgent {
   nameAr: string;
 }
 
-export interface ReportSettingsView {
-  enabled: boolean;
-  time: string;
-  channels: ('in_app' | 'email' | 'telegram' | 'teams')[];
-  timeZone: string;
-  telegramLinked: boolean;
-  teamsLinked: boolean;
-}
-
 type Msg = { kind: 'error' | 'success'; text: string } | null;
 
+/** RULE-194, RULE-195: at most this many reports in one PDF, and in one delete. */
+const MAX_EXPORT = 31;
+const MAX_DELETE = 50;
+
+interface ReportPage {
+  items: ReportView[];
+  paging?: PagingView;
+}
+
 /**
- * Daily report (US-026, US-027; FR-025..FR-027): the list of reports, one report with its numbered proposals
- * to accept (after editing text and scope), reject, accept all or reject all (RULE-025: first decision wins),
- * "send today's report now" (RULE-021: the schedule does not move) and the report settings (time, channels).
+ * Daily report (US-026, US-027, US-186; FR-025..FR-027, FR-209..FR-211): a list by month with numbered pages and beside it, on a phone
+ * one after the other, the open report with its numbered proposals to accept (after editing text and scope), reject, accept all or
+ * reject all (RULE-025: first decision wins). "Send today's report now" does not move the schedule (RULE-021). CR-044: one or several
+ * reports as a PDF (RULE-194) or to the Trash with Undo (RULE-195). Page and report are in the address.
  */
 export function ReportScreen({
   initial,
+  rows: initialRows,
   selectedId,
   agents,
-  settings,
+  timeZone,
 }: {
-  initial: ReportView[];
+  initial: ReportPage;
+  rows: Rows;
+  /** The report of an old link `/reports/<id>`. */
   selectedId: string | null;
   agents: ReportAgent[];
-  settings: ReportSettingsView;
+  timeZone: string;
 }) {
   const t = useTranslations('reports');
+  const tu = useTranslations('ui');
   const locale = useLocale() as Locale;
   const ids = useId();
-  const [items, setItems] = useState(initial);
+  const [address, go] = useAddress();
+  const [rows, setRows] = useRows('reports', initialRows);
+  const [items, setItems] = useState(initial.items);
+  const [paging, setPaging] = useState(initial.paging ?? null);
   const [current, setCurrent] = useState<ReportView | null>(null);
-  const [chosen, setChosen] = useState<string | null>(selectedId ?? initial[0]?.id ?? null);
+  const [linked, setLinked] = useState(selectedId);
+  const [selected, setSelected] = useState<ReadonlySet<string>>(() => new Set());
   const [message, setMessage] = useState<Msg>(null);
-  const date = new Intl.DateTimeFormat(intlLocaleOf(locale), {
+  const [gone, setGone] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const { revision } = useNotificationState();
+  const seenRevision = useRef(revision);
+  const undo = useUndo();
+  const toast = useToast();
+
+  // What the person opened; on a wide screen the newest report stands beside the list until then.
+  const opened = address.get('report') ?? linked;
+  const chosen = opened ?? items[0]?.id ?? null;
+  const page = paging?.page ?? 1;
+  const intl = intlLocaleOf(locale);
+  const stamp = new Intl.DateTimeFormat(intl, {
     day: 'numeric',
     month: 'short',
     hour: '2-digit',
     minute: '2-digit',
     hourCycle: 'h23',
-    timeZone: settings.timeZone,
+    timeZone,
   });
+  const time = new Intl.DateTimeFormat(intl, {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+    timeZone,
+  });
+  const monthName = new Intl.DateTimeFormat(intl, { month: 'long', year: 'numeric', timeZone: 'UTC' });
+  const dayName = new Intl.DateTimeFormat(intl, {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+    timeZone: 'UTC',
+  });
+  const dateOf = (r: ReportView) => new Date(`${r.reportDate}T00:00:00Z`);
+  const nameOf = (r: ReportView) =>
+    r.kind === 'on_demand'
+      ? `${dayName.format(dateOf(r))}, ${time.format(new Date(r.coversTo))}`
+      : dayName.format(dateOf(r));
 
-  const loadList = useCallback(async () => {
-    const res = await api<{ items: ReportView[] }>(locale, '/daily-reports?limit=30');
-    if (res.ok) {
+  /** RULE-188: one numbered page. Returns the newest report when it is the first page. */
+  const loadPage = useCallback(
+    async (to: number, limit: Rows, quiet = false): Promise<string | null> => {
+      const res = await api<ReportPage>(locale, `/daily-reports?page=${to}&limit=${limit}`);
+      if (!res.ok) {
+        if (!quiet) setMessage({ kind: 'error', text: res.problem.title });
+        return null;
+      }
       setItems(res.data.items);
-      setChosen((c) => c ?? res.data.items[0]?.id ?? null);
-    }
-  }, [locale]);
+      setPaging(res.data.paging ?? null);
+      const shown = res.data.paging?.page ?? 1;
+      go({ page: shown > 1 ? String(shown) : null, rows: null });
+      return shown === 1 ? (res.data.items[0]?.id ?? null) : null;
+    },
+    [go, locale],
+  );
 
   const loadReport = useCallback(
-    (id: string) =>
-      api<ReportView>(locale, `/daily-reports/${id}`).then((res) => {
-        if (res.ok) setCurrent(res.data);
-      }),
+    async (id: string) => {
+      const res = await api<ReportView>(locale, `/daily-reports/${id}`);
+      return res.ok ? res.data : null;
+    },
     [locale],
   );
 
+  /** What is open is not the chosen one any more: on a phone the list again. */
+  const close = useCallback(() => {
+    setLinked(null);
+    go({ report: null });
+  }, [go]);
+
   useEffect(() => {
-    if (chosen) void loadReport(chosen);
-  }, [chosen, loadReport]);
+    if (!chosen) return;
+    let mine = true;
+    void loadReport(chosen).then((report) => {
+      if (!mine) return;
+      setCurrent(report);
+      // EC-391: a link to a report that is in the Trash or deleted.
+      if (!report && opened) {
+        setGone(true);
+        close();
+      }
+    });
+    return () => {
+      mine = false;
+    };
+  }, [chosen, close, loadReport, opened]);
+
+  // RULE-193: a new report appears by itself (its notification arrives).
+  const view = useRef({ page, rows });
+  useEffect(() => {
+    view.current = { page, rows };
+  }, [page, rows]);
+  useEffect(() => {
+    if (revision === seenRevision.current) return;
+    seenRevision.current = revision;
+    void loadPage(view.current.page, view.current.rows, true);
+  }, [revision, loadPage]);
+
+  function open(id: string) {
+    setGone(false);
+    setMessage(null);
+    go({ report: id });
+  }
 
   async function sendNow() {
     setMessage(null);
+    const before = page === 1 ? items[0]?.id : null;
     const res = await api<{ jobId: string }>(locale, '/daily-reports/send-now', {
       method: 'POST',
       headers: { 'Idempotency-Key': crypto.randomUUID() },
     });
     if (!res.ok) return setMessage({ kind: 'error', text: res.problem.title });
     setMessage({ kind: 'success', text: t('sendNowStarted') });
-    setChosen(null);
-    setCurrent(null);
-    // The report is written by a background job; refresh the list a few times.
-    for (const wait of [1500, 3000, 5000]) {
+    close();
+    // The report is written by a background job; the list is read again until it is there.
+    for (const wait of [1500, 3000, 5000, 10_000]) {
       await new Promise((r) => setTimeout(r, wait));
-      await loadList();
+      const newest = await loadPage(1, rows, true);
+      if (before !== null && newest && newest !== before) return;
     }
   }
 
+  /** RULE-194: one PDF; what was deleted meanwhile is missing in it and is said (EC-392). */
+  async function exportPdf(list: string[]) {
+    setBusy(true);
+    setMessage(null);
+    const res = await apiFile(locale, `/daily-reports/export?ids=${list.join(',')}`);
+    setBusy(false);
+    if (!res.ok)
+      return setMessage({
+        kind: 'error',
+        text: res.problem.code === 'NOT_FOUND' ? t('exportNone') : res.problem.title,
+      });
+    const url = URL.createObjectURL(res.data.blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = res.data.name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 10_000);
+    const missing = Number(res.data.headers.get('X-Missing-Reports') ?? 0);
+    toast(missing > 0 ? t('exportMissing', { count: missing }) : t('exported', { count: list.length }));
+  }
+
+  /** RULE-195, RULE-079: to the Trash at once, with Undo. */
+  async function remove(list: string[]) {
+    setBusy(true);
+    setMessage(null);
+    const res = await api<{ trashed: string[] }>(locale, '/daily-reports/trash', {
+      method: 'POST',
+      body: { ids: list },
+    });
+    setBusy(false);
+    if (!res.ok && res.problem.code !== 'NOT_FOUND')
+      return setMessage({ kind: 'error', text: res.problem.title });
+    setSelected((set) => new Set([...set].filter((id) => !list.includes(id))));
+    if (chosen && list.includes(chosen)) {
+      setCurrent(null);
+      close();
+    }
+    await loadPage(page, rows);
+    if (!res.ok) return setMessage({ kind: 'error', text: t('goneAlready') });
+    const { trashed } = res.data;
+    undo({
+      text: t('deleted', { count: trashed.length }),
+      focusId: `${ids}-list`,
+      onUndo: async () => {
+        const back = await api(locale, '/trash/restore', {
+          method: 'POST',
+          body: { items: trashed.map((id) => ({ type: 'report', id })) },
+        });
+        if (back.ok) toast(tu('restored'));
+        else toast(back.problem.title, 'error');
+        await loadPage(view.current.page, view.current.rows, true);
+      },
+    });
+  }
+
+  const allTicked = items.length > 0 && items.every((r) => selected.has(r.id));
+  const tick = (list: ReportView[], on: boolean) =>
+    setSelected((set) => {
+      const next = new Set(set);
+      for (const r of list) {
+        if (on) next.add(r.id);
+        else next.delete(r.id);
+      }
+      return next;
+    });
+  const months = new Map<string, ReportView[]>();
+  for (const r of items) {
+    const key = r.reportDate.slice(0, 7);
+    months.set(key, [...(months.get(key) ?? []), r]);
+  }
+  const shownReport = current && current.id === chosen ? current : null;
+
   return (
     <div>
-      <PageHeader title={t('title')} subtitle={t('intro')} />
-      <div className="mt-4 flex flex-wrap gap-2">
-        <button
-          type="button"
-          onClick={() => void sendNow()}
-          className={buttonClasses('primary')}
-          data-testid="report-send-now"
-        >
-          {t('sendNow')}
-        </button>
-        <button type="button" onClick={() => void loadList()} className={buttonClasses('secondary')}>
-          {t('refresh')}
-        </button>
-      </div>
+      <PageHeader
+        title={t('title')}
+        subtitle={t('intro')}
+        action={
+          <button
+            type="button"
+            onClick={() => void sendNow()}
+            className={buttonClasses('primary')}
+            data-testid="report-send-now"
+          >
+            {t('sendNow')}
+          </button>
+        }
+      />
       {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
+      {gone ? (
+        <div
+          role="alert"
+          className="mb-4 rounded-control bg-warn-bg p-3 text-sm text-warn"
+          data-testid="report-gone"
+        >
+          {t('gone')}{' '}
+          <Link href="/trash" className="font-semibold underline">
+            {t('openTrash')}
+          </Link>
+        </div>
+      ) : null}
 
-      <div className="mt-6 grid gap-6 md:grid-cols-[16rem_1fr]">
-        <section aria-labelledby={`${ids}-list`}>
+      <div className="mt-2 grid gap-6 lg:grid-cols-[22rem_1fr]">
+        <section aria-labelledby={`${ids}-list`} className={opened ? 'hidden lg:block' : ''}>
           <h2 id={`${ids}-list`} className={SECTION_TITLE}>
             {t('listTitle')}
           </h2>
           {items.length === 0 ? <EmptyState icon="inbox">{t('empty')}</EmptyState> : null}
-          <ul className="mt-2 space-y-1" data-testid="report-list">
-            {items.map((r) => (
-              <li key={r.id}>
-                <button
-                  type="button"
-                  onClick={() => setChosen(r.id)}
-                  aria-current={chosen === r.id ? 'true' : undefined}
-                  className={`w-full rounded-control border px-3 py-2 text-start text-sm ${
-                    chosen === r.id
-                      ? 'border-accent bg-surface-2'
-                      : 'border-line bg-surface hover:bg-surface-2'
-                  }`}
-                >
-                  <bdi dir="ltr" className="font-medium">
-                    {r.reportDate}
-                  </bdi>{' '}
-                  · {t(`kind_${r.kind}`)}
-                  <span className="block text-xs text-mute">
-                    {t(`status_${r.status}`)} · {r.aiUsed ? t('aiUsed') : t('noAi')}
-                  </span>
-                </button>
-              </li>
+          {items.length > 0 ? (
+            <div
+              className="mt-2 flex min-h-9 flex-wrap items-center gap-2 text-sm"
+              data-testid="report-selection"
+            >
+              <label className="me-auto flex items-center gap-2 font-medium">
+                <input
+                  {...nonCredentialInputProps}
+                  type="checkbox"
+                  className={CHECK}
+                  checked={allTicked}
+                  onChange={(e) => tick(items, e.target.checked)}
+                />
+                {t('selectAll')}
+              </label>
+              {selected.size > 0 ? (
+                <>
+                  <Button
+                    size="xs"
+                    variant="secondary"
+                    disabled={busy || selected.size > MAX_EXPORT}
+                    onClick={() => void exportPdf([...selected])}
+                  >
+                    <Icon name="download" size={14} />
+                    {t('exportSelected', { count: selected.size })}
+                  </Button>
+                  <Button
+                    size="xs"
+                    variant="danger"
+                    disabled={busy || selected.size > MAX_DELETE}
+                    onClick={() => void remove([...selected])}
+                  >
+                    <Icon name="trash" size={14} />
+                    {t('deleteSelected', { count: selected.size })}
+                  </Button>
+                </>
+              ) : null}
+              {selected.size > MAX_EXPORT ? (
+                <p role="status" className="w-full text-xs text-mute">
+                  {selected.size > MAX_DELETE
+                    ? t('tooMany', { max: MAX_DELETE })
+                    : t('tooManyExport', { max: MAX_EXPORT })}
+                </p>
+              ) : null}
+            </div>
+          ) : null}
+          <div data-testid="report-list">
+            {[...months].map(([month, list]) => (
+              <section key={month} aria-labelledby={`${ids}-${month}`} className="mt-4">
+                <h3 id={`${ids}-${month}`} className="text-sm font-semibold text-mute">
+                  {monthName.format(new Date(`${month}-01T00:00:00Z`))}
+                </h3>
+                <ul className="mt-1.5 divide-y divide-line overflow-hidden rounded-card border border-line bg-surface shadow-card">
+                  {list.map((r) => (
+                    <li
+                      key={r.id}
+                      className={`flex items-center ${chosen === r.id ? 'lg:bg-accent-soft' : ''}`}
+                      data-testid="report-entry"
+                    >
+                      <input
+                        {...nonCredentialInputProps}
+                        type="checkbox"
+                        className={`${CHECK} ms-3`}
+                        checked={selected.has(r.id)}
+                        aria-label={t('selectItem', { name: nameOf(r) })}
+                        onChange={(e) => tick([r], e.target.checked)}
+                      />
+                      <button
+                        type="button"
+                        onClick={() => open(r.id)}
+                        aria-current={chosen === r.id ? 'true' : undefined}
+                        className="min-w-0 flex-1 px-3 py-2.5 text-start text-sm transition-colors hover:bg-surface-2 focus-visible:-outline-offset-2"
+                      >
+                        <span className="block font-medium">{nameOf(r)}</span>
+                        <span className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-mute">
+                          {r.kind === 'on_demand' ? <span>{t('kind_on_demand')} ·</span> : null}
+                          <span>{t('conversations', { count: r.conversations })}</span>
+                          {r.waiting ? (
+                            <span className={chipClasses('warn')}>{t('waiting', { count: r.waiting })}</span>
+                          ) : null}
+                        </span>
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+              </section>
             ))}
-          </ul>
+          </div>
+          <Pagination
+            paging={paging}
+            label={t('pagesLabel')}
+            onPage={(to) => void loadPage(to, rows)}
+            rows={rows}
+            onRows={(next, to) => {
+              setRows(next);
+              void loadPage(to, next);
+            }}
+          />
         </section>
 
-        <section aria-live="polite">
-          {current ? (
+        <section aria-live="polite" className={`min-w-0 ${opened ? '' : 'hidden lg:block'}`}>
+          {opened ? (
+            <Button size="sm" variant="secondary" className="mb-4 lg:hidden" onClick={close}>
+              <Icon name="arrowBack" size={16} />
+              {t('backToList')}
+            </Button>
+          ) : null}
+          {shownReport ? (
             <ReportDetail
-              report={current}
+              key={shownReport.id}
+              report={shownReport}
+              name={nameOf(shownReport)}
               agents={agents}
-              formatDate={(iso) => date.format(new Date(iso))}
-              onChanged={() => void loadReport(current.id)}
+              formatDate={(iso) => stamp.format(new Date(iso))}
+              busy={busy}
+              onExport={() => void exportPdf([shownReport.id])}
+              onDelete={() => void remove([shownReport.id])}
+              onChanged={() => {
+                void loadReport(shownReport.id).then((r) => r && setCurrent(r));
+                void loadPage(page, rows, true);
+              }}
             />
-          ) : (
+          ) : items.length > 0 ? (
             <p className="text-sm text-mute">{t('selectPrompt')}</p>
-          )}
+          ) : null}
         </section>
       </div>
-
-      <ReportSettingsForm initial={settings} />
     </div>
   );
 }
 
 function ReportDetail({
   report,
+  name,
   agents,
   formatDate,
+  busy,
+  onExport,
+  onDelete,
   onChanged,
 }: {
   report: ReportView;
+  name: string;
+  busy: boolean;
+  onExport: () => void;
+  onDelete: () => void;
   agents: ReportAgent[];
   formatDate: (iso: string) => string;
   onChanged: () => void;
@@ -255,14 +528,35 @@ function ReportDetail({
   const channels = report.deliveredChannels.map((c) => t(`channel_${c}`)).join(', ');
   return (
     <article aria-labelledby={`${ids}-title`} data-testid="report-detail">
-      <h2 id={`${ids}-title`} className="sr-only">
-        {report.reportDate}
-      </h2>
-      <p className="text-xs text-mute">
-        {t(`kind_${report.kind}`)} · {t(`status_${report.status}`)} · {t('delivered', { channels })}
-      </p>
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <h2 id={`${ids}-title`} className={SECTION_TITLE}>
+            {name}
+          </h2>
+          <p className="text-xs text-mute">
+            {t(`kind_${report.kind}`)}
+            {channels ? <> · {t('delivered', { channels })}</> : null}
+          </p>
+        </div>
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant="secondary"
+            disabled={busy}
+            onClick={onExport}
+            data-testid="report-export"
+          >
+            <Icon name="download" size={16} />
+            {t('export')}
+          </Button>
+          <Button size="sm" variant="danger" disabled={busy} onClick={onDelete} data-testid="report-delete">
+            <Icon name="trash" size={16} />
+            {t('delete')}
+          </Button>
+        </div>
+      </div>
       <div
-        className="mt-2 rounded-card border border-line bg-surface shadow-card p-4 text-sm"
+        className="mt-3 rounded-card border border-line bg-surface shadow-card p-4 text-sm"
         lang={report.language}
         data-testid="report-content"
       >
@@ -460,110 +754,5 @@ function ProposalItem({
         </div>
       ) : null}
     </li>
-  );
-}
-
-/** FR-027: report time, on/off and channels (API-010 `dailyReport`; kept in step with the preferences). */
-function ReportSettingsForm({ initial }: { initial: ReportSettingsView }) {
-  const t = useTranslations('reports');
-  const locale = useLocale() as Locale;
-  const ids = useId();
-  const [message, setMessage] = useState<Msg>(null);
-
-  return (
-    <form
-      {...nonCredentialFormProps}
-      className="mt-10 max-w-xl"
-      aria-labelledby={`${ids}-settings`}
-      onSubmit={async (e) => {
-        e.preventDefault();
-        const form = new FormData(e.currentTarget);
-        // DEF-018: the e-mail channel box is named "inbox" so browsers never take it for an e-mail address field.
-        const channels = [
-          'in_app',
-          ...(['email', 'telegram', 'teams'] as const).filter(
-            (c) => form.get(c === 'email' ? 'inbox' : c) === 'on',
-          ),
-        ];
-        const res = await api(locale, '/settings', {
-          method: 'PATCH',
-          body: {
-            dailyReport: { enabled: form.get('enabled') === 'on', time: String(form.get('time')), channels },
-          },
-        });
-        setMessage(
-          res.ok ? { kind: 'success', text: t('saved') } : { kind: 'error', text: res.problem.title },
-        );
-      }}
-      data-testid="report-settings"
-    >
-      <h2 id={`${ids}-settings`} className="text-xl font-bold">
-        {t('settingsTitle')}
-      </h2>
-      <label className="mt-3 flex items-center gap-2 text-sm">
-        <input {...nonCredentialInputProps} type="checkbox" name="enabled" defaultChecked={initial.enabled} />{' '}
-        {t('enabled')}
-      </label>
-      <label htmlFor={`${ids}-time`} className="mt-3 block text-sm font-medium">
-        {t('time')}
-      </label>
-      <input
-        {...nonCredentialInputProps}
-        id={`${ids}-time`}
-        name="time"
-        type="time"
-        required
-        defaultValue={initial.time}
-        aria-describedby={`${ids}-time-hint`}
-        className={`mt-1 ${INPUT_INLINE}`}
-      />
-      <p id={`${ids}-time-hint`} className="mt-1 text-xs text-mute">
-        {t('timeHint', { zone: initial.timeZone })}
-      </p>
-      <fieldset className="mt-3">
-        <legend className="text-sm font-medium">{t('channels')}</legend>
-        <p className="mt-1 text-sm">{t('inAppAlways')}</p>
-        <label className="mt-1 flex items-center gap-2 text-sm">
-          <input
-            {...nonCredentialInputProps}
-            type="checkbox"
-            name="inbox"
-            defaultChecked={initial.channels.includes('email')}
-          />{' '}
-          {t('email')}
-        </label>
-        <label className="mt-1 flex items-center gap-2 text-sm">
-          <input
-            {...nonCredentialInputProps}
-            type="checkbox"
-            name="telegram"
-            disabled={!initial.telegramLinked}
-            defaultChecked={initial.channels.includes('telegram')}
-            aria-describedby={initial.telegramLinked ? undefined : `${ids}-tg`}
-          />{' '}
-          {t('telegram')}
-        </label>
-        {initial.telegramLinked ? null : (
-          <p id={`${ids}-tg`} className="text-xs text-mute">
-            {t('telegramNotLinked')}
-          </p>
-        )}
-        {initial.teamsLinked ? (
-          <label className="mt-1 flex items-center gap-2 text-sm">
-            <input
-              {...nonCredentialInputProps}
-              type="checkbox"
-              name="teams"
-              defaultChecked={initial.channels.includes('teams')}
-            />{' '}
-            {t('teams')}
-          </label>
-        ) : null}
-      </fieldset>
-      <button type="submit" className={`mt-4 ${buttonClasses('primary')}`}>
-        {t('saveSettings')}
-      </button>
-      {message ? <FormMessage kind={message.kind}>{message.text}</FormMessage> : null}
-    </form>
   );
 }

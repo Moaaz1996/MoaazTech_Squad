@@ -11,7 +11,7 @@ export const dynamic = 'force-dynamic';
 type Ctx = { params: Promise<{ itemType: string; itemId: string }> };
 
 const paramsSchema = z.strictObject({
-  itemType: z.enum(['thread', 'kb_item', 'document', 'note', 'task', 'meeting']),
+  itemType: z.enum(['thread', 'kb_item', 'document', 'note', 'task', 'meeting', 'report']),
   itemId: z.uuid(),
 });
 

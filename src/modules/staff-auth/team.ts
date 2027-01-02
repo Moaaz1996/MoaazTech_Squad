@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { randomToken, sha256Hex } from '@/lib/crypto/hash';
 import { sqlState, type Db, type GlobalDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, numberedPage } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { maskEmail } from '@/modules/auth';
 
@@ -187,7 +187,7 @@ export class StaffTeamService {
 
   /** API-184: newest first. */
   async audit(query: AuditListQuery) {
-    const { cursor, limit, ...filter } = query;
+    const { cursor, page: wanted, limit, ...filter } = query;
     let after: { at: string; id: string } | null = null;
     if (cursor !== undefined) {
       const parsed = auditPosition.safeParse(decodeCursor(cursor));
@@ -197,7 +197,10 @@ export class StaffTeamService {
         });
       after = parsed.data;
     }
-    const rows = await repo.auditEntries(this.deps.db, { ...filter, after, limit: limit + 1 });
+    const { offset, paged } = await numberedPage({ page: wanted, cursor, limit }, () =>
+      repo.countAuditEntries(this.deps.db, filter),
+    );
+    const rows = await repo.auditEntries(this.deps.db, { ...filter, after, limit: limit + 1, offset });
     const page = rows.slice(0, limit);
     const last = rows.length > limit ? page.at(-1) : undefined;
     return {
@@ -218,6 +221,7 @@ export class StaffTeamService {
         after: r.after,
       })),
       nextCursor: last ? encodeCursor({ at: last.position, id: last.id }) : null,
+      ...paged,
     };
   }
 

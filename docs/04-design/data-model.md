@@ -56,6 +56,8 @@
 | 0.50 | 2026-12-31 | developer (CR-039) | `meeting.people` (names read from the screen, at most 100), `meeting.people_pictures` (at most 40), `meeting.people_problem` (`no_model`, `none_read`). The pictures are not stored. Migration `20270126000000_wave_c_meeting_people.sql` |
 | 0.51 | 2027-01-01 | developer (CR-041) | `meeting_chunk.transcript_lines` (jsonb object with `lines`: seconds from the start of the part and text, one for every minute; null for older parts). Migration `20270127000000_wave_c_transcript_lines.sql` |
 | 0.52 | 2027-01-01 | developer (CR-043) | `public.calendar_link` (§2.12.1); `task.details`, `created_via`, `source_message_id`, `done_at`; kinds `entry_add`, `entry_change`, `entry_done`, `entry_delete` of `app_action`, which may be without a connection; `app_connection.looked_at`; `setting.look_minutes_microsoft`, `look_minutes_google`; `note` is used only for its Trash. Migration `20270128000000_wave_c_my_day.sql` (RULE-189..RULE-192, ADR-052) |
+| 0.53 | 2027-01-02 | developer (CR-044) | `daily_report.trashed_at`, `purge_at`, `erased_at` with the check `daily_report_erased`, the trigger `daily_report_set_purge_at` and the index `daily_report_purge_idx`. Migration `20270129000000_wave_c_report_trash.sql` (RULE-195) |
+| 0.54 | 2027-01-02 | developer (CR-045) | `staff_view.knowledge_read` has the optional parameter `p_offset`: with it the list comes as `{items, total}` for numbered pages (RULE-198). Its checks are unchanged. Migration `20270130000000_wave_c_knowledge_pages.sql` |
 
 Database: **PostgreSQL 15+ on Supabase** ([ADR-003](adr/ADR-003-database-and-kb-search.md)). Large binary and long text
 (documents, extracted document text, audio, exports, backups) live in **object storage**: **Cloudflare R2**, or **Supabase
@@ -386,6 +388,9 @@ erDiagram
     text language
     text status "generated sent partially_sent, read from the notification's deliveries"
     uuid notification_id FK "CR-005"
+    timestamptz trashed_at
+    timestamptz purge_at
+    timestamptz erased_at
   }
 ```
 
@@ -1559,7 +1564,7 @@ Every migration **stops and lists conflicts** instead of guessing. The two-accou
 | In-chat questions (CR-009) | As proposals: pending ≤ 7 days, decided kept 90 days | Hourly/nightly jobs | RULE-078, RULE-024, RULE-072 |
 | Recording of a meeting: sound and video (CR-037) | 30 days after transcription unless "Keep the recording" | Daily purge job | RULE-036 |
 | Transcripts, summaries, MoM | Until the user deletes them (owner, 2026-12-31) | User (Trash 30 days) | RULE-036, RULE-180 |
-| Daily reports | Like daily memory | Retention job | RULE-018 |
+| Daily reports | Until the person deletes them, then 30 days in the Trash (CR-044; the retention job never deleted them, TD-086) | Trash job | RULE-195, RULE-064 |
 | Notifications + deliveries | 90 days | Nightly job | RULE-072 (CR-003) |
 | Activity log | 365 days | Nightly job | FR-067, RULE-072 (CR-003) |
 | Owner's display name (CR-012) | Until the owner clears it | Owner; "Delete everything" sets it to null | RULE-081 |

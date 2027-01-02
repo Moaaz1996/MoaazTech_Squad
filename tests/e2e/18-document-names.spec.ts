@@ -63,7 +63,8 @@ for (const [lang, m] of [
     await expect(page.getByText(m.nameConflict.replaced)).toBeVisible();
     await expect(rows(name)).toHaveCount(1);
     await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
-    await expect(page.getByTestId('documents-trash').locator('li', { hasText: name })).toHaveCount(1);
+    await page.goto(`/${lang}/knowledge/trash`); // US-187: the Trash has its own tab
+    await expect(page.getByTestId('trash-list').locator('li', { hasText: name })).toHaveCount(1);
   });
 }
 
@@ -84,7 +85,6 @@ for (const [lang, m] of [
     await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
     await expect(rows(name).getByTestId('file-items')).toBeVisible();
     const items = await rows(name).getByTestId('file-items').innerText();
-    const trashed = await page.getByTestId('documents-trash').locator('li').count();
     await expect(adding).toBeHidden({ timeout: 15_000 });
 
     // The same file again: the question appears even though the content is identical. Cancel changes nothing.
@@ -107,7 +107,6 @@ for (const [lang, m] of [
     await expect(rows(name)).toHaveCount(1);
     await expect(rows(name).getByTestId('file-status')).toHaveAttribute('data-status', 'ready');
     await expect(rows(name).getByTestId('file-items')).toHaveText(items);
-    await expect(page.getByTestId('documents-trash').locator('li')).toHaveCount(trashed);
 
     // The same content under another, free name: no dialog, the existing file is named, no new row.
     await uploadKnowledge(copy, text);
@@ -116,6 +115,9 @@ for (const [lang, m] of [
     await expect(adding).toBeHidden();
     await expect(rows(copy)).toHaveCount(0);
     await expect(rows(name)).toHaveCount(1);
+    await page.goto(`/${lang}/knowledge/trash`);
+    await expect(page.getByRole('heading', { name: m.knowledge.title, level: 1 })).toBeVisible();
+    await expect(page.getByTestId('trash-list').locator('li', { hasText: name })).toHaveCount(0);
   });
 }
 

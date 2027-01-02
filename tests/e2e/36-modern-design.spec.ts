@@ -119,8 +119,8 @@ test('US-169 FR-189 TC-566 the pages under Settings and Reports are tabs with th
     );
   }
   await page.goto('/ar/scheduled-tasks');
-  await expect(tabs(page)).toHaveText([ar.reportTabs.daily, ar.reportTabs.tracking]);
-  await expect(tabs(page).last()).toHaveAttribute('aria-current', 'page');
+  await expect(tabs(page)).toHaveText([ar.reportTabs.daily, ar.reportTabs.tracking, ar.reportTabs.settings]);
+  await expect(tabs(page).nth(1)).toHaveAttribute('aria-current', 'page');
   await expectNoSeriousA11yViolations(page);
   await page.goto('/en/chat');
   await expect(page.getByTestId('section-tabs')).toHaveCount(0);

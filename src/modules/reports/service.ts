@@ -1,8 +1,8 @@
-import type { Db } from '@/lib/db/types';
+import { toNumber, type Db } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
 import type { JobQueue } from '@/lib/jobs';
 import { logger } from '@/lib/logger';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, pagingOf, refuseBoth, type Paging } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { isoDate, localParts } from '@/lib/time/local';
 import { occurrenceOn } from '@/lib/time/schedule';
@@ -12,9 +12,11 @@ import type { ThreadActivity } from '@/modules/chat';
 import type { ReportItems } from '@/modules/coordinator';
 import type { Proposal } from '@/modules/kb';
 import type { Notify } from '@/modules/notifications';
+import type { PdfRenderer } from '@/modules/privacy';
 import type { FinishedRun } from '@/modules/scheduler';
 
 import { hasContent, renderReport, summaryLine, type ReportInput } from './content';
+import { conversationCount, pdfName, reportBlocks } from './pdf';
 import * as repo from './repo';
 import { reportAiSchema, type ListReportsQuery, type ReportAi, type ReportJobPayload } from './schemas';
 
@@ -37,6 +39,9 @@ export interface DailyReportApi {
   aiUsed: boolean;
   content: string;
   proposals?: Proposal[];
+  /** RULE-193: how many conversations it is about and, in the list, how many suggestions wait. */
+  conversations: number;
+  waiting?: number;
   deliveredChannels: ('in_app' | 'email' | 'telegram' | 'teams')[];
 }
 
@@ -67,6 +72,8 @@ export interface ReportDeps {
   askedInChat?(accountId: string, texts: string[]): Promise<boolean[]>;
   /** RULE-054 / EC-049. */
   hardStopActive(accountId: string): Promise<boolean>;
+  /** RULE-194: the PDF writer of the data export. */
+  pdf: PdfRenderer;
 }
 
 /** RULE-022: at most 10 proposals per report. */
@@ -347,6 +354,8 @@ export class ReportService {
         language: r.language,
         aiUsed: r.ai_used,
         content: r.content,
+        conversations: conversationCount(r.content),
+        ...(r.waiting !== undefined && { waiting: toNumber(r.waiting) }),
         deliveredChannels: delivered.length > 0 || r.status === 'generated' ? delivered : ['in_app'],
       };
     });
@@ -355,7 +364,8 @@ export class ReportService {
   async list(
     accountId: string,
     query: ListReportsQuery,
-  ): Promise<{ items: DailyReportApi[]; nextCursor: string | null }> {
+  ): Promise<{ items: DailyReportApi[]; nextCursor: string | null; paging?: Paging }> {
+    refuseBoth(query);
     let after: { at: string; id: string } | null = null;
     if (query.cursor !== undefined) {
       const { at, id } = decodeCursor(query.cursor);
@@ -366,13 +376,64 @@ export class ReportService {
       }
       after = { at, id };
     }
-    const rows = await repo.page(this.deps.db, { accountId, after, limit: query.limit + 1 });
+    const paging =
+      query.page === undefined
+        ? undefined
+        : pagingOf(query.page, query.limit, await repo.count(this.deps.db, accountId));
+    const offset = paging ? (paging.page - 1) * query.limit : 0;
+    const rows = await repo.page(this.deps.db, { accountId, after, offset, limit: query.limit + 1 });
     const items = await this.toApi(rows.slice(0, query.limit));
     const last = rows.length > query.limit ? rows[query.limit - 1] : undefined;
     return {
       items,
       nextCursor: last ? encodeCursor({ at: new Date(last.created_at).toISOString(), id: last.id }) : null,
+      ...(paging && { paging }),
     };
+  }
+
+  /** API-282 (RULE-194, EC-392): one PDF, the oldest report first. `missing`: ticked reports that are not there any more. */
+  async exportPdf(
+    accountId: string,
+    ids: string[],
+  ): Promise<{ name: string; bytes: Uint8Array; missing: number }> {
+    const wanted = new Set(ids.map((id) => id.toLowerCase()));
+    const rows = await repo.findMany(this.deps.db, accountId, [...wanted]);
+    const [first] = rows;
+    if (!first) throw new AppError('NOT_FOUND');
+    const name = pdfName(rows);
+    const bytes = await this.deps.pdf({
+      title: name.replace(/\.pdf$/u, ''),
+      language: first.language,
+      titleInBlocks: true,
+      blocks: rows.flatMap((r, i) => reportBlocks(r.content, i === 0)),
+    });
+    return { name, bytes, missing: wanted.size - rows.length };
+  }
+
+  // --- Trash (RULE-195) ------------------------------------------------------------------------------------------
+
+  /** API-283: reports that are gone or already in the Trash are left as they are (EC-392). */
+  async trash(accountId: string, ids: string[]): Promise<{ trashed: string[] }> {
+    const trashed = await repo.trash(this.deps.db, accountId, ids, this.deps.clock.now());
+    if (trashed.length === 0) throw new AppError('NOT_FOUND');
+    return { trashed };
+  }
+
+  async restore(accountId: string, id: string): Promise<void> {
+    if (!(await repo.restore(this.deps.db, accountId, id, this.deps.clock.now())))
+      throw new AppError('NOT_FOUND');
+  }
+
+  /** RULE-181: "Delete for good" of one report in the Trash. */
+  async deleteTrashed(accountId: string, id: string): Promise<void> {
+    if (!(await repo.erase(this.deps.db, accountId, id, this.deps.clock.now())))
+      throw new AppError('NOT_FOUND');
+  }
+
+  async purgeExpired(accountId: string): Promise<void> {
+    const now = this.deps.clock.now();
+    await repo.erase(this.deps.db, accountId, null, now);
+    await repo.removeErased(this.deps.db, accountId, now);
   }
 
   async get(accountId: string, id: string): Promise<DailyReportApi> {

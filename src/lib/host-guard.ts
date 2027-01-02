@@ -69,6 +69,8 @@ const WORKSPACE_API: readonly (readonly [methods: string, path: string])[] = [
   // "Undo" after a delete, the Trash of the Knowledge tabs, and the notice before the first text goes to an AI provider.
   ['GET', 'trash'],
   ['POST', `trash/${ID}/${ID}/restore`],
+  ['DELETE', `trash/${ID}/${ID}`],
+  ['POST', 'trash/(?:restore|delete)'],
   ['POST', 'privacy/data-transfer-acknowledgements'],
 ];
 const WORKSPACE_ROUTES = WORKSPACE_API.map(([methods, path]) => ({

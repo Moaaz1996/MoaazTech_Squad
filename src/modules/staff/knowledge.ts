@@ -2,7 +2,7 @@ import { z } from 'zod';
 
 import type { StaffDb } from '@/lib/db/types';
 import { AppError } from '@/lib/errors';
-import { encodeCursor } from '@/lib/pagination';
+import { encodeCursor, pagingOf, refuseBoth } from '@/lib/pagination';
 import type { ObjectStore } from '@/lib/storage/object-store';
 import type { Clock } from '@/lib/time/clock';
 
@@ -13,6 +13,8 @@ import type { KnowledgeListQuery } from './schemas';
 /** API-177. */
 const FILE_LINK_SECONDS = 5 * 60;
 const knowledgePosition = z.object({ at: instant, id: z.uuid() });
+
+const listed = (k: repo.KnowledgeListRow) => ({ ...k, updatedAt: new Date(k.updatedAt).toISOString() });
 
 export interface KnowledgeAccessDeps {
   db: StaffDb | undefined;
@@ -49,14 +51,22 @@ export class KnowledgeAccessService {
   }
 
   /** API-175: titles of items and names of files, the last changed first. */
-  async list(call: KnowledgeCall, { grantId, cursor, limit }: KnowledgeListQuery) {
+  async list(call: KnowledgeCall, { grantId, cursor, page: wanted, limit }: KnowledgeListQuery) {
     const after = readCursor(knowledgePosition, cursor);
+    refuseBoth({ page: wanted, cursor });
     const entry = await this.record(call, grantId, 'list', null);
+    if (wanted !== undefined) {
+      let found = await repo.readKnowledgePage(this.db, call, entry, (wanted - 1) * limit, limit);
+      const paging = pagingOf(wanted, limit, found.total);
+      if (paging.page !== wanted)
+        found = await repo.readKnowledgePage(this.db, call, entry, (paging.page - 1) * limit, limit);
+      return { items: found.items.map(listed), nextCursor: null, paging };
+    }
     const rows = await repo.readKnowledge<repo.KnowledgeListRow[]>(this.db, call, entry, after, limit + 1);
     const page = (rows ?? []).slice(0, limit);
     const last = page.at(-1);
     return {
-      items: page.map((k) => ({ ...k, updatedAt: new Date(k.updatedAt).toISOString() })),
+      items: page.map(listed),
       nextCursor:
         rows && rows.length > page.length && last ? encodeCursor({ at: last.updatedAt, id: last.id }) : null,
     };

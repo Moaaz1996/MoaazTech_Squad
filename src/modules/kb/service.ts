@@ -19,7 +19,7 @@ import {
   type lostKnowledgeSchema,
 } from '@/lib/knowledge-sharing';
 import { logger } from '@/lib/logger';
-import { decodeCursor, encodeCursor } from '@/lib/pagination';
+import { decodeCursor, encodeCursor, pagingOf, refuseBoth, type Paging } from '@/lib/pagination';
 import type { Clock } from '@/lib/time/clock';
 import { SHORT_ANSWER_OUTPUT_TOKENS, type ModelGateway } from '@/modules/ai';
 
@@ -132,6 +132,8 @@ export class ChatCheckRetry extends Error {
 export interface Page<T> {
   items: T[];
   nextCursor: string | null;
+  /** RULE-188: only when the request has `page`. */
+  paging?: Paging;
 }
 
 /** A knowledge file's access (RULE-076), provided by the documents module. */
@@ -385,15 +387,23 @@ export class KbService {
   // --- Items (API-051..055) ----------------------------------------------------------------------------------
 
   async list(accountId: string, query: ListKbQuery): Promise<Page<KbItem>> {
+    refuseBoth(query);
     const { db, clock } = this.deps;
     await repo.purgeExpired(db, accountId, clock.now());
-    const rows = await repo.list(db, {
+    const which = {
       accountId,
       now: clock.now(),
       q: query.q ? query.q : null,
       scope: query.scope ?? null,
       agentId: query.agentId ?? null,
       stale: query.stale ?? null,
+      documentId: query.documentId ?? null,
+    };
+    const paging =
+      query.page === undefined ? undefined : pagingOf(query.page, query.limit, await repo.count(db, which));
+    const rows = await repo.list(db, {
+      ...which,
+      offset: paging ? (paging.page - 1) * query.limit : 0,
       after: pageCursor(query.cursor),
       limit: query.limit + 1,
     });
@@ -403,6 +413,7 @@ export class KbService {
     return {
       items,
       nextCursor: last ? encodeCursor({ at: new Date(last.created_at).toISOString(), id: last.id }) : null,
+      ...(paging && { paging }),
     };
   }
 
@@ -1069,12 +1080,17 @@ export class KbService {
   }
 
   async listProposals(accountId: string, query: ListProposalsQuery): Promise<Page<Proposal>> {
+    refuseBoth(query);
     const { db, clock } = this.deps;
     await repo.expireProposals(db, accountId, clock.now());
+    const which = { accountId, status: query.status, dailyReportId: query.dailyReportId ?? null };
+    const paging =
+      query.page === undefined
+        ? undefined
+        : pagingOf(query.page, query.limit, await repo.countProposals(db, which));
     const rows = await repo.listProposals(db, {
-      accountId,
-      status: query.status,
-      dailyReportId: query.dailyReportId ?? null,
+      ...which,
+      offset: paging ? (paging.page - 1) * query.limit : 0,
       after: pageCursor(query.cursor),
       limit: query.limit + 1,
     });
@@ -1083,6 +1099,7 @@ export class KbService {
     return {
       items,
       nextCursor: last ? encodeCursor({ at: new Date(last.created_at).toISOString(), id: last.id }) : null,
+      ...(paging && { paging }),
     };
   }
 
