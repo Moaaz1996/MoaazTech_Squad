@@ -16,7 +16,7 @@ organization owner, admin and member, platform owner and sub-admin.
 | E-04 | Voice & documents | US-018, US-019, US-061 (CR-009) |
 | E-05 | Web lookups | US-020, US-021 |
 | E-06 | Memory & Knowledge Base | US-022..US-025, US-058..US-060, US-062 (CR-009) |
-| E-07 | Daily report | US-026, US-027, US-186 (CR-044); US-187 Knowledge, US-188 pages in lists (CR-045) |
+| E-07 | Daily report | US-026, US-027, US-186 (CR-044); US-187 Knowledge, US-188 pages in lists (CR-045); US-189..US-191 (CR-046) |
 | E-08 | Scheduled tracking | US-028..US-031 |
 | E-09 | Coordinator | US-032..US-038, US-183..US-185 (CR-043) |
 | E-10 | Notifications & channels (v1: in-app, email, Telegram) | US-039..US-045 (US-042 and US-044 are v2), US-097 (CR-016) |
@@ -4992,4 +4992,62 @@ Scenario: More rows
 Scenario: Short list
   Given I have 5 meetings
   Then there are no page numbers
+```
+
+### US-189 — Reports and e-mails in our brand (CR-046, owner decision 2027-01-02)
+**As a** customer **I want** reports and e-mails with a clear design and the logo **so that** I read them easily and trust who sent them.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | L | FR-215, FR-216, RULE-199, RULE-200, EC-397, EC-398, EC-399 |
+
+```gherkin
+Scenario: Arabic report with English words
+  Given my report is Arabic and one reminder is English
+  When I export it
+  Then it has the colour header with the logo
+  And the English reminder starts on the right like all other lines
+
+Scenario: The same content as before
+  When I get an e-mail with a sign-in code
+  Then the code is large in the card and not in the subject
+  And the e-mail has no link
+```
+
+### US-190 — Export reports by dates (CR-046, owner decision 2027-01-02)
+**As a** customer **I want** to export the reports from a date to a date **so that** I do not tick them one by one.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-217, RULE-201, EC-400, EC-401 |
+
+```gherkin
+Scenario: Three months
+  Given I have a report for every day
+  When I export from 1 October to 31 December
+  Then I get one PDF file with 92 reports, the oldest first
+
+Scenario: Nothing in this time
+  Given there is no report in the chosen time
+  Then the page says so and no file is made
+```
+
+### US-191 — One Trash for everything (CR-046, owner decision 2027-01-02)
+**As a** customer **I want** one Trash with a filter **so that** I always know where my deleted things are.
+
+| Priority | Estimate | Linked |
+|---|---|---|
+| Should | M | FR-218, RULE-202, RULE-181, RULE-183, EC-402 |
+
+```gherkin
+Scenario: From a page to its deleted entries
+  Given I deleted a report and a conversation
+  When I press "Trash" on Reports
+  Then I see only the report
+  And with "All" I see both
+
+Scenario: Empty only one kind
+  Given the filter is "Reports"
+  When I press "Empty Trash" and confirm
+  Then only the deleted reports are gone
 ```

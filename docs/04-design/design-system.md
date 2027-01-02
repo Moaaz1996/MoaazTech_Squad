@@ -8,6 +8,7 @@
 | 0.4 | 2026-12-14 | business-analyst (CR-016) | §8.6 aligned with the built component (ENH-012): selected option text is `--accent-ink`, not `--accent`. Effective when CR-016 is merged |
 | 0.5 | 2026-12-26 | solution-architect (CR-029) | §11 Landing page. Effective when CR-029 is merged |
 | 0.6 | 2026-12-30 | solution-architect (CR-034) | §12 More themes, movement, shorter menu, phone bar, Home. §5, §6, §7.1 and §7.3 noted. Effective when CR-034 is merged |
+| 0.7 | 2027-01-02 | solution-architect (CR-046) | §16 Reports as PDF and e-mails. Effective when CR-046 is merged |
 
 > **Plain language:** this is the look of the app: colours, fonts, spacing, motion, light and dark themes, the side menu,
 > the profile menu and the logo. It changes how the app **looks**, not what it **does**. The interactive reference page the
@@ -397,3 +398,20 @@ agents are missing, and the last three conversations. More than five agents on a
 | Closed card | The whole heading is one button with `aria-expanded` and a chevron; below it at most two lines of the text. Open, the text has its headings, lists and bold words |
 | Agent labels on knowledge (`AccessLabels`) | The chips of §13 under "Used by", or one chip "All agents" |
 | Trash of the knowledge | The same list as the page Trash, with its own tab beside the other parts of Knowledge |
+
+## 16. Reports as PDF and e-mails (CR-046, FR-215, FR-216)
+
+The owner chose design 1 of 5 for both on 2027-01-02. Both use the light colours of §2 in every theme of the app.
+
+| Part | Report (PDF, A4) | E-mail (at most 640 px) |
+|---|---|---|
+| Header | `--brand-gradient-strong`, white text, white logo mark with the name beside it | The same, with the plain colour `#5a36f0` below it for programs without colour mixes |
+| Ground and cards | `--bg` with white cards, 1 px `--line`, round corners | One white card on `--bg` |
+| Numbers | Four white tiles that overlap the header, number in `--accent-ink` | Not used |
+| Text | IBM Plex Sans Arabic, headings Readex Pro | Fonts of the device (Segoe UI, Tahoma, Arial): mail programs do not load ours reliably |
+| Agents | Name in the agent's colour (§2.4), dark enough to read | Not used |
+| Button, code | Not used | Button `#5a36f0` with white text, 48 px high; code 36 px on `--accent-soft`, always left to right |
+| Arabic | Everything mirrored; the logo and its name stay left to right | The same |
+| Logo | Drawn into the file | A small PNG from our own address, with the name as text beside it |
+
+Sizes: report text at least 11 pt, small text 9 pt; e-mail text 16 px, small text 12 px. All text has at least 4.5:1 contrast.

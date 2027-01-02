@@ -388,6 +388,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | BR-007, BR-041 | FR-212 (CR-045) | RULE-196, EC-394 | UC-009 | US-187 | API-106, API-107, API-274, API-276 | — | — | TC-598 | Pass (local) | | CR-045 |
 | BR-007 | FR-213 (CR-045) | RULE-197, EC-396 | UC-009 | US-187 | API-049, API-051, API-057 | — | — | TC-599 | Pass (local) | | CR-045 |
 | BR-016 | FR-214 (CR-045) | RULE-198, EC-394, EC-395 | — | US-188 | API-034, API-049, API-051, API-057, API-060, API-067, API-087, API-094, API-105, API-106, API-167, API-170, API-171, API-175, API-184, API-185, API-209 | — | — | TC-600 | Pass (local) | | CR-045 |
+| BR-008, BR-016 | FR-215 (CR-046) | RULE-199, EC-397, EC-398 | UC-010 | US-189 | API-282 | — | — | TC-601 | Not run | | CR-046 |
+| BR-012, BR-016 | FR-216 (CR-046) | RULE-200, EC-399 | — | US-189 | — | — | — | TC-602 | Not run | | CR-046 |
+| BR-008 | FR-217 (CR-046) | RULE-201, EC-400, EC-401 | UC-010 | US-190 | API-282 | — | — | TC-603 | Not run | | CR-046 |
+| BR-018 | FR-218 (CR-046) | RULE-202, EC-402 | — | US-191 | API-106, API-276 | — | — | TC-604 | Not run | | CR-046 |
 | BR-054 | FR-166 (CR-025, App links) | RULE-149, RULE-155, RULE-156, RULE-012, EC-290, EC-291, EC-292, EC-301 | UC-048 | US-147 | API-257..API-268 | ADR-049 | — | TC-525, TC-526 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-167 (CR-025, App links) | RULE-150, RULE-011, RULE-074, RULE-077, EC-293, EC-294, EC-295 | UC-048 | US-148 | API-257..API-268 | ADR-049 | — | TC-527 | Not run | | CR-025, CR-035 |
 | BR-054 | FR-168 (CR-025, App links) | RULE-151, EC-303, EC-305 | UC-048 | US-149 | API-257..API-268 | ADR-049 | — | TC-528 | Not run | | CR-025, CR-035 |
@@ -781,6 +785,10 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | RULE-196 | Knowledge page, agent labels, Trash tab (CR-045) | FR-212 | TC-598 | Pass (local) |
 | RULE-197 | Knowledge items closed at first (CR-045) | FR-213 | TC-599 | Pass (local) |
 | RULE-198 | Pages and rows in every list (CR-045) | FR-214 | TC-600 | Pass (local) |
+| RULE-199 | Designed report (CR-046) | FR-215 | TC-601 | Not run |
+| RULE-200 | Designed e-mails (CR-046) | FR-216 | TC-602 | Not run |
+| RULE-201 | Export by dates (CR-046) | FR-217 | TC-603 | Not run |
+| RULE-202 | One Trash (CR-046) | FR-218 | TC-604 | Not run |
 | EC-170 | Sign-up with an e-mail address that already has a login, also in another letter case or with spaces (CR-019) | FR-119 | TC-382 | Pass (C2a, local) |
 | EC-171 | A user who already has an individual account tries to create a second one (CR-019) | FR-119 | TC-383 | Pass (C2a, local) |
 | EC-172 | The sign-up code is wrong, expired, used twice or never arrives (CR-019) | FR-119 | TC-384 | Pass (C2a, local) |
@@ -1008,6 +1016,12 @@ Microsoft Teams items are marked **(v2)**; their tests are deferred and not part
 | EC-394 | More than 100 entries (CR-045, DEF-062) | FR-212, FR-214 | TC-600 | Pass (local) |
 | EC-395 | Too many rows or a missing page in the address (CR-045) | FR-214 | TC-600 | Pass (local) |
 | EC-396 | Item changed in another window (CR-045) | FR-213 | TC-599 | Pass (local) |
+| EC-397 | Report of a day without chats (CR-046) | FR-215 | TC-601 | Not run |
+| EC-398 | Long or older report (CR-046) | FR-215 | TC-601 | Not run |
+| EC-399 | Mail program without pictures or colour mixes (CR-046) | FR-216 | TC-602 | Not run |
+| EC-400 | Empty, reversed or too long time (CR-046) | FR-217 | TC-603 | Not run |
+| EC-401 | Report deleted during the export (CR-046) | FR-217 | TC-603 | Not run |
+| EC-402 | Old address of a Trash tab (CR-046) | FR-218 | TC-604 | Not run |
 
 ## 3. Phase 03 coverage check
 
