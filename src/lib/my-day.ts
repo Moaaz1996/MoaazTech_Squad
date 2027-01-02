@@ -88,6 +88,9 @@ export interface DayData {
   todo: CalendarTodo[];
 }
 
+/** DEF-061: the list shows the events of connected calendars of this many days; the month shows the later ones. */
+export const EVENT_DAYS = 35;
+
 // Periods ---------------------------------------------------------------------------------------------------------------
 export const DAY_VIEWS = ['list', 'day', 'week', 'month'] as const;
 export type DayView = (typeof DAY_VIEWS)[number];

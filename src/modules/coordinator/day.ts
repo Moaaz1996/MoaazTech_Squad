@@ -15,6 +15,8 @@ export interface DayQuery {
   done: boolean;
   /** Also the parts Late, Later and Without a date. */
   list: boolean;
+  /** DEF-061: the last day whose events of connected calendars stand under Later; without it only those of the period are read. */
+  eventsTo?: string;
   /** "Show all": those parts without the usual limit. */
   all: boolean;
 }
@@ -113,7 +115,7 @@ export async function dayPeriod(deps: DayDeps, accountId: string, query: DayQuer
     list ? read({ part: 'late', now }, inPart) : none,
     list ? read({ part: 'after', start: end }, inPart) : none,
     list ? read({ part: 'undated' }, inPart) : none,
-    deps.calendar.period(accountId, start, end),
+    deps.calendar.period(accountId, start, query.eventsTo ? midnight(query.eventsTo, zone, 1) : end),
     deps.calendar.calendars(accountId),
     sync.overview(accountId),
     sync.lastLook(accountId),
@@ -157,16 +159,19 @@ export async function dayPeriod(deps: DayDeps, accountId: string, query: DayQuer
       },
     };
   });
+  const inPeriod = shown.filter((e) => (e.date ?? '') <= query.to);
+  const ahead = shown.filter((e) => (e.date ?? '') > query.to);
+  const after = later && [...later.items, ...ahead].sort(byTime);
   return {
     today: localDate(now),
     timeZone: zone,
     from: query.from,
     to: query.to,
     // In the list a late entry of today stands under Late only.
-    items: [...inside.items.filter((e) => !list || !e.late).map(linked), ...shown].sort(byTime),
+    items: [...inside.items.filter((e) => !list || !e.late).map(linked), ...inPeriod].sort(byTime),
     more: inside.more || (events?.cut.length ?? 0) > 0,
     late: part(late),
-    later: part(later),
+    later: part(after && { items: after.slice(0, inPart), more: later.more || after.length > inPart }),
     undated: part(undated),
     calendarFailed: events?.failed ?? [],
     calendars,

@@ -498,6 +498,26 @@ describe.each(['microsoft', 'google'] as const)('US-185 both ways with %s (RULE-
     expect(calendar.events).toEqual([]);
   });
 
+  it('DEF-061 the list shows events after the seventh day under Later, in order with the own entries', async () => {
+    const event = (id: string, days: number) => ({
+      id,
+      title: id,
+      start: utc(addDays(today, days), '10:00'),
+      end: utc(addDays(today, days), '11:00'),
+    });
+    calendar.events.push(
+      event('In the week', 6),
+      event('Next week', 7),
+      event('In five weeks', 35),
+      event('Too far', 36),
+    );
+    await add('task', { title: 'Own task', dueAt: at(addDays(today, 20), '08:00') });
+    const list = await day({ eventsTo: addDays(today, 35) });
+    expect(titles(list.items)).toEqual(['In the week']);
+    expect(titles(list.later?.items)).toEqual(['Next week', 'Own task', 'In five weeks']);
+    expect(list.later?.more).toBe(false);
+  });
+
   it('EC-305 a calendar that cannot be read hides nothing else; a disconnected one leaves the entries here', async () => {
     await add('task', { title: 'Report', dueAt: at(today, '15:00'), calendarConnectionId: connectionId });
     calendar.script = [500];

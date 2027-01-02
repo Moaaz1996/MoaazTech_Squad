@@ -86,7 +86,10 @@ test('US-183 TC-591 one box: a time makes a reminder after the check, "at 5" ask
   const add = page.getByRole('button', { name: en.myDay.add, exact: true });
   await box.fill('remind me at 5 to send the report');
   await add.click();
-  await expect(proposal.getByRole('group', { name: en.myDay.whichTime }).getByRole('radio')).toHaveCount(2);
+  // The next times the clock shows 5, at most three: after 17:00 only two are left until the end of tomorrow.
+  const times = proposal.getByRole('group', { name: en.myDay.whichTime }).getByRole('radio');
+  await expect(times.nth(1)).toBeVisible();
+  expect(await times.count()).toBeLessThanOrEqual(3);
   await expect(proposal.getByTestId('entry-when')).toContainText(en.myDay.checkTime);
   await proposal.getByRole('button', { name: en.myDay.cancel }).click();
   await expect(dayEntry(page, 'send the report')).toHaveCount(0);

@@ -41,6 +41,8 @@ export interface DayAddress {
   done: boolean;
   all: boolean;
 }
+/** Coming back to the page looks into the calendars again, but not at every change of the window. */
+const LOOK_AGAIN_MS = 30_000;
 type EntryRef = { kind: 'task' | 'reminder'; id: string };
 /** An open window: an entry to change, or a card for a change of the connected calendar. */
 type Open = { entry: DayEntry } | { card: AppCardView; todo: CalendarTodo | null };
@@ -87,16 +89,28 @@ export function MyDay({
   const refresh = () => startTransition(() => router.refresh());
 
   // RULE-190: a look into the connected calendars whenever the page is opened.
-  const looked = useRef(false);
+  // DEF-061: also when the person comes back to the open page, for example from the calendar on the phone.
+  const looked = useRef(0);
   const hasCalendar = data.calendars.length > 0;
   useEffect(() => {
-    if (looked.current || !hasCalendar) return;
-    looked.current = true;
-    void api<{ lookedAt: string | null }>(locale, '/agenda/look', { method: 'POST' })
-      .then((res) => {
-        if (res.ok && res.data.lookedAt) startTransition(() => router.refresh());
-      })
-      .catch(() => undefined);
+    if (!hasCalendar) return;
+    const look = () => {
+      if (document.visibilityState !== 'visible' || Date.now() - looked.current < LOOK_AGAIN_MS) return;
+      const back = looked.current > 0;
+      looked.current = Date.now();
+      void api<{ lookedAt: string | null }>(locale, '/agenda/look', { method: 'POST' })
+        .then((res) => {
+          if (back || (res.ok && res.data.lookedAt)) startTransition(() => router.refresh());
+        })
+        .catch(() => undefined);
+    };
+    look();
+    window.addEventListener('focus', look);
+    document.addEventListener('visibilitychange', look);
+    return () => {
+      window.removeEventListener('focus', look);
+      document.removeEventListener('visibilitychange', look);
+    };
   }, [hasCalendar, locale, router]);
 
   async function call(id: string, url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown) {
@@ -494,6 +508,9 @@ function List({
             ) : (
               <p className={HINT}>{t('tooMany')}</p>
             )
+          ) : null}
+          {part.key === 'later' && data.calendars.length > 0 ? (
+            <p className={HINT}>{t('laterEvents')}</p>
           ) : null}
         </section>
       ))}

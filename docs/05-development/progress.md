@@ -71,6 +71,7 @@
 | 1.57 | 2027-01-01 | developer | CR-040: "Delete", "Delete selected" and "Empty Trash" (US-179, §3cc, DEV-280). CR-041: a time for every minute in the transcript (US-180, §3cd). Migration `20270127000000_wave_c_transcript_lines.sql` (staging: see staging-status.md). `js-yaml` 4.3.3 (development only, GHSA-2xrw-5p2q-h55j) |
 | 1.58 | 2027-01-01 | developer | CR-042: Home with facts (US-181), actions, labels and numbered pages in the list of conversations (US-182, §3ce, DEV-281). No migration |
 | 1.59 | 2027-01-01 | developer | CR-043: My day (US-183), the Coordinator prepares entries (US-184), entries and the connected calendar stay the same (US-185), notes become tasks (§3cf, DEV-282). Migration `20270128000000_wave_c_my_day.sql` |
+| 1.60 | 2027-01-02 | developer | DEF-061: events of a connected calendar after the seventh day were missing in the list of My day, and an open page did not look again (§3cf). No migration |
 
 > **Plain language:** phase 05 builds the app in ten pieces ("slices"). Each slice is one pull request that you review
 > and merge. Slice 0 set up the project, the database structure, the safety checks and the tests. Slice 1 adds secure
@@ -3714,3 +3715,7 @@ connection in one request and takes over a new time, a new title and a deletion;
 
 Tests: `my-day.test.ts`, `my-day-chat.test.ts`, `my-day-migration.test.ts`, `11-coordinator.spec.ts`, `33-admin.spec.ts`, `38-my-day.spec.ts`. Not proved yet: the real Outlook and Google in both directions, and real
 buttons in Telegram and Teams.
+
+**DEF-061 (Medium, fixed 2027-01-02, found after the owner's test on staging).** The list read the connected calendars only for its first 7 days, so the part Later had own entries but no events, against RULE-189; day, week and month were
+right. The list now reads 35 days, and a line under Later says so. An open page also looks again when the person comes back to it (at most every 30 seconds), for example after adding an event on the phone.
+The owner's own missing item was most likely saved in iCloud, which is not connected; this is not proved.
