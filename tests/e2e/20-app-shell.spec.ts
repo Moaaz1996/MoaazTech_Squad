@@ -32,15 +32,17 @@ const sideMenu = (p: Page) => p.getByTestId('app-menu');
 const width = async (l: Locator) => Math.round((await l.boundingBox())?.width ?? -1);
 const focusedText = (p: Page) => p.evaluate(() => document.activeElement?.textContent?.trim() ?? '');
 
-async function savedTheme(p: Page): Promise<string> {
-  return p.evaluate(async () => {
+const savedTheme = (p: Page) => savedSetting(p, 'uiTheme');
+
+async function savedSetting(p: Page, name: 'uiTheme' | 'uiLanguage'): Promise<string> {
+  return p.evaluate(async (key) => {
     const res = await fetch('/api/v1/settings', {
       headers: {
         'x-account-id': document.querySelector('meta[name="msq-account-id"]')?.getAttribute('content') ?? '',
       },
     });
-    return ((await res.json()) as { uiTheme: string }).uiTheme;
-  });
+    return ((await res.json()) as Record<typeof key, string>)[key];
+  }, name);
 }
 
 async function resetTheme(p: Page) {
@@ -274,6 +276,9 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     await page.keyboard.press('Enter');
     await expect(page).toHaveURL(/\/ar\/settings$/);
     await expect(page.locator('html')).toHaveAttribute('dir', 'rtl');
+    // DEF-063: the choice is saved, so the next sign-in opens in it (the sign-in goes to the saved language).
+    expect(await savedSetting(page, 'uiLanguage')).toBe('ar');
+    await expect(page.locator('#uiLanguage')).toHaveValue('ar');
     const arProfile = page.getByRole('button', { name: new RegExp(ar.accounts.individual) });
     await expect(arProfile).toBeVisible();
     await arProfile.click();
@@ -291,6 +296,7 @@ test('US-064 FR-101 TC-248 the profile menu works with the keyboard; appearance 
     await arMenu.getByRole('menuitemradio', { name: en.languageSwitch.en }).click();
     await expect(page).toHaveURL(/\/en\/settings$/);
     await expect(page.locator('html')).toHaveAttribute('dir', 'ltr');
+    expect(await savedSetting(page, 'uiLanguage')).toBe('en');
   } finally {
     await resetTheme(page);
     await context.close();
